@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Communauté</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="card">
+    <h1>Communauté</h1>
+
+    <p id="erreur" class="erreur" hidden></p>
+
+    <section id="chargement"><p class="muted">Chargement…</p></section>
+
+    <section id="deconnecte" hidden>
+      <p>Connecte-toi avec ton compte Discord pour accéder à ton espace.</p>
+      <a class="btn discord" href="/api/auth/login">Se connecter avec Discord</a>
+    </section>
+
+    <section id="connecte" hidden>
+      <div class="profil">
+        <img id="avatar" alt="" width="64" height="64">
+        <div>
+          <p class="nom" id="nom"></p>
+          <p class="muted" id="pseudo"></p>
+        </div>
+      </div>
+      <p>Bienvenue dans ton espace membre.</p>
+      <form method="post" action="/api/auth/logout">
+        <button class="btn secondaire" type="submit">Se déconnecter</button>
+      </form>
+    </section>
+  </main>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
