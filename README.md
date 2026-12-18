@@ -56,7 +56,7 @@ Redéploie après les avoir ajoutées.
 
 1. Ajoute ton ID Discord dans `ADMIN_IDS` sur Netlify, puis redéploie.
 2. Connecte-toi sur le site : un bouton **Espace admin** apparaît.
-3. Clique **Connecter un serveur Discord**, choisis le serveur et le salon. Il faut la permission « Gérer les webhooks » sur ce serveur.
+3. La section **Mes serveurs** liste les serveurs dont tu es propriétaire, admin, ou où tu peux gérer les webhooks (lue à la connexion grâce au scope `guilds`, 20 max ; « Actualiser la liste » la relit). Clique **Connecter un salon** sur un serveur, puis choisis le salon dans la fenêtre Discord.
 4. Le webhook apparaît dans la liste : tu peux lui donner un nom, envoyer un message de test, ou le supprimer (il est aussi supprimé sur Discord).
 
 Aucune nouvelle redirection à ajouter dans le portail Discord : on réutilise `/api/auth/callback`.

@@ -1,5 +1,5 @@
 import { cookie, getCookie, getUser, isSecure, redirectUri, sessionCookie } from "./_lib/session.mjs";
-import { exchangeCode, userGet } from "./_lib/discord.mjs";
+import { exchangeCode, manageableGuilds, userGet } from "./_lib/discord.mjs";
 import { isAdmin } from "./_lib/admin.mjs";
 import { saveWebhook } from "./_lib/webhooks-store.mjs";
 
@@ -21,7 +21,7 @@ export default async (req) => {
   const state = url.searchParams.get("state");
   const savedState = getCookie(req, "oauth_state");
   const isWebhook = !!savedState && savedState.startsWith("wh_");
-  const page = isWebhook ? "/admin.html" : "/";
+  const page = isWebhook || savedState?.startsWith("la_") ? "/admin.html" : "/";
   const fail = (reason, detail) => redirect(req, errorUrl(page, reason, detail));
 
   if (url.searchParams.get("error")) return fail("connexion_annulee", url.searchParams.get("error"));
@@ -37,7 +37,11 @@ export default async (req) => {
 
   if (!isWebhook) {
     const user = { id: me.id, username: me.username, name: me.global_name || me.username, avatar: me.avatar };
-    return redirect(req, "/", sessionCookie(req, user));
+    // Liste des serveurs que l'utilisateur administre, gardée dans la session pour l'espace admin.
+    const guilds = await userGet(access_token, "/users/@me/guilds");
+    if (guilds) user.guilds = manageableGuilds(guilds);
+    const next = savedState.startsWith("la_") ? "/admin.html" : "/";
+    return redirect(req, next, sessionCookie(req, user));
   }
 
   // Ajout d'un webhook : il faut être l'admin connecté sur le site.

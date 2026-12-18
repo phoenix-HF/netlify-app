@@ -48,7 +48,7 @@ function rendu(w) {
   li.querySelector(".details").textContent =
     `Serveur : ${w.guildName || w.guildId} · Salon : ${w.channelId} · Ajouté par ${w.createdBy?.name || "?"} le ${new Date(w.createdAt).toLocaleDateString("fr-BE")}`;
   const icone = li.querySelector(".icone");
-  if (w.guildIcon) icone.src = `https://cdn.discordapp.com/icons/${w.guildId}/${w.guildIcon}.png?size=64`;
+  if (w.guildIcon) icone.src = iconeServeur(w.guildId, w.guildIcon);
   else icone.hidden = true;
 
   const renommer = li.querySelector(".renommer");
@@ -88,8 +88,33 @@ function rendu(w) {
   return li;
 }
 
+const iconeServeur = (id, icon) => icon ? `https://cdn.discordapp.com/icons/${id}/${icon}.png?size=64` : "";
+
+function serveurs(guilds, webhooks) {
+  if (!guilds) { $("serveurs-absents").hidden = false; return; }
+  $("serveurs-vide").hidden = guilds.length > 0;
+  $("serveurs").replaceChildren(...guilds.map((g) => {
+    const li = document.createElement("li");
+    li.className = "serveur";
+    const img = document.createElement("img");
+    img.alt = ""; img.width = img.height = 32;
+    if (g.icon) img.src = iconeServeur(g.id, g.icon); else img.className = "sans-icone";
+    const nom = document.createElement("span");
+    nom.className = "nom-serveur";
+    const n = webhooks.filter((w) => w.guildId === g.id).length;
+    nom.textContent = g.name + (n ? ` · ${n} salon${n > 1 ? "s" : ""} connecté${n > 1 ? "s" : ""}` : "");
+    const a = document.createElement("a");
+    a.className = "btn discord petit";
+    a.href = `/api/admin/connect-webhook?guild_id=${g.id}`;
+    a.textContent = "Connecter un salon";
+    li.append(img, nom, a);
+    return li;
+  }));
+}
+
 try {
-  const { webhooks } = await api("/api/admin/webhooks");
+  const [{ webhooks }, me] = await Promise.all([api("/api/admin/webhooks"), api("/api/me")]);
+  serveurs(me.user.guilds, webhooks);
   $("liste").replaceChildren(...webhooks.map(rendu));
   $("vide").hidden = webhooks.length > 0;
   $("admin").hidden = false;
