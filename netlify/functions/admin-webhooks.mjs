@@ -1,0 +1,63 @@
+import { requireAdmin } from "./_lib/admin.mjs";
+import { deleteWebhook, executeWebhook } from "./_lib/discord.mjs";
+import { getWebhook, listWebhooks, publicWebhook, removeWebhook, saveWebhook } from "./_lib/webhooks-store.mjs";
+
+const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
+
+// GET    /api/admin/webhooks            liste
+// PATCH  /api/admin/webhooks/:id        { label } renomme
+// DELETE /api/admin/webhooks/:id        supprime (aussi côté Discord)
+// POST   /api/admin/webhooks/:id/send   { content } envoie un message
+export default async (req, context) => {
+  const { response } = requireAdmin(req);
+  if (response) return response;
+
+  const { id, action } = context.params || {};
+
+  if (!id) {
+    if (req.method !== "GET") return json({ error: "methode" }, 405);
+    return json({ webhooks: (await listWebhooks()).map(publicWebhook) });
+  }
+
+  // Les écritures exigent du JSON : un autre site ne peut pas l'envoyer sans pré-vérification CORS.
+  if (req.method !== "DELETE" && !(req.headers.get("content-type") || "").includes("application/json")) {
+    return json({ error: "json_attendu" }, 415);
+  }
+
+  const webhook = await getWebhook(id);
+  if (!webhook) return json({ error: "introuvable" }, 404);
+  const body = req.method === "DELETE" ? {} : await req.json().catch(() => ({}));
+
+  if (action === "send" && req.method === "POST") {
+    const content = String(body.content || "").trim();
+    if (!content) return json({ error: "message_vide" }, 400);
+    if (content.length > 2000) return json({ error: "message_trop_long" }, 400);
+    const res = await executeWebhook(webhook, { content });
+    if (res.status === 404) return json({ error: "webhook_supprime_sur_discord" }, 410);
+    if (!res.ok) {
+      console.error("Échec envoi webhook", res.status, await res.text());
+      return json({ error: `discord_${res.status}` }, 502);
+    }
+    return json({ ok: true });
+  }
+
+  if (!action && req.method === "PATCH") {
+    webhook.label = String(body.label || "").trim().slice(0, 80);
+    await saveWebhook(webhook);
+    return json({ webhook: publicWebhook(webhook) });
+  }
+
+  if (!action && req.method === "DELETE") {
+    const res = await deleteWebhook(webhook);
+    if (!res.ok && res.status !== 404) {
+      console.error("Échec suppression webhook", res.status, await res.text());
+      return json({ error: `discord_${res.status}` }, 502);
+    }
+    await removeWebhook(id);
+    return json({ ok: true });
+  }
+
+  return json({ error: "methode" }, 405);
+};
+
+export const config = { path: ["/api/admin/webhooks", "/api/admin/webhooks/:id", "/api/admin/webhooks/:id/:action"] };

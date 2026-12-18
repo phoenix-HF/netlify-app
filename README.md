@@ -10,7 +10,12 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
   - `/api/auth/login` : redirige vers Discord
   - `/api/auth/callback` : retour de Discord, crée la session
   - `/api/auth/logout` : déconnexion (POST)
-  - `/api/me` : renvoie l'utilisateur connecté (ou 401)
+  - `/api/me` : renvoie l'utilisateur connecté (ou 401), avec `isAdmin`
+  - `/api/admin/connect-webhook` : un admin connecte un serveur Discord et choisit un salon, Discord crée un webhook
+  - `/api/admin/webhooks` : liste, renomme, teste et supprime les webhooks (admins seulement)
+- `public/admin.html` : l'espace admin
+
+Les webhooks sont stockés dans **Netlify Blobs** (inclus dans Netlify, rien à configurer). Leur token ne quitte jamais le serveur.
 
 ## 1. Créer l'application Discord
 
@@ -43,8 +48,18 @@ Dans Netlify > **Site configuration > Environment variables** :
 | `DISCORD_CLIENT_ID` | le Client ID Discord |
 | `DISCORD_CLIENT_SECRET` | le Client Secret Discord |
 | `SESSION_SECRET` | une chaîne aléatoire d'au moins 32 caractères (`openssl rand -hex 32`) |
+| `ADMIN_IDS` | les ID Discord des admins, séparés par des virgules (ton ID s'affiche sur la page d'accueil une fois connecté) |
 
 Redéploie après les avoir ajoutées.
+
+## Espace admin : webhooks Discord
+
+1. Ajoute ton ID Discord dans `ADMIN_IDS` sur Netlify, puis redéploie.
+2. Connecte-toi sur le site : un bouton **Espace admin** apparaît.
+3. Clique **Connecter un serveur Discord**, choisis le serveur et le salon. Il faut la permission « Gérer les webhooks » sur ce serveur.
+4. Le webhook apparaît dans la liste : tu peux lui donner un nom, envoyer un message de test, ou le supprimer (il est aussi supprimé sur Discord).
+
+Aucune nouvelle redirection à ajouter dans le portail Discord : on réutilise `/api/auth/callback`.
 
 ## Dev local
 

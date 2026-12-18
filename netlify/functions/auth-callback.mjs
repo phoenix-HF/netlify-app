@@ -1,67 +1,67 @@
-import { cookie, getCookie, isSecure, redirectUri, sessionCookie } from "./_lib/session.mjs";
+import { cookie, getCookie, getUser, isSecure, redirectUri, sessionCookie } from "./_lib/session.mjs";
+import { exchangeCode, userGet } from "./_lib/discord.mjs";
+import { isAdmin } from "./_lib/admin.mjs";
+import { saveWebhook } from "./_lib/webhooks-store.mjs";
 
-const UA = "DiscordBot (https://github.com/phoenix-HF/netlify-app, 1.0)";
+const clearState = (req) => cookie("oauth_state", "", { maxAge: 0, secure: isSecure(req) });
 
-const fail = (req, reason, detail = "") =>
-  new Response(null, {
-    status: 302,
-    headers: {
-      Location: `/?erreur=${encodeURIComponent(reason)}${detail ? `&detail=${encodeURIComponent(detail)}` : ""}`,
-      "Set-Cookie": cookie("oauth_state", "", { maxAge: 0, secure: isSecure(req) }),
-    },
-  });
+const redirect = (req, location, extraCookie) => {
+  const headers = new Headers({ Location: location });
+  if (extraCookie) headers.append("Set-Cookie", extraCookie);
+  headers.append("Set-Cookie", clearState(req));
+  return new Response(null, { status: 302, headers });
+};
+
+const errorUrl = (page, reason, detail = "") =>
+  `${page}?erreur=${encodeURIComponent(reason)}${detail ? `&detail=${encodeURIComponent(detail)}` : ""}`;
 
 export default async (req) => {
   const url = new URL(req.url);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
+  const savedState = getCookie(req, "oauth_state");
+  const isWebhook = !!savedState && savedState.startsWith("wh_");
+  const page = isWebhook ? "/admin.html" : "/";
+  const fail = (reason, detail) => redirect(req, errorUrl(page, reason, detail));
 
-  if (url.searchParams.get("error")) return fail(req, "connexion_annulee", url.searchParams.get("error"));
-  if (!process.env.DISCORD_CLIENT_ID || !process.env.DISCORD_CLIENT_SECRET) return fail(req, "config", "variables_manquantes");
-  if (!code || !state || state !== getCookie(req, "oauth_state")) return fail(req, "etat_invalide");
+  if (url.searchParams.get("error")) return fail("connexion_annulee", url.searchParams.get("error"));
+  if (!process.env.DISCORD_CLIENT_ID || !process.env.DISCORD_CLIENT_SECRET) return fail("config", "variables_manquantes");
+  if (!code || !state || state !== savedState) return fail("etat_invalide");
 
-  // 1. Échange du code contre un token
-  const tokenRes = await fetch("https://discord.com/api/oauth2/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": UA },
-    body: new URLSearchParams({
-      client_id: process.env.DISCORD_CLIENT_ID,
-      client_secret: process.env.DISCORD_CLIENT_SECRET,
-      grant_type: "authorization_code",
-      code,
-      redirect_uri: redirectUri(req),
-    }),
-  });
-  if (!tokenRes.ok) {
-    const text = await tokenRes.text();
-    console.error("Échec échange token Discord", tokenRes.status, text, "redirect_uri =", redirectUri(req));
-    let errCode = `http_${tokenRes.status}`;
-    try { errCode = JSON.parse(text).error || errCode; } catch {}
-    return fail(req, "echange_token", errCode);
+  const token = await exchangeCode(code, redirectUri(req));
+  if (!token.ok) return fail("echange_token", token.error);
+  const { access_token, webhook } = token.data;
+
+  const me = await userGet(access_token, "/users/@me");
+  if (!me) return fail("profil_discord");
+
+  if (!isWebhook) {
+    const user = { id: me.id, username: me.username, name: me.global_name || me.username, avatar: me.avatar };
+    return redirect(req, "/", sessionCookie(req, user));
   }
-  const { access_token } = await tokenRes.json();
 
-  // 2. Récupération du profil Discord
-  const meRes = await fetch("https://discord.com/api/users/@me", {
-    headers: { Authorization: `Bearer ${access_token}`, "User-Agent": UA },
+  // Ajout d'un webhook : il faut être l'admin connecté sur le site.
+  const sessionUser = getUser(req);
+  if (!sessionUser || sessionUser.id !== me.id || !isAdmin(sessionUser)) return fail("pas_admin");
+  if (!webhook) return fail("webhook_absent");
+
+  const guilds = (await userGet(access_token, "/users/@me/guilds")) || [];
+  const guild = guilds.find((g) => g.id === webhook.guild_id);
+
+  await saveWebhook({
+    id: webhook.id,
+    token: webhook.token,
+    url: webhook.url,
+    name: webhook.name,
+    guildId: webhook.guild_id,
+    guildName: guild?.name || null,
+    guildIcon: guild?.icon || null,
+    channelId: webhook.channel_id,
+    label: "",
+    createdAt: new Date().toISOString(),
+    createdBy: { id: me.id, name: me.global_name || me.username },
   });
-  if (!meRes.ok) {
-    console.error("Échec lecture profil Discord", meRes.status, await meRes.text());
-    return fail(req, "profil_discord", `http_${meRes.status}`);
-  }
-  const me = await meRes.json();
-
-  const user = {
-    id: me.id,
-    username: me.username,
-    name: me.global_name || me.username,
-    avatar: me.avatar,
-  };
-
-  const headers = new Headers({ Location: "/" });
-  headers.append("Set-Cookie", sessionCookie(req, user));
-  headers.append("Set-Cookie", cookie("oauth_state", "", { maxAge: 0, secure: isSecure(req) }));
-  return new Response(null, { status: 302, headers });
+  return redirect(req, "/admin.html?ok=webhook_ajoute");
 };
 
 export const config = { path: "/api/auth/callback" };

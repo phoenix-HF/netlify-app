@@ -30,6 +30,8 @@ if (data.user) {
   $("nom").textContent = data.user.name;
   $("pseudo").textContent = "@" + data.user.username;
   $("avatar").src = avatarUrl(data.user);
+  $("discord-id").textContent = data.user.id;
+  $("lien-admin").hidden = !data.user.isAdmin;
   $("connecte").hidden = false;
 } else {
   $("deconnecte").hidden = false;
