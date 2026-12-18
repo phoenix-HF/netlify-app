@@ -6,7 +6,8 @@ const messages = {
   echange_token: "Discord a refusé la demande.",
   config: "Le site n'est pas configuré (variables Discord manquantes).",
   profil_discord: "Impossible de lire ton profil Discord.",
-  pas_admin: "Tu dois être connecté au site avec un compte admin, et autoriser avec le même compte Discord.",
+  autre_compte: "Autorise avec le même compte Discord que celui connecté au site.",
+  serveur_non_gere: "Tu dois être propriétaire, admin, ou avoir le droit « Gérer les webhooks » sur ce serveur.",
   webhook_absent: "Discord n'a pas renvoyé de webhook.",
   message_vide: "Le message est vide.",
   message_trop_long: "Le message dépasse 2000 caractères.",
@@ -120,7 +121,6 @@ try {
   $("admin").hidden = false;
 } catch (err) {
   if (err.status === 401) location.href = "/api/auth/login";
-  else if (err.status === 403) $("refuse").hidden = false;
   else erreur(err.message);
 }
 $("chargement").hidden = true;

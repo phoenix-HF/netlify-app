@@ -10,9 +10,9 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
   - `/api/auth/login` : redirige vers Discord
   - `/api/auth/callback` : retour de Discord, crée la session
   - `/api/auth/logout` : déconnexion (POST)
-  - `/api/me` : renvoie l'utilisateur connecté (ou 401), avec `isAdmin`
+  - `/api/me` : renvoie l'utilisateur connecté (ou 401), avec ses serveurs gérés et `isAdmin`
   - `/api/admin/connect-webhook` : un admin connecte un serveur Discord et choisit un salon, Discord crée un webhook
-  - `/api/admin/webhooks` : liste, renomme, teste et supprime les webhooks (admins seulement)
+  - `/api/admin/webhooks` : liste, renomme, teste et supprime les webhooks des serveurs que l'utilisateur gère
 - `public/admin.html` : l'espace admin
 
 Les webhooks sont stockés dans **Netlify Blobs** (inclus dans Netlify, rien à configurer). Leur token ne quitte jamais le serveur.
@@ -48,14 +48,15 @@ Dans Netlify > **Site configuration > Environment variables** :
 | `DISCORD_CLIENT_ID` | le Client ID Discord |
 | `DISCORD_CLIENT_SECRET` | le Client Secret Discord |
 | `SESSION_SECRET` | une chaîne aléatoire d'au moins 32 caractères (`openssl rand -hex 32`) |
-| `ADMIN_IDS` | les ID Discord des admins, séparés par des virgules (ton ID s'affiche sur la page d'accueil une fois connecté) |
 
 Redéploie après les avoir ajoutées.
 
 ## Espace admin : webhooks Discord
 
-1. Ajoute ton ID Discord dans `ADMIN_IDS` sur Netlify, puis redéploie.
-2. Connecte-toi sur le site : un bouton **Espace admin** apparaît.
+Chaque utilisateur a son propre espace admin, limité aux serveurs Discord qu'il gère (propriétaire, Administrateur ou « Gérer les webhooks »). Les webhooks d'un serveur sont visibles par tous ceux qui gèrent ce serveur, et par personne d'autre.
+
+1. Connecte-toi sur le site : si tu gères au moins un serveur, un bouton **Espace admin** apparaît.
+2. Les droits sont revérifiés chez Discord à chaque ajout de webhook ; pour les autres actions, c'est la liste lue à la connexion qui compte (déconnecte-toi ou « Actualiser la liste » après un changement de droits).
 3. La section **Mes serveurs** liste les serveurs dont tu es propriétaire, admin, ou où tu peux gérer les webhooks (lue à la connexion grâce au scope `guilds`, 20 max ; « Actualiser la liste » la relit). Clique **Connecter un salon** sur un serveur, puis choisis le salon dans la fenêtre Discord.
 4. Le webhook apparaît dans la liste : tu peux lui donner un nom, envoyer un message de test, ou le supprimer (il est aussi supprimé sur Discord).
 

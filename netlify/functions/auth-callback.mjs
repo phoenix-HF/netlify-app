@@ -1,6 +1,5 @@
 import { cookie, getCookie, getUser, isSecure, redirectUri, sessionCookie } from "./_lib/session.mjs";
 import { exchangeCode, manageableGuilds, userGet } from "./_lib/discord.mjs";
-import { isAdmin } from "./_lib/admin.mjs";
 import { saveWebhook } from "./_lib/webhooks-store.mjs";
 
 const clearState = (req) => cookie("oauth_state", "", { maxAge: 0, secure: isSecure(req) });
@@ -44,13 +43,15 @@ export default async (req) => {
     return redirect(req, next, sessionCookie(req, user));
   }
 
-  // Ajout d'un webhook : il faut être l'admin connecté sur le site.
+  // Ajout d'un webhook : il faut être l'utilisateur connecté sur le site, et gérer ce serveur (vérifié chez Discord).
   const sessionUser = getUser(req);
-  if (!sessionUser || sessionUser.id !== me.id || !isAdmin(sessionUser)) return fail("pas_admin");
+  if (!sessionUser || sessionUser.id !== me.id) return fail("autre_compte");
   if (!webhook) return fail("webhook_absent");
 
   const guilds = (await userGet(access_token, "/users/@me/guilds")) || [];
-  const guild = guilds.find((g) => g.id === webhook.guild_id);
+  const managed = manageableGuilds(guilds, Infinity);
+  const guild = managed.find((g) => g.id === webhook.guild_id);
+  if (!guild) return fail("serveur_non_gere");
 
   await saveWebhook({
     id: webhook.id,
@@ -58,14 +59,17 @@ export default async (req) => {
     url: webhook.url,
     name: webhook.name,
     guildId: webhook.guild_id,
-    guildName: guild?.name || null,
-    guildIcon: guild?.icon || null,
+    guildName: guild.name,
+    guildIcon: guild.icon || null,
     channelId: webhook.channel_id,
     label: "",
     createdAt: new Date().toISOString(),
     createdBy: { id: me.id, name: me.global_name || me.username },
   });
-  return redirect(req, "/admin.html?ok=webhook_ajoute");
+  // On en profite pour rafraîchir la liste des serveurs dans la session.
+  const { exp, ...user } = sessionUser;
+  user.guilds = manageableGuilds(guilds);
+  return redirect(req, "/admin.html?ok=webhook_ajoute", sessionCookie(req, user));
 };
 
 export const config = { path: "/api/auth/callback" };
