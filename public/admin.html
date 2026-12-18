@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Espace admin</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="card large">
+    <p><a href="/">← Retour</a></p>
+    <h1>Espace admin</h1>
+
+    <p id="erreur" class="erreur" hidden></p>
+    <p id="succes" class="succes" hidden></p>
+
+    <section id="chargement"><p class="muted">Chargement…</p></section>
+
+    <section id="refuse" hidden>
+      <p>Cet espace est réservé aux admins.</p>
+      <p class="muted petit">Pour devenir admin, ton ID Discord doit être dans la variable <code>ADMIN_IDS</code> sur Netlify.</p>
+    </section>
+
+    <section id="admin" hidden>
+      <h2>Webhooks Discord</h2>
+      <p class="muted">Connecte un serveur Discord : tu choisis le serveur et le salon, et Discord crée un webhook pour que le site puisse y poster des messages. Il faut la permission « Gérer les webhooks » sur ce serveur.</p>
+      <p><a class="btn discord" href="/api/admin/connect-webhook">Connecter un serveur Discord</a></p>
+
+      <p id="vide" class="muted" hidden>Aucun webhook pour l'instant.</p>
+      <ul id="liste" class="webhooks"></ul>
+    </section>
+  </main>
+
+  <template id="modele">
+    <li class="webhook">
+      <div class="entete">
+        <img class="icone" alt="" width="40" height="40">
+        <div>
+          <p class="nom"></p>
+          <p class="muted petit details"></p>
+        </div>
+      </div>
+      <form class="renommer">
+        <input name="label" maxlength="80" placeholder="Nom pour s'y retrouver (ex : Annonces)">
+        <button class="btn secondaire" type="submit">Renommer</button>
+      </form>
+      <form class="envoyer">
+        <textarea name="content" rows="2" maxlength="2000" placeholder="Message à envoyer dans le salon"></textarea>
+        <div class="actions">
+          <button class="btn discord" type="submit">Envoyer</button>
+          <button class="btn danger supprimer" type="button">Supprimer</button>
+        </div>
+      </form>
+    </li>
+  </template>
+  <script src="/admin.js" type="module"></script>
+</body>
+</html>
