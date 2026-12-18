@@ -7,34 +7,82 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <main class="card">
-    <h1>Communauté</h1>
+  <header id="navbar" class="navbar" hidden>
+    <span class="marque">Communauté</span>
+    <label class="choix-serveur">
+      <span class="visually-hidden">Serveur</span>
+      <select id="serveur"></select>
+    </label>
+    <span class="espace"></span>
+    <img id="avatar" class="avatar" alt="" width="32" height="32">
+    <span id="nom" class="nom-nav"></span>
+    <form method="post" action="/api/auth/logout">
+      <button class="btn secondaire petit" type="submit">Se déconnecter</button>
+    </form>
+  </header>
 
+  <main>
     <p id="erreur" class="erreur" hidden></p>
+    <p id="succes" class="succes" hidden></p>
 
-    <section id="chargement"><p class="muted">Chargement…</p></section>
+    <p id="chargement" class="muted">Chargement…</p>
 
-    <section id="deconnecte" hidden>
+    <section id="deconnecte" class="card" hidden>
+      <h1>Communauté</h1>
       <p>Connecte-toi avec ton compte Discord pour accéder à ton espace.</p>
       <a class="btn discord" href="/api/auth/login">Se connecter avec Discord</a>
     </section>
 
-    <section id="connecte" hidden>
-      <div class="profil">
-        <img id="avatar" alt="" width="64" height="64">
+    <section id="aucun-serveur" class="card" hidden>
+      <h1>Aucun serveur</h1>
+      <p>Tu n'es membre d'aucun serveur où l'appli est active, et tu ne gères aucun serveur Discord.</p>
+      <p class="muted petit">Si ça a changé, <a href="/api/auth/login">actualise tes serveurs</a>.</p>
+    </section>
+
+    <section id="vue-serveur" hidden>
+      <div class="entete-serveur">
+        <img id="icone-serveur" class="icone" alt="" width="56" height="56">
         <div>
-          <p class="nom" id="nom"></p>
-          <p class="muted" id="pseudo"></p>
+          <h1 id="nom-serveur"></h1>
+          <span id="role" class="badge"></span>
         </div>
       </div>
-      <p>Bienvenue dans ton espace membre.</p>
-      <p class="muted petit">Ton ID Discord : <code id="discord-id"></code></p>
-      <p id="lien-admin" hidden><a class="btn discord" href="/admin.html">Espace admin</a></p>
-      <form method="post" action="/api/auth/logout">
-        <button class="btn secondaire" type="submit">Se déconnecter</button>
-      </form>
+
+      <section class="card">
+        <div class="titre-section">
+          <h2>Salons connectés</h2>
+          <a id="connecter" class="btn discord petit" hidden>Connecter un salon</a>
+        </div>
+        <p id="aide-admin" class="muted petit" hidden>Le site peut poster dans ces salons. Le salon se choisit dans la fenêtre Discord.</p>
+        <p id="vide" class="muted" hidden>Aucun salon connecté pour l'instant.</p>
+        <ul id="liste" class="webhooks"></ul>
+      </section>
     </section>
+
+    <footer id="pied" class="muted petit" hidden>
+      Ton ID Discord : <code id="discord-id"></code> · <a href="/api/auth/login">Actualiser mes serveurs</a>
+    </footer>
   </main>
+
+  <template id="modele">
+    <li class="webhook">
+      <div>
+        <p class="nom"></p>
+        <p class="muted petit details"></p>
+      </div>
+      <form class="renommer admin-seul">
+        <input name="label" maxlength="80" placeholder="Nom pour s'y retrouver (ex : Annonces)">
+        <button class="btn secondaire" type="submit">Renommer</button>
+      </form>
+      <form class="envoyer admin-seul">
+        <textarea name="content" rows="2" maxlength="2000" placeholder="Message à envoyer dans le salon"></textarea>
+        <div class="actions">
+          <button class="btn discord" type="submit">Envoyer</button>
+          <button class="btn danger supprimer" type="button">Supprimer</button>
+        </div>
+      </form>
+    </li>
+  </template>
   <script src="/app.js" type="module"></script>
 </body>
 </html>

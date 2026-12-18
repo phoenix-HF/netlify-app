@@ -6,14 +6,13 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
 ## Contenu
 
 - `public/` : la page (HTML, CSS, JS)
-- `netlify/functions/` : 4 routes
-  - `/api/auth/login` : redirige vers Discord
-  - `/api/auth/callback` : retour de Discord, crée la session
+- `netlify/functions/` : les routes
+  - `/api/auth/login` : redirige vers Discord (scopes `identify guilds`)
+  - `/api/auth/callback` : retour de Discord, crée la session avec la liste des serveurs utiles
   - `/api/auth/logout` : déconnexion (POST)
-  - `/api/me` : renvoie l'utilisateur connecté (ou 401), avec ses serveurs gérés et `isAdmin`
-  - `/api/admin/connect-webhook` : un admin connecte un serveur Discord et choisit un salon, Discord crée un webhook
-  - `/api/admin/webhooks` : liste, renomme, teste et supprime les webhooks des serveurs que l'utilisateur gère
-- `public/admin.html` : l'espace admin
+  - `/api/me` : renvoie l'utilisateur connecté et ses serveurs (ou 401)
+  - `/api/admin/connect-webhook` : un admin connecte un salon d'un serveur, Discord crée un webhook
+  - `/api/webhooks` : salons connectés d'un serveur ; les admins du serveur peuvent renommer, poster, supprimer
 
 Les webhooks sont stockés dans **Netlify Blobs** (inclus dans Netlify, rien à configurer). Leur token ne quitte jamais le serveur.
 
@@ -51,14 +50,14 @@ Dans Netlify > **Site configuration > Environment variables** :
 
 Redéploie après les avoir ajoutées.
 
-## Espace admin : webhooks Discord
+## Espace membre et rôles
 
-Chaque utilisateur a son propre espace admin, limité aux serveurs Discord qu'il gère (propriétaire, Administrateur ou « Gérer les webhooks »). Les webhooks d'un serveur sont visibles par tous ceux qui gèrent ce serveur, et par personne d'autre.
+Après la connexion, on arrive directement sur l'espace. La navbar permet de changer de serveur. On y trouve :
 
-1. Connecte-toi sur le site : si tu gères au moins un serveur, un bouton **Espace admin** apparaît.
-2. Les droits sont revérifiés chez Discord à chaque ajout de webhook ; pour les autres actions, c'est la liste lue à la connexion qui compte (déconnecte-toi ou « Actualiser la liste » après un changement de droits).
-3. La section **Mes serveurs** liste les serveurs dont tu es propriétaire, admin, ou où tu peux gérer les webhooks (lue à la connexion grâce au scope `guilds`, 20 max ; « Actualiser la liste » la relit). Clique **Connecter un salon** sur un serveur, puis choisis le salon dans la fenêtre Discord.
-4. Le webhook apparaît dans la liste : tu peux lui donner un nom, envoyer un message de test, ou le supprimer (il est aussi supprimé sur Discord).
+- les serveurs que l'utilisateur **gère** (propriétaire, Administrateur ou « Gérer les webhooks ») : rôle **admin**, il peut éditer ;
+- les serveurs où l'appli est **active** (au moins un salon connecté) et dont il est membre : rôle **membre**, lecture seule.
+
+La liste est lue chez Discord à la connexion et gardée dans la session (25 serveurs max). « Actualiser mes serveurs » la relit. Les droits sont revérifiés chez Discord à chaque connexion de salon.
 
 Aucune nouvelle redirection à ajouter dans le portail Discord : on réutilise `/api/auth/callback`.
 

@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { cookie, isSecure, redirectUri } from "./_lib/session.mjs";
 import { canManageGuild, requireLogin } from "./_lib/admin.mjs";
 
-// /api/auth/login : connexion classique (scope identify).
+// /api/auth/login : connexion classique (scopes identify et guilds).
 // /api/admin/connect-webhook : un admin choisit un serveur et un salon Discord,
 // Discord crée un webhook et nous le renvoie (scope webhook.incoming).
 // Les deux reviennent sur le même /api/auth/callback ; le préfixe du state indique le cas.
@@ -11,12 +11,11 @@ export default async (req) => {
   const isWebhook = url.pathname.startsWith("/api/admin/");
   if (isWebhook) {
     const { user } = requireLogin(req);
-    if (!user) return new Response(null, { status: 302, headers: { Location: "/api/auth/login?retour=admin" } });
+    if (!user) return new Response(null, { status: 302, headers: { Location: "/api/auth/login" } });
   }
 
-  // Préfixe du state : wh_ = ajout de webhook, la_ = connexion puis retour à l'espace admin, lg_ = connexion.
-  const prefix = isWebhook ? "wh_" : url.searchParams.get("retour") === "admin" ? "la_" : "lg_";
-  const state = prefix + crypto.randomBytes(16).toString("hex");
+  // Préfixe du state : wh_ = ajout de webhook, lg_ = connexion.
+  const state = (isWebhook ? "wh_" : "lg_") + crypto.randomBytes(16).toString("hex");
   const params = new URLSearchParams({
     client_id: process.env.DISCORD_CLIENT_ID,
     redirect_uri: redirectUri(req),
@@ -28,7 +27,7 @@ export default async (req) => {
   const guildId = url.searchParams.get("guild_id");
   if (isWebhook && guildId) {
     const { user } = requireLogin(req);
-    if (!canManageGuild(user, guildId)) return new Response(null, { status: 302, headers: { Location: "/admin.html?erreur=serveur_non_gere" } });
+    if (!canManageGuild(user, guildId)) return new Response(null, { status: 302, headers: { Location: `/?serveur=${encodeURIComponent(guildId)}&erreur=serveur_non_gere` } });
     params.set("guild_id", guildId);
   }
   return new Response(null, {

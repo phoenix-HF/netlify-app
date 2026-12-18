@@ -1,15 +1,14 @@
 import { getUser } from "./session.mjs";
 
-// Tout utilisateur connecté a un espace admin, limité aux serveurs Discord qu'il gère
-// (propriétaire, Administrateur ou « Gérer les webhooks »). La liste est lue à la connexion
-// et gardée dans la session (user.guilds) ; elle est revérifiée chez Discord à chaque ajout de webhook.
+// Chaque utilisateur voit les serveurs gardés dans sa session (user.guilds, lus à la connexion).
+// Rôle "admin" s'il gère le serveur (il peut éditer), "membre" sinon (lecture seule).
+export function guildRole(user, guildId) {
+  const g = (user?.guilds || []).find((g) => g.id === guildId);
+  if (!g) return null;
+  return g.admin === false ? "membre" : "admin"; // les anciennes sessions ne listaient que des serveurs gérés
+}
 
-// undefined = session d'avant cette fonction, la liste n'a pas encore été chargée.
-export const managedGuildIds = (user) => (user?.guilds || []).map((g) => g.id);
-
-export const canManageGuild = (user, guildId) => managedGuildIds(user).includes(guildId);
-
-export const isAdmin = (user) => !!user && (user.guilds === undefined || user.guilds.length > 0);
+export const canManageGuild = (user, guildId) => guildRole(user, guildId) === "admin";
 
 // Renvoie { user } si connecté, sinon { response } à renvoyer tel quel.
 export function requireLogin(req) {
