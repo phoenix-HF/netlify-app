@@ -9,7 +9,6 @@ export default async (req) => {
     response_type: "code",
     scope: "identify",
     state,
-    prompt: "none",
   });
   return new Response(null, {
     status: 302,

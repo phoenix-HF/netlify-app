@@ -4,12 +4,14 @@ const messages = {
   connexion_annulee: "Connexion annulée.",
   etat_invalide: "La connexion a expiré, réessaie.",
   echange_token: "Discord a refusé la connexion. Réessaie.",
+  config: "Le site n'est pas configuré (variables Discord manquantes).",
   profil_discord: "Impossible de lire ton profil Discord.",
 };
 
 const params = new URLSearchParams(location.search);
 if (params.has("erreur")) {
-  $("erreur").textContent = messages[params.get("erreur")] || "Erreur de connexion.";
+  const detail = params.get("detail");
+  $("erreur").textContent = (messages[params.get("erreur")] || "Erreur de connexion.") + (detail ? ` (code : ${detail})` : "");
   $("erreur").hidden = false;
   history.replaceState(null, "", "/");
 }
