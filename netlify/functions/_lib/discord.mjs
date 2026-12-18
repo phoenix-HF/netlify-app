@@ -52,3 +52,17 @@ export function deleteWebhook(webhook) {
     headers: { "User-Agent": UA },
   });
 }
+
+// Serveurs où l'utilisateur peut créer des webhooks : propriétaire, Administrateur ou Gérer les webhooks.
+const ADMINISTRATOR = 1n << 3n;
+const MANAGE_WEBHOOKS = 1n << 29n;
+export function manageableGuilds(guilds, max = 20) {
+  return (guilds || [])
+    .filter((g) => {
+      const p = BigInt(g.permissions || 0);
+      return g.owner || (p & ADMINISTRATOR) !== 0n || (p & MANAGE_WEBHOOKS) !== 0n;
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, "fr"))
+    .slice(0, max) // le cookie de session est limité à ~4 Ko
+    .map((g) => ({ id: g.id, name: g.name, icon: g.icon, owner: !!g.owner }));
+}

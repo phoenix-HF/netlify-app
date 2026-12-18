@@ -23,9 +23,16 @@
 
     <section id="admin" hidden>
       <h2>Webhooks Discord</h2>
-      <p class="muted">Connecte un serveur Discord : tu choisis le serveur et le salon, et Discord crée un webhook pour que le site puisse y poster des messages. Il faut la permission « Gérer les webhooks » sur ce serveur.</p>
-      <p><a class="btn discord" href="/api/admin/connect-webhook">Connecter un serveur Discord</a></p>
+      <p class="muted">Connecte un salon d'un de tes serveurs : Discord crée un webhook pour que le site puisse y poster des messages. Le salon se choisit dans la fenêtre Discord.</p>
 
+      <h3>Mes serveurs</h3>
+      <p class="muted petit">Les serveurs dont tu es propriétaire, admin, ou où tu peux gérer les webhooks. <a href="/api/auth/login?retour=admin">Actualiser la liste</a></p>
+      <p id="serveurs-absents" class="muted" hidden>La liste n'est pas encore chargée. <a href="/api/auth/login?retour=admin">Charger mes serveurs</a></p>
+      <p id="serveurs-vide" class="muted" hidden>Aucun serveur où tu peux gérer les webhooks.</p>
+      <ul id="serveurs" class="serveurs"></ul>
+      <p><a class="petit" href="/api/admin/connect-webhook">Choisir un autre serveur dans Discord</a></p>
+
+      <h3>Salons connectés</h3>
       <p id="vide" class="muted" hidden>Aucun webhook pour l'instant.</p>
       <ul id="liste" class="webhooks"></ul>
     </section>
