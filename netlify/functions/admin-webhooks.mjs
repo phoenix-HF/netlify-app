@@ -1,4 +1,4 @@
-import { requireAdmin } from "./_lib/admin.mjs";
+import { canManageGuild, managedGuildIds, requireLogin } from "./_lib/admin.mjs";
 import { deleteWebhook, executeWebhook } from "./_lib/discord.mjs";
 import { getWebhook, listWebhooks, publicWebhook, removeWebhook, saveWebhook } from "./_lib/webhooks-store.mjs";
 
@@ -9,14 +9,17 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { "C
 // DELETE /api/admin/webhooks/:id        supprime (aussi côté Discord)
 // POST   /api/admin/webhooks/:id/send   { content } envoie un message
 export default async (req, context) => {
-  const { response } = requireAdmin(req);
+  const { user, response } = requireLogin(req);
   if (response) return response;
 
   const { id, action } = context.params || {};
 
   if (!id) {
     if (req.method !== "GET") return json({ error: "methode" }, 405);
-    return json({ webhooks: (await listWebhooks()).map(publicWebhook) });
+    // Chacun ne voit que les webhooks des serveurs qu'il gère.
+    const ids = managedGuildIds(user);
+    const webhooks = (await listWebhooks()).filter((w) => ids.includes(w.guildId));
+    return json({ webhooks: webhooks.map(publicWebhook) });
   }
 
   // Les écritures exigent du JSON : un autre site ne peut pas l'envoyer sans pré-vérification CORS.
@@ -25,7 +28,7 @@ export default async (req, context) => {
   }
 
   const webhook = await getWebhook(id);
-  if (!webhook) return json({ error: "introuvable" }, 404);
+  if (!webhook || !canManageGuild(user, webhook.guildId)) return json({ error: "introuvable" }, 404);
   const body = req.method === "DELETE" ? {} : await req.json().catch(() => ({}));
 
   if (action === "send" && req.method === "POST") {

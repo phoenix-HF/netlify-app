@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { cookie, isSecure, redirectUri } from "./_lib/session.mjs";
-import { requireAdmin } from "./_lib/admin.mjs";
+import { canManageGuild, requireLogin } from "./_lib/admin.mjs";
 
 // /api/auth/login : connexion classique (scope identify).
 // /api/admin/connect-webhook : un admin choisit un serveur et un salon Discord,
@@ -10,8 +10,8 @@ export default async (req) => {
   const url = new URL(req.url);
   const isWebhook = url.pathname.startsWith("/api/admin/");
   if (isWebhook) {
-    const { response } = requireAdmin(req);
-    if (response) return new Response(null, { status: 302, headers: { Location: "/admin.html?erreur=pas_admin" } });
+    const { user } = requireLogin(req);
+    if (!user) return new Response(null, { status: 302, headers: { Location: "/api/auth/login?retour=admin" } });
   }
 
   // Préfixe du state : wh_ = ajout de webhook, la_ = connexion puis retour à l'espace admin, lg_ = connexion.
@@ -26,7 +26,11 @@ export default async (req) => {
   });
   // Serveur présélectionné dans la fenêtre Discord (bouton « Connecter » d'un serveur de la liste).
   const guildId = url.searchParams.get("guild_id");
-  if (isWebhook && /^\d{5,25}$/.test(guildId || "")) params.set("guild_id", guildId);
+  if (isWebhook && guildId) {
+    const { user } = requireLogin(req);
+    if (!canManageGuild(user, guildId)) return new Response(null, { status: 302, headers: { Location: "/admin.html?erreur=serveur_non_gere" } });
+    params.set("guild_id", guildId);
+  }
   return new Response(null, {
     status: 302,
     headers: {
