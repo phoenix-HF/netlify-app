@@ -53,16 +53,21 @@ export function deleteWebhook(webhook) {
   });
 }
 
-// Serveurs où l'utilisateur peut créer des webhooks : propriétaire, Administrateur ou Gérer les webhooks.
+// Peut-il gérer ce serveur ? Propriétaire, Administrateur ou « Gérer les webhooks ».
 const ADMINISTRATOR = 1n << 3n;
 const MANAGE_WEBHOOKS = 1n << 29n;
-export function manageableGuilds(guilds, max = 20) {
+export function canManage(g) {
+  const p = BigInt(g.permissions || 0);
+  return !!g.owner || (p & ADMINISTRATOR) !== 0n || (p & MANAGE_WEBHOOKS) !== 0n;
+}
+
+// Serveurs gardés dans la session : ceux que l'utilisateur gère (rôle admin) et ceux où
+// l'appli est active (au moins un salon connecté), où il est simple membre.
+export function sessionGuilds(guilds, activeIds = new Set(), max = 25) {
   return (guilds || [])
-    .filter((g) => {
-      const p = BigInt(g.permissions || 0);
-      return g.owner || (p & ADMINISTRATOR) !== 0n || (p & MANAGE_WEBHOOKS) !== 0n;
-    })
-    .sort((a, b) => a.name.localeCompare(b.name, "fr"))
+    .map((g) => ({ ...g, admin: canManage(g) }))
+    .filter((g) => g.admin || activeIds.has(g.id))
+    .sort((a, b) => (a.admin === b.admin ? a.name.localeCompare(b.name, "fr") : a.admin ? -1 : 1))
     .slice(0, max) // le cookie de session est limité à ~4 Ko
-    .map((g) => ({ id: g.id, name: g.name, icon: g.icon, owner: !!g.owner }));
+    .map((g) => ({ id: g.id, name: g.name, icon: g.icon, admin: g.admin }));
 }

@@ -1,6 +1,6 @@
 import { cookie, getCookie, getUser, isSecure, redirectUri, sessionCookie } from "./_lib/session.mjs";
-import { exchangeCode, manageableGuilds, userGet } from "./_lib/discord.mjs";
-import { saveWebhook } from "./_lib/webhooks-store.mjs";
+import { canManage, exchangeCode, sessionGuilds, userGet } from "./_lib/discord.mjs";
+import { activeGuildIds, saveWebhook } from "./_lib/webhooks-store.mjs";
 
 const clearState = (req) => cookie("oauth_state", "", { maxAge: 0, secure: isSecure(req) });
 
@@ -20,8 +20,7 @@ export default async (req) => {
   const state = url.searchParams.get("state");
   const savedState = getCookie(req, "oauth_state");
   const isWebhook = !!savedState && savedState.startsWith("wh_");
-  const page = isWebhook || savedState?.startsWith("la_") ? "/admin.html" : "/";
-  const fail = (reason, detail) => redirect(req, errorUrl(page, reason, detail));
+  const fail = (reason, detail) => redirect(req, errorUrl("/", reason, detail));
 
   if (url.searchParams.get("error")) return fail("connexion_annulee", url.searchParams.get("error"));
   if (!process.env.DISCORD_CLIENT_ID || !process.env.DISCORD_CLIENT_SECRET) return fail("config", "variables_manquantes");
@@ -36,11 +35,10 @@ export default async (req) => {
 
   if (!isWebhook) {
     const user = { id: me.id, username: me.username, name: me.global_name || me.username, avatar: me.avatar };
-    // Liste des serveurs que l'utilisateur administre, gardée dans la session pour l'espace admin.
+    // Serveurs utiles (gérés ou avec l'appli active), gardés dans la session pour la navbar.
     const guilds = await userGet(access_token, "/users/@me/guilds");
-    if (guilds) user.guilds = manageableGuilds(guilds);
-    const next = savedState.startsWith("la_") ? "/admin.html" : "/";
-    return redirect(req, next, sessionCookie(req, user));
+    user.guilds = guilds ? sessionGuilds(guilds, await activeGuildIds().catch(() => new Set())) : [];
+    return redirect(req, "/", sessionCookie(req, user));
   }
 
   // Ajout d'un webhook : il faut être l'utilisateur connecté sur le site, et gérer ce serveur (vérifié chez Discord).
@@ -49,9 +47,8 @@ export default async (req) => {
   if (!webhook) return fail("webhook_absent");
 
   const guilds = (await userGet(access_token, "/users/@me/guilds")) || [];
-  const managed = manageableGuilds(guilds, Infinity);
-  const guild = managed.find((g) => g.id === webhook.guild_id);
-  if (!guild) return fail("serveur_non_gere");
+  const guild = guilds.find((g) => g.id === webhook.guild_id);
+  if (!guild || !canManage(guild)) return fail("serveur_non_gere");
 
   await saveWebhook({
     id: webhook.id,
@@ -68,8 +65,8 @@ export default async (req) => {
   });
   // On en profite pour rafraîchir la liste des serveurs dans la session.
   const { exp, ...user } = sessionUser;
-  user.guilds = manageableGuilds(guilds);
-  return redirect(req, "/admin.html?ok=webhook_ajoute", sessionCookie(req, user));
+  user.guilds = sessionGuilds(guilds, await activeGuildIds().catch(() => new Set([guild.id])));
+  return redirect(req, `/?serveur=${guild.id}&ok=webhook_ajoute`, sessionCookie(req, user));
 };
 
 export const config = { path: "/api/auth/callback" };
