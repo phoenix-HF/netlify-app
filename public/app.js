@@ -14,8 +14,15 @@ const messages = {
   message_trop_long: "Le message dépasse 2000 caractères.",
   webhook_supprime_sur_discord: "Ce salon a été déconnecté sur Discord. Supprime-le ici et reconnecte-le.",
   introuvable: "Ce salon n'existe plus, ou tu n'as pas le droit de le modifier.",
+  battlenet_non_relie: "Ton compte Battle.net n'est plus relié. Recharge la page.",
+  battlenet_annule: "Liaison Battle.net annulée.",
+  battlenet_config: "La liaison Battle.net n'est pas encore configurée sur le site.",
+  battlenet_token: "Battle.net a refusé la connexion. Réessaie.",
+  battlenet_acces_wow: "Autorise l'accès à ton profil World of Warcraft sur l'écran Battle.net, puis réessaie.",
+  battlenet_profil: "Impossible de lire ton compte Battle.net. Réessaie.",
+  battlenet_wow: "Impossible de lire tes données World of Warcraft. Réessaie.",
 };
-const succes = { webhook_ajoute: "Salon connecté." };
+const succes = { webhook_ajoute: "Salon connecté.", battlenet_relie: "Compte Battle.net relié." };
 
 function afficher(type, texte) {
   $("erreur").hidden = $("succes").hidden = true;
@@ -128,6 +135,96 @@ async function ouvrirServeur(g) {
   } catch (err) { erreur(err.message); }
 }
 
+// Compte Battle.net de l'utilisateur, indépendant du serveur choisi.
+const detailsPerso = (c) => [
+  `Niveau ${c.level}`,
+  [c.class, c.spec].filter(Boolean).join(" "),
+  c.itemLevel && `ilvl ${c.itemLevel}`,
+  c.realm,
+  c.guild && `<${c.guild}>`,
+];
+const listesBnet = [
+  { type: "characters", titre: "Personnages", details: detailsPerso },
+  { type: "mounts", titre: "Montures", details: () => [] },
+  { type: "toys", titre: "Jouets", details: () => [] },
+  { type: "pets", titre: "Mascottes", details: (p) => [p.level && `Niveau ${p.level}`, p.quality] },
+  { type: "achievements", titre: "Hauts faits", details: (h) => [new Date(h.completedAt).toLocaleDateString("fr-BE")] },
+];
+
+function ligneBnet(item, details) {
+  const li = document.createElement("li");
+  const nom = document.createElement("strong");
+  nom.textContent = item.name || `n° ${item.id}`;
+  const infos = document.createElement("span");
+  infos.className = "muted petit";
+  infos.textContent = details(item).filter(Boolean).join(" · ");
+  li.append(nom, infos);
+  return li;
+}
+
+// Une liste dépliable avec recherche. Le contenu est chargé à la première ouverture.
+function renduListe({ type, titre, details }, account) {
+  const bloc = $("modele-liste").content.firstElementChild.cloneNode(true);
+  const total = type === "characters" ? account.characters.length : account.counts[type];
+  const points = type === "achievements" && account.achievementPoints !== null
+    ? ` · ${account.achievementPoints.toLocaleString("fr-BE")} points (${account.achievementCharacter})` : "";
+  bloc.querySelector(".titre-liste").textContent = titre;
+  bloc.querySelector(".total").textContent = total === null ? "indisponible" : total.toLocaleString("fr-BE") + points;
+
+  let charge = false;
+  bloc.addEventListener("toggle", async () => {
+    if (!bloc.open || charge) return;
+    charge = true;
+    try {
+      const items = type === "characters" ? account.characters : (await api(`/api/battlenet/${type}`)).items;
+      const lignes = items.map((item) => ligneBnet(item, details));
+      bloc.querySelector("ul").replaceChildren(...lignes);
+      const vide = bloc.querySelector(".vide");
+      const recherche = bloc.querySelector("input");
+      const filtrer = () => {
+        const q = recherche.value.trim().toLocaleLowerCase("fr");
+        lignes.forEach((li) => { li.hidden = !li.textContent.toLocaleLowerCase("fr").includes(q); });
+        vide.hidden = lignes.some((li) => !li.hidden);
+      };
+      recherche.hidden = lignes.length < 10;
+      recherche.setAttribute("aria-label", `Rechercher dans ${titre}`);
+      recherche.addEventListener("input", filtrer);
+      filtrer();
+    } catch (err) {
+      charge = false;
+      bloc.open = false;
+      erreur(err.message);
+    }
+  });
+  return bloc;
+}
+
+async function chargerBattlenet() {
+  try {
+    const { configured, account } = await api("/api/battlenet");
+    $("bnet-config").hidden = configured || !!account;
+    $("bnet-relier").hidden = $("bnet-aide").hidden = !configured || !!account;
+    $("bnet-compte").hidden = !account;
+    if (account) {
+      const vide = !account.characters.length;
+      $("bnet-tag").textContent = account.battletag || `Compte ${account.id}`;
+      $("bnet-maj").textContent = `Mis à jour le ${new Date(account.updatedAt).toLocaleDateString("fr-BE")}`;
+      $("bnet-listes").replaceChildren(...(vide ? [] : listesBnet.map((l) => renduListe(l, account))));
+      $("bnet-vide").hidden = !vide;
+    }
+    $("battlenet").hidden = false;
+  } catch (err) { erreur(err.message); }
+}
+
+$("bnet-delier").addEventListener("click", async () => {
+  if (!confirm("Délier ton compte Battle.net ? Tes données World of Warcraft seront effacées du site.")) return;
+  try {
+    await api("/api/battlenet", { method: "DELETE" });
+    await chargerBattlenet();
+    afficher("succes", "Compte Battle.net délié.");
+  } catch (err) { erreur(err.message); }
+});
+
 const res = await fetch("/api/me", { credentials: "same-origin" }).catch(() => null);
 const user = res && res.ok ? (await res.json()).user : null;
 $("chargement").hidden = true;
@@ -140,6 +237,8 @@ if (!user) {
   $("nom").textContent = user.name;
   $("avatar").src = avatarUrl(user);
   $("discord-id").textContent = user.id;
+
+  chargerBattlenet();
 
   const guilds = user.guilds;
   if (!guilds) {
