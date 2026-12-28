@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Communauté</title>
+  <title>Dashboard</title>
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -37,7 +37,7 @@
       <div id="bnet-compte" hidden>
         <p><strong id="bnet-tag"></strong> <span id="bnet-maj" class="muted petit"></span></p>
         <p id="bnet-vide" class="muted" hidden>Aucun personnage World of Warcraft trouvé sur ce compte.</p>
-        <div id="bnet-listes" class="listes"></div>
+        <div id="bnet-tuiles" class="tuiles"></div>
         <div class="actions-bnet">
           <a class="btn secondaire petit" href="/api/battlenet/connect">Actualiser</a>
         </div>
@@ -56,14 +56,6 @@
     <div class="toast"><span></span><button type="button" aria-label="Fermer">×</button></div>
   </template>
 
-  <template id="modele-liste">
-    <details class="liste-bnet">
-      <summary><strong class="titre-liste"></strong> <span class="muted petit total"></span></summary>
-      <input type="search" placeholder="Rechercher" hidden>
-      <p class="muted petit vide" hidden>Aucun résultat.</p>
-      <ul></ul>
-    </details>
-  </template>
   <script src="/app.js" type="module"></script>
 </body>
 </html>

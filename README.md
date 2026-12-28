@@ -16,6 +16,7 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
   - `/api/battlenet/connect` et `/api/battlenet/callback` : relient le compte Battle.net de l'utilisateur connecté
   - `/api/battlenet` : son compte et ses totaux (GET), ou délier (DELETE)
   - `/api/battlenet/data/:type` : liste complète (`mounts`, `toys`, `pets` ou `achievements`)
+  - `/api/wow/catalogue/:type` : tout ce qui existe dans le jeu (mêmes types), pour afficher ce qui n'est pas obtenu
 
 Les webhooks sont stockés dans **Netlify Blobs** (inclus dans Netlify, rien à configurer). Leur token ne quitte jamais le serveur.
 
@@ -77,6 +78,8 @@ Aucune nouvelle redirection à ajouter dans le portail Discord : on réutilise `
 La connexion au site reste Discord uniquement. Une fois connecté, chacun peut relier son compte Battle.net pour récupérer son BattleTag et ses données World of Warcraft : personnages (niveau, classe, spé, niveau d'objet, royaume, guilde), montures, jouets, mascottes et hauts faits terminés.
 
 L'API ne donne les hauts faits que par personnage : on garde ceux du personnage qui a le plus de points.
+
+Les pages `/personnages`, `/mascottes`, `/jouets`, `/montures` et `/hauts-faits` partagent `public/wow.html`. Les « pas obtenus » sont le catalogue du jeu moins la collection du joueur. Le catalogue est gardé une semaine dans Netlify Blobs.
 
 1. Sur https://develop.battle.net/access/clients, crée un client.
 2. Dans **Redirect URLs**, ajoute `https://TON-SITE.netlify.app/api/battlenet/callback` (et `http://localhost:8888/api/battlenet/callback` pour le dev local).
