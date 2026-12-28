@@ -11,7 +11,8 @@ import { appToken, isConfigured, staticGet } from "../netlify/functions/_lib/bat
 
 const DOSSIER = process.env.DATA_DIR || new URL("../public/data/", import.meta.url).pathname;
 const IMAGES = `${DOSSIER}/images`;
-const LARGEUR_IMAGE = 320; // deux fois la largeur d'une carte, pour les écrans à haute densité
+const IMAGE = { width: 480, height: 360 };
+const FOND_IMAGE = "#1a1a1a"; // celui des rendus de Blizzard
 const PARALLELE = 16;
 const DUREE_MIN_MS = 250; // 16 appels toutes les 250 ms au plus : sous la limite Blizzard de 100 par seconde
 const ESSAIS = 4;
@@ -59,11 +60,15 @@ async function index(type, cle, langue) {
   return (data?.[cle] || []).map(({ id, name }) => ({ id, name }));
 }
 
+// Entrées de travail oubliées par Blizzard : « [PH] Brown Cat Mount », « [DNT] Storm Pet Boss ».
+const DE_TEST = /[[(](PH|DNT|DND)[\])]/i;
+
 // Blizzard liste des entrées sans nom : on prend leur nom anglais s'il existe, sinon on les retire.
 async function nommer(items, type, cle) {
+  items = items.filter((i) => !DE_TEST.test(i.name));
   if (items.every((i) => i.name)) return items;
   const anglais = new Map((await index(type, cle, "en_US")).map((i) => [i.id, i.name]));
-  return items.map((i) => ({ ...i, name: i.name || anglais.get(i.id) })).filter((i) => i.name);
+  return items.map((i) => ({ ...i, name: i.name || anglais.get(i.id) })).filter((i) => i.name && !DE_TEST.test(i.name));
 }
 
 // Montures, jouets et mascottes. Le moyen d'obtention n'est que dans la fiche de chaque élément.
@@ -82,7 +87,17 @@ async function collection(type, cle) {
   return { sources: Object.fromEntries(Object.entries(sources).sort()), items };
 }
 
-// Rendu d'une apparence chez Blizzard, réduit en WebP. false si Blizzard n'en a pas.
+// Blizzard laisse beaucoup de vide autour de la monture : on le coupe, puis on centre la monture dans l'image.
+async function recadrer(jpeg) {
+  const { data, info } = await sharp(jpeg).trim({ background: FOND_IMAGE, threshold: 12 }).png().toBuffer({ resolveWithObject: true });
+  // Agrandie deux fois au plus, sinon les petites montures seraient floues.
+  const echelle = Math.min(2, (IMAGE.width - 24) / info.width, (IMAGE.height - 24) / info.height);
+  const monture = await sharp(data).resize({ width: Math.max(1, Math.round(info.width * echelle)) }).toBuffer();
+  return sharp({ create: { ...IMAGE, channels: 3, background: FOND_IMAGE } })
+    .composite([{ input: monture }]).webp({ quality: 75 }).toBuffer();
+}
+
+// Rendu d'une apparence chez Blizzard, recadré en WebP. false si Blizzard n'en a pas.
 async function telecharger(apparence) {
   const media = await lire(`/data/wow/media/creature-display/${apparence}`);
   const adresse = media?.assets?.find((a) => a.key === "zoom")?.value;
@@ -92,8 +107,7 @@ async function telecharger(apparence) {
       const res = await fetch(adresse, { signal: AbortSignal.timeout(20000) });
       if (res.status === 403 || res.status === 404) return false; // réponses du serveur d'images quand le rendu n'existe pas
       if (!res.ok) throw new Error(`http_${res.status}`);
-      const image = sharp(Buffer.from(await res.arrayBuffer())).resize({ width: LARGEUR_IMAGE, withoutEnlargement: true });
-      await writeFile(`${IMAGES}/${apparence}.webp`, await image.webp({ quality: 75 }).toBuffer());
+      await writeFile(`${IMAGES}/${apparence}.webp`, await recadrer(Buffer.from(await res.arrayBuffer())));
       return true;
     } catch (err) {
       if (essai === ESSAIS) throw new Error(`image ${apparence} : ${err.message}`);

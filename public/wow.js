@@ -11,7 +11,7 @@ const PAGES = {
     details: (p) => [p.nombre > 1 && `× ${p.nombre}`, p.level && `Niveau ${p.level}`, p.quality],
   },
   "/jouets": { type: "toys", titre: "Jouets", tousTitre: "Tous les jouets", details: () => [] },
-  "/montures": { type: "mounts", titre: "Montures", tousTitre: "Toutes les montures", details: () => [], cartes: true },
+  "/montures": { type: "mounts", titre: "Montures", tousTitre: "Toutes les montures", cartes: true },
   "/hauts-faits": {
     type: "achievements", titre: "Hauts faits",
     details: (h) => [h.category, h.completedAt && `Obtenu le ${date(h.completedAt)}`],
@@ -28,6 +28,14 @@ function ligne(item, details) {
   infos.textContent = details.filter(Boolean).join(" · ");
   li.append(nom, infos);
   return li;
+}
+
+function marquerManquant(li) {
+  li.className = "manquant";
+  const marque = document.createElement("span");
+  marque.className = "visually-hidden";
+  marque.textContent = " (pas obtenu)";
+  li.querySelector("strong").append(marque);
 }
 
 // Carte : image, coin vert ou rouge selon que c'est obtenu ou pas, nom en dessous.
@@ -52,6 +60,7 @@ function carte(item) {
   const nom = document.createElement("strong");
   nom.textContent = item.name || `Sans nom (n° ${item.id})`;
   li.append(cadre, nom);
+  if (!item.obtenu) marquerManquant(li);
   return li;
 }
 
@@ -137,7 +146,7 @@ function regrouper(items) {
   return parId;
 }
 
-let elements = []; // { item, li, texte }
+let elements = []; // { item, texte, li }, sans li pour les cartes, créées page par page
 let etat = "tous";
 let sources = []; // moyens d'obtention du sous-menu : { ancre, type }
 
@@ -145,19 +154,54 @@ function filtrer() {
   const q = $("recherche").value.trim().toLocaleLowerCase("fr");
   const masquer = $("masquer-retires").checked;
   const source = sources.find((s) => s.ancre === location.hash);
-  let visibles = 0, obtenus = 0, total = 0;
+  const visibles = [];
+  let obtenus = 0, total = 0;
   for (const { item, li, texte } of elements) {
-    if (source && item.source !== source.type) { li.hidden = true; continue; }
-    const compte = item.obtenu || !(masquer && item.retired);
+    const compte = (!source || item.source === source.type) && (item.obtenu || !(masquer && item.retired));
     if (compte) total++;
-    if (item.obtenu) obtenus++;
+    if (compte && item.obtenu) obtenus++;
     const visible = compte && texte.includes(q) && (etat === "tous" || (etat === "obtenus") === !!item.obtenu);
-    li.hidden = !visible;
-    if (visible) visibles++;
+    if (li) li.hidden = !visible;
+    if (visible) visibles.push(item);
   }
+  if (page.cartes) montrerPage(visibles, 1);
   const n = (x) => x.toLocaleString("fr-BE");
-  $("progression").textContent = `Obtenu : ${n(obtenus)} sur ${n(total)} · Dans la liste : ${n(visibles)}`;
-  $("aucun").hidden = visibles > 0;
+  $("progression").textContent = `Obtenu : ${n(obtenus)} sur ${n(total)} · Dans la liste : ${n(visibles.length)}`;
+  $("aucun").hidden = visibles.length > 0;
+}
+
+// Cartes de la page numero, et les boutons pour changer de page.
+const PAR_PAGE = 20; // 5 lignes de 4 cartes
+function montrerPage(items, numero) {
+  const derniere = Math.ceil(items.length / PAR_PAGE);
+  $("elements").replaceChildren(...items.slice((numero - 1) * PAR_PAGE, numero * PAR_PAGE).map(carte));
+
+  const bouton = (texte, cible, nom) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = texte;
+    b.setAttribute("aria-label", nom);
+    b.disabled = cible < 1 || cible > derniere;
+    if (cible === numero) b.setAttribute("aria-current", "page");
+    b.addEventListener("click", () => {
+      montrerPage(items, cible);
+      $("pagination").querySelector("[aria-current]").focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    });
+    return b;
+  };
+  // Première, dernière et voisines de la page actuelle ; « … » pour les autres.
+  const boutons = [bouton("‹", numero - 1, "Page précédente")];
+  let precedent = 0;
+  for (let n = 1; n <= derniere; n++) {
+    if (n > 1 && n < derniere && Math.abs(n - numero) > 1) continue;
+    if (n > precedent + 1) boutons.push("…");
+    boutons.push(bouton(n.toLocaleString("fr-BE"), n, `Page ${n}`));
+    precedent = n;
+  }
+  boutons.push(bouton("›", numero + 1, "Page suivante"));
+  $("pagination").replaceChildren(...boutons);
+  $("pagination").hidden = derniere < 2;
 }
 
 async function afficherCollection() {
@@ -174,18 +218,14 @@ async function afficherCollection() {
   ].sort((a, b) => !a.name - !b.name || (a.name || "").localeCompare(b.name || "", "fr")); // sans nom en dernier
 
   elements = tous.map((item) => {
-    const li = page.cartes ? carte(item) : ligne(item, page.details(item));
-    if (!item.obtenu) {
-      li.className = "manquant";
-      const marque = document.createElement("span");
-      marque.className = "visually-hidden";
-      marque.textContent = " (pas obtenu)";
-      li.querySelector("strong").append(marque);
-    }
-    return { item, li, texte: `${item.name || ""} ${item.category || ""}`.toLocaleLowerCase("fr") };
+    const texte = `${item.name || ""} ${item.category || ""}`.toLocaleLowerCase("fr");
+    if (page.cartes) return { item, texte };
+    const li = ligne(item, page.details(item));
+    if (!item.obtenu) marquerManquant(li);
+    return { item, texte, li };
   });
   $("elements").className = page.cartes ? "cartes" : "elements";
-  $("elements").replaceChildren(...elements.map((e) => e.li));
+  if (!page.cartes) $("elements").replaceChildren(...elements.map((e) => e.li));
   $("retires").hidden = !tous.some((t) => t.retired);
   $("collection").hidden = false;
   filtrer();
