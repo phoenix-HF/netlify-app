@@ -7,3 +7,29 @@
   from = "/admin.html"
   to = "/serveur.html"
   status = 301
+
+# Les pages World of Warcraft partagent wow.html, qui lit son adresse pour savoir quoi afficher.
+[[redirects]]
+  from = "/personnages"
+  to = "/wow.html"
+  status = 200
+
+[[redirects]]
+  from = "/mascottes"
+  to = "/wow.html"
+  status = 200
+
+[[redirects]]
+  from = "/jouets"
+  to = "/wow.html"
+  status = 200
+
+[[redirects]]
+  from = "/montures"
+  to = "/wow.html"
+  status = 200
+
+[[redirects]]
+  from = "/hauts-faits"
+  to = "/wow.html"
+  status = 200

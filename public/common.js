@@ -1,4 +1,4 @@
-// Code partagé par les pages : notifications, appels API, navbar (serveur courant, menu du profil,
+// Code partagé par les pages : notifications, appels API, navbar (pages, menu du profil,
 // changement de serveur, boutons Battle.net) et chargement de l'utilisateur.
 export const $ = (id) => document.getElementById(id);
 
@@ -17,6 +17,7 @@ const messages = {
   webhook_supprime_sur_discord: "Ce salon a été déconnecté sur Discord. Supprime-le ici et reconnecte-le.",
   introuvable: "Ce salon n'existe plus, ou tu n'as pas le droit de le modifier.",
   battlenet_non_relie: "Ton compte Battle.net n'est plus relié. Recharge la page.",
+  catalogue_indisponible: "Blizzard ne répond pas : seuls tes éléments obtenus sont affichés. Réessaie plus tard.",
   battlenet_annule: "Liaison Battle.net annulée.",
   battlenet_config: "La liaison Battle.net n'est pas encore configurée sur le site.",
   battlenet_token: "Battle.net a refusé la connexion. Réessaie.",
@@ -78,11 +79,14 @@ export const estAdmin = (g) => g.admin !== false;
 
 // Navbar, identique sur toutes les pages (texte fixe ; les données sont posées avec textContent).
 $("navbar").innerHTML = `
-  <a class="marque" href="/">Communauté</a>
-  <span id="serveur-courant" class="serveur-courant" hidden>
-    <img id="serveur-icone" class="avatar" alt="" width="28" height="28">
-    <span id="serveur-nom"></span>
-  </span>
+  <a class="marque" href="/">Dashboard</a>
+  <nav class="pages" aria-label="World of Warcraft">
+    <a href="/personnages">Personnages</a>
+    <a href="/mascottes">Mascottes</a>
+    <a href="/jouets">Jouets</a>
+    <a href="/montures">Montures</a>
+    <a href="/hauts-faits">Hauts faits</a>
+  </nav>
   <span class="espace"></span>
   <a id="bnet-relier" class="bouton-nav" href="/api/battlenet/connect" aria-label="Se connecter à Battle.net" hidden>
     <svg width="24" height="24" aria-hidden="true"><use href="#icone-bnet"/></svg> Se connecter
@@ -112,6 +116,8 @@ $("navbar").innerHTML = `
     <ul id="liste-serveurs" class="liste-serveurs"></ul>
     <p class="muted petit">Un serveur manque ? <a href="/api/auth/login">Actualiser mes serveurs</a></p>
   </dialog>`;
+
+document.querySelector(`#navbar a[href="${location.pathname}"]`)?.setAttribute("aria-current", "page");
 
 // Menu sous l'avatar : se ferme au clic ailleurs ou avec Échap.
 function ouvrirProfil(ouvert) {
@@ -165,10 +171,6 @@ if (user && !user.guilds) {
 
   if (serveur) {
     localStorage.setItem("serveur", serveur.id);
-    $("serveur-nom").textContent = serveur.name;
-    $("serveur-icone").src = iconeServeur(serveur, 64);
-    $("serveur-icone").hidden = !serveur.icon;
-    $("serveur-courant").hidden = false;
     $("lien-serveur").textContent = estAdmin(serveur) ? "Gérer le serveur" : "Voir le serveur";
     $("lien-serveur").hidden = location.pathname === "/serveur.html";
   }

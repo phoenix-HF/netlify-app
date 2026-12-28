@@ -55,9 +55,17 @@ const bearer = (token) => ({ headers: { Authorization: `Bearer ${token}` } });
 // { id, battletag }
 export const userInfo = (token) => call(`${OAUTH}/userinfo`, bearer(token));
 
-function wowGet(token, path) {
+function blizzardGet(token, namespace, path) {
   const r = region();
-  return call(`https://${r}.api.blizzard.com${path}?namespace=profile-${r}&locale=${REGIONS[r]}`, bearer(token));
+  return call(`https://${r}.api.blizzard.com${path}?namespace=${namespace}-${r}&locale=${REGIONS[r]}`, bearer(token));
+}
+const wowGet = (token, path) => blizzardGet(token, "profile", path); // données d'un joueur
+export const staticGet = (token, path) => blizzardGet(token, "static", path); // données du jeu
+
+// Token de l'appli, pour tout ce qui est public. null si Battle.net le refuse.
+export async function appToken() {
+  const res = await requestToken({ grant_type: "client_credentials" });
+  return res.ok ? res.data.access_token : null;
 }
 
 const byLevel = (a, b) => b.level - a.level || (b.itemLevel || 0) - (a.itemLevel || 0) || a.name.localeCompare(b.name, "fr");
@@ -75,9 +83,9 @@ const byName = (a, b) => (a.name || "").localeCompare(b.name || "", "fr");
 
 // Liste triée, ou null si Blizzard ne la donne pas. La collection est commune au compte ;
 // à défaut on lit celle vue par le personnage principal.
-async function collection(type, userToken, appToken, main) {
+async function collection(type, userToken, publicToken, main) {
   let res = await wowGet(userToken, `/profile/user/wow/collections/${type}`);
-  if (!res.ok && appToken && main) res = await wowGet(appToken, `${characterPath(main)}/collections/${type}`);
+  if (!res.ok && publicToken && main) res = await wowGet(publicToken, `${characterPath(main)}/collections/${type}`);
   if (!res.ok) {
     console.error("Échec lecture collection WoW", type, res.status, res.error);
     return null;
@@ -86,9 +94,9 @@ async function collection(type, userToken, appToken, main) {
 }
 
 // Hauts faits terminés. L'API ne les donne que par personnage : on lit celui qui a le plus de points.
-async function achievements(appToken, main) {
-  if (!appToken || !main) return null;
-  const { ok, status, error, data } = await wowGet(appToken, `${characterPath(main)}/achievements`);
+async function achievements(publicToken, main) {
+  if (!publicToken || !main) return null;
+  const { ok, status, error, data } = await wowGet(publicToken, `${characterPath(main)}/achievements`);
   if (!ok) {
     console.error("Échec lecture hauts faits", status, error);
     return null;
@@ -115,8 +123,9 @@ export async function wowProfile(userToken) {
   }
 
   const characters = (account.data.wow_accounts || [])
-    .flatMap((a) => a.characters || [])
+    .flatMap((a) => (a.characters || []).map((c) => ({ ...c, accountId: a.id })))
     .map((c) => ({
+      accountId: c.accountId, // compte WoW (WoW1, WoW2…) ; l'API ne donne pas son nom
       id: c.id,
       name: c.name,
       realm: c.realm?.name || c.realm?.slug || "",
@@ -130,11 +139,10 @@ export async function wowProfile(userToken) {
 
   // Détails publics de chaque personnage, lus avec le token de l'appli. Facultatifs :
   // Blizzard répond 404 pour les personnages inactifs, on garde alors les infos de base.
-  const app = characters.length ? await requestToken({ grant_type: "client_credentials" }) : { ok: false };
-  const appToken = app.ok ? app.data.access_token : null;
-  if (appToken) {
+  const publicToken = characters.length ? await appToken() : null;
+  if (publicToken) {
     await Promise.all(characters.slice(0, MAX_DETAILS).map(async (c) => {
-      const { ok, data } = await wowGet(appToken, characterPath(c));
+      const { ok, data } = await wowGet(publicToken, characterPath(c));
       if (!ok) return;
       c.itemLevel = data.equipped_item_level || null;
       c.spec = data.active_spec?.name || null;
@@ -149,8 +157,8 @@ export async function wowProfile(userToken) {
     .filter((c) => c.achievementPoints !== undefined)
     .reduce((best, c) => (!best || c.achievementPoints > best.achievementPoints ? c : best), null);
   const [mounts, toys, pets, done] = await Promise.all([
-    ...["mounts", "toys", "pets"].map((type) => collection(type, userToken, appToken, main)),
-    achievements(appToken, main),
+    ...["mounts", "toys", "pets"].map((type) => collection(type, userToken, publicToken, main)),
+    achievements(publicToken, main),
   ]);
   return { ok: true, characters, mounts, toys, pets, achievements: done };
 }
