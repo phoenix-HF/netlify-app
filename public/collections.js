@@ -53,14 +53,19 @@ export function remplirImage(cadre, item) {
   cadre.replaceChildren(img);
 }
 
-// Badges des extensions d'un élément, dans l'ordre de sortie. long : nom complet au lieu de l'abrégé.
-export function badgesExtensions(tags = [], long = false) {
+// Icônes des extensions d'un élément, dans l'ordre de sortie.
+export function iconesExtensions(tags = []) {
   return EXTENSIONS.filter((e) => tags.includes(e.id)).map((e) => {
+    if (e.image) {
+      const img = document.createElement("img");
+      img.className = `extension-icone extension-${e.id}`;
+      img.src = `/images/extensions/${e.image}`;
+      img.alt = img.title = e.nom;
+      return img;
+    }
     const badge = document.createElement("span");
     badge.className = "extension";
-    badge.style.background = e.couleur;
-    badge.textContent = long ? e.nom : e.court;
-    badge.title = e.nom;
+    badge.textContent = e.nom;
     return badge;
   });
 }

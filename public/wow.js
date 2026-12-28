@@ -1,7 +1,7 @@
 // Pages World of Warcraft : personnages, mascottes, jouets, montures et hauts faits.
 // Elles partagent wow.html ; l'adresse dit laquelle afficher.
 import { $, api, erreur, user } from "/common.js";
-import { COLLECTIONS, badgesExtensions, corriger, lireCatalogue, lireCorrections, nomElement, regrouper, remplirImage } from "/collections.js";
+import { COLLECTIONS, iconesExtensions, corriger, lireCatalogue, lireCorrections, nomElement, regrouper, remplirImage } from "/collections.js";
 import { EXTENSIONS } from "/extensions.js";
 
 const date = (d) => new Date(d).toLocaleDateString("fr-BE");
@@ -53,7 +53,7 @@ function carte(item) {
   lien.textContent = nomElement(item);
   nom.append(lien);
   li.append(cadre, nom);
-  const extensions = badgesExtensions(item.tags);
+  const extensions = iconesExtensions(item.tags);
   if (extensions.length) {
     const badges = document.createElement("span");
     badges.className = "badges";
