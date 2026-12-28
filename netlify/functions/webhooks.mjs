@@ -1,13 +1,13 @@
-import { canManageGuild, managedGuildIds, requireLogin } from "./_lib/admin.mjs";
+import { canManageGuild, guildRole, requireLogin } from "./_lib/admin.mjs";
 import { deleteWebhook, executeWebhook } from "./_lib/discord.mjs";
 import { getWebhook, listWebhooks, publicWebhook, removeWebhook, saveWebhook } from "./_lib/webhooks-store.mjs";
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
-// GET    /api/admin/webhooks            liste
-// PATCH  /api/admin/webhooks/:id        { label } renomme
-// DELETE /api/admin/webhooks/:id        supprime (aussi côté Discord)
-// POST   /api/admin/webhooks/:id/send   { content } envoie un message
+// GET    /api/webhooks?serveur=ID     liste des salons connectés (membres et admins du serveur)
+// PATCH  /api/webhooks/:id            { label } renomme          (admins du serveur)
+// DELETE /api/webhooks/:id            supprime, aussi sur Discord (admins du serveur)
+// POST   /api/webhooks/:id/send       { content } envoie un message (admins du serveur)
 export default async (req, context) => {
   const { user, response } = requireLogin(req);
   if (response) return response;
@@ -16,10 +16,11 @@ export default async (req, context) => {
 
   if (!id) {
     if (req.method !== "GET") return json({ error: "methode" }, 405);
-    // Chacun ne voit que les webhooks des serveurs qu'il gère.
-    const ids = managedGuildIds(user);
-    const webhooks = (await listWebhooks()).filter((w) => ids.includes(w.guildId));
-    return json({ webhooks: webhooks.map(publicWebhook) });
+    const guildId = new URL(req.url).searchParams.get("serveur");
+    const role = guildRole(user, guildId);
+    if (!role) return json({ error: "serveur_inconnu" }, 404);
+    const webhooks = (await listWebhooks()).filter((w) => w.guildId === guildId);
+    return json({ role, webhooks: webhooks.map(publicWebhook) });
   }
 
   // Les écritures exigent du JSON : un autre site ne peut pas l'envoyer sans pré-vérification CORS.
@@ -63,4 +64,4 @@ export default async (req, context) => {
   return json({ error: "methode" }, 405);
 };
 
-export const config = { path: ["/api/admin/webhooks", "/api/admin/webhooks/:id", "/api/admin/webhooks/:id/:action"] };
+export const config = { path: ["/api/webhooks", "/api/webhooks/:id", "/api/webhooks/:id/:action"] };

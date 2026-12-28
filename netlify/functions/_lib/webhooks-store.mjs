@@ -11,6 +11,11 @@ export async function listWebhooks() {
   return items.filter(Boolean).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 }
 
+// Serveurs où l'appli est active (au moins un salon connecté).
+export async function activeGuildIds() {
+  return new Set((await listWebhooks()).map((w) => w.guildId));
+}
+
 export const getWebhook = (id) => store().get(id, { type: "json" });
 export const saveWebhook = (w) => store().setJSON(w.id, w);
 export const removeWebhook = (id) => store().delete(id);
