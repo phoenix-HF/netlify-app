@@ -1,0 +1,82 @@
+// Page « Gérer le serveur » : salons connectés du serveur courant (choisi dans le menu du profil).
+// L'admin peut connecter, renommer, poster et supprimer ; le membre consulte.
+import { $, afficher, api, erreur, estAdmin, iconeServeur, serveur, user } from "/common.js";
+
+// Un salon connecté. L'admin peut le renommer, y poster et le supprimer ; le membre le voit seulement.
+function rendu(w, admin) {
+  const li = $("modele").content.firstElementChild.cloneNode(true);
+  const salon = w.channelName ? `#${w.channelName}` : `Salon ${w.channelId}`;
+  const nom = () => w.label || salon;
+  li.querySelector(".nom").textContent = nom();
+  li.querySelector(".details").textContent =
+    `Salon : ${salon} · Connecté par ${w.createdBy?.name || "?"} le ${new Date(w.createdAt).toLocaleDateString("fr-BE")}`;
+  if (!admin) {
+    li.querySelectorAll(".admin-seul").forEach((el) => el.remove());
+    return li;
+  }
+
+  const renommer = li.querySelector(".renommer");
+  renommer.label.value = w.label || "";
+  renommer.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const { webhook } = await api(`/api/webhooks/${w.id}`, { method: "PATCH", body: { label: renommer.label.value } });
+      Object.assign(w, webhook);
+      li.querySelector(".nom").textContent = nom();
+      afficher("succes", "Nom enregistré.");
+    } catch (err) { erreur(err.message); }
+  });
+
+  const envoyer = li.querySelector(".envoyer");
+  envoyer.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const bouton = envoyer.querySelector("[type=submit]");
+    bouton.disabled = true;
+    try {
+      await api(`/api/webhooks/${w.id}/send`, { method: "POST", body: { content: envoyer.content.value } });
+      envoyer.content.value = "";
+      afficher("succes", `Message envoyé dans ${nom()}.`);
+    } catch (err) { erreur(err.message); }
+    bouton.disabled = false;
+  });
+
+  li.querySelector(".supprimer").addEventListener("click", async () => {
+    if (!confirm(`Déconnecter « ${nom()} » ? Le webhook sera aussi supprimé sur Discord.`)) return;
+    try {
+      await api(`/api/webhooks/${w.id}`, { method: "DELETE" });
+      li.remove();
+      $("vide").hidden = $("liste").children.length > 0;
+      afficher("succes", "Salon déconnecté.");
+    } catch (err) { erreur(err.message); }
+  });
+  return li;
+}
+
+async function ouvrirServeur(g) {
+  const admin = estAdmin(g);
+  $("nom-serveur").textContent = g.name;
+  $("icone-serveur").src = iconeServeur(g);
+  $("icone-serveur").hidden = !g.icon;
+  $("role").textContent = admin ? "Admin" : "Membre";
+  $("role").className = "badge " + (admin ? "badge-admin" : "");
+  $("connecter").hidden = $("aide-admin").hidden = !admin;
+  $("connecter").href = `/api/admin/connect-webhook?guild_id=${g.id}`;
+  $("liste").replaceChildren();
+  $("vide").hidden = true;
+  $("bot-absent").hidden = true;
+  $("inviter-bot").href = `/api/admin/invite-bot?guild_id=${g.id}`;
+  $("vue-serveur").hidden = false;
+  try {
+    const { webhooks, role, bot } = await api(`/api/webhooks?serveur=${g.id}`);
+    $("liste").replaceChildren(...webhooks.map((w) => rendu(w, role === "admin")));
+    $("vide").hidden = webhooks.length > 0;
+    // Bot configuré mais pas sur ce serveur (ou sans accès à un salon) : l'admin peut l'inviter.
+    $("bot-absent").hidden = !(role === "admin" && bot === "absent");
+  } catch (err) { erreur(err.message); }
+}
+
+
+$("chargement").hidden = true;
+if (!user) location.href = "/";
+else if (!serveur) $("aucun-serveur").hidden = false;
+else ouvrirServeur(serveur);
