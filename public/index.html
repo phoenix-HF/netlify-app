@@ -14,6 +14,7 @@
       <select id="serveur"></select>
     </label>
     <span class="espace"></span>
+    <a class="lien-nav" href="#battlenet">Battle.net</a>
     <img id="avatar" class="avatar" alt="" width="32" height="32">
     <span id="nom" class="nom-nav"></span>
     <form method="post" action="/api/auth/logout">
@@ -63,6 +64,25 @@
       </section>
     </section>
 
+    <section id="battlenet" class="card" hidden>
+      <div class="titre-section">
+        <h2>Mon compte Battle.net</h2>
+        <a id="bnet-relier" class="btn battlenet petit" href="/api/battlenet/connect" hidden>Relier mon compte</a>
+      </div>
+      <p id="bnet-config" class="muted petit" hidden>La liaison Battle.net n'est pas encore configurée sur le site.</p>
+      <p id="bnet-aide" class="muted petit" hidden>Relie ton compte pour récupérer ton BattleTag et tes données World of Warcraft : personnages, montures, jouets, mascottes et hauts faits.</p>
+      <div id="bnet-compte" hidden>
+        <p><strong id="bnet-tag"></strong> <span id="bnet-maj" class="muted petit"></span></p>
+        <p id="bnet-vide" class="muted" hidden>Aucun personnage World of Warcraft trouvé sur ce compte.</p>
+        <div id="bnet-listes" class="listes"></div>
+        <div class="actions-bnet">
+          <a class="btn secondaire petit" href="/api/battlenet/connect">Actualiser</a>
+          <button id="bnet-delier" class="btn danger petit" type="button">Délier</button>
+        </div>
+        <p class="muted petit">Visible par toi seul. Effacé après 29 jours sans actualisation. Données fournies par Blizzard Entertainment.</p>
+      </div>
+    </section>
+
     <footer id="pied" class="muted petit" hidden>
       Ton ID Discord : <code id="discord-id"></code> · <a href="/api/auth/login">Actualiser mes serveurs</a>
     </footer>
@@ -86,6 +106,14 @@
         </div>
       </form>
     </li>
+  </template>
+  <template id="modele-liste">
+    <details class="liste-bnet">
+      <summary><strong class="titre-liste"></strong> <span class="muted petit total"></span></summary>
+      <input type="search" placeholder="Rechercher" hidden>
+      <p class="muted petit vide" hidden>Aucun résultat.</p>
+      <ul></ul>
+    </details>
   </template>
   <script src="/app.js" type="module"></script>
 </body>

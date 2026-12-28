@@ -21,6 +21,8 @@ h2 { margin: 0; font-size: 1.2rem; }
 .btn:disabled { opacity: .6; cursor: default; }
 .discord { background: #5865f2; color: #fff; }
 .discord:hover { background: #4752c4; }
+.battlenet { background: #0074e0; color: #fff; }
+.battlenet:hover { background: #005fb8; }
 .secondaire { background: #4e5058; color: #fff; }
 .danger { background: #da373c; color: #fff; }
 
@@ -47,3 +49,14 @@ h2 { margin: 0; font-size: 1.2rem; }
 .webhook input, .webhook textarea { font: inherit; padding: .5rem; border-radius: 8px; border: 1px solid var(--bord); background: transparent; color: inherit; }
 .webhook .actions { display: flex; justify-content: space-between; }
 .info { background: #5865f21a; padding: .6rem .8rem; border-radius: 8px; margin: 0 0 .5rem; display: flex; gap: .75rem; align-items: center; justify-content: space-between; }
+
+.lien-nav { color: inherit; }
+#battlenet { scroll-margin-top: 4.5rem; }
+.listes { display: grid; gap: .5rem; margin: 1rem 0; }
+.liste-bnet { border: 1px solid var(--bord); border-radius: 10px; padding: .6rem .8rem; }
+.liste-bnet summary { cursor: pointer; }
+.liste-bnet input { box-sizing: border-box; width: 100%; margin-top: .6rem; font: inherit; padding: .5rem; border-radius: 8px; border: 1px solid var(--bord); background: transparent; color: inherit; }
+.liste-bnet .vide { margin-top: .6rem; }
+.liste-bnet ul { list-style: none; padding: 0; margin: .6rem 0 0; max-height: 24rem; overflow: auto; }
+.liste-bnet li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .15rem .75rem; padding: .4rem 0; border-top: 1px solid var(--bord); }
+.actions-bnet { display: flex; justify-content: space-between; margin-bottom: .75rem; }

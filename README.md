@@ -13,6 +13,9 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
   - `/api/me` : renvoie l'utilisateur connecté et ses serveurs (ou 401)
   - `/api/admin/connect-webhook` : un admin connecte un salon d'un serveur, Discord crée un webhook
   - `/api/webhooks` : salons connectés d'un serveur ; les admins du serveur peuvent renommer, poster, supprimer
+  - `/api/battlenet/connect` et `/api/battlenet/callback` : relient le compte Battle.net de l'utilisateur connecté
+  - `/api/battlenet` : son compte et ses totaux (GET), ou délier (DELETE)
+  - `/api/battlenet/:type` : liste complète (`mounts`, `toys`, `pets` ou `achievements`)
 
 Les webhooks sont stockés dans **Netlify Blobs** (inclus dans Netlify, rien à configurer). Leur token ne quitte jamais le serveur.
 
@@ -48,6 +51,9 @@ Dans Netlify > **Site configuration > Environment variables** :
 | `DISCORD_CLIENT_SECRET` | le Client Secret Discord |
 | `SESSION_SECRET` | une chaîne aléatoire d'au moins 32 caractères (`openssl rand -hex 32`) |
 | `DISCORD_BOT_TOKEN` | optionnel : le token du bot de l'appli (portail Discord > **Bot** > **Reset Token**), pour afficher le nom des salons |
+| `BATTLENET_CLIENT_ID` | le Client ID Battle.net (voir plus bas) |
+| `BATTLENET_CLIENT_SECRET` | le Client Secret Battle.net |
+| `BATTLENET_REGION` | optionnel : `eu` (par défaut), `us`, `kr` ou `tw` |
 
 Redéploie après les avoir ajoutées.
 
@@ -65,6 +71,18 @@ La liste est lue chez Discord à la connexion et gardée dans la session (25 ser
 Un webhook Discord ne donne que l'ID de son salon. Pour afficher le nom (`#annonces`), le site lit le salon avec le bot de l'appli : mets `DISCORD_BOT_TOKEN` sur Netlify, puis invite le bot sur chaque serveur avec le bouton **Inviter le bot** (permission « Voir les salons » seulement). Sans bot, le site affiche l'ID, et l'admin peut toujours donner un nom au salon avec **Renommer**.
 
 Aucune nouvelle redirection à ajouter dans le portail Discord : on réutilise `/api/auth/callback`.
+
+## Liaison Battle.net
+
+La connexion au site reste Discord uniquement. Une fois connecté, chacun peut relier son compte Battle.net pour récupérer son BattleTag et ses données World of Warcraft : personnages (niveau, classe, spé, niveau d'objet, royaume, guilde), montures, jouets, mascottes et hauts faits terminés.
+
+L'API ne donne les hauts faits que par personnage : on garde ceux du personnage qui a le plus de points.
+
+1. Sur https://develop.battle.net/access/clients, crée un client.
+2. Dans **Redirect URLs**, ajoute `https://TON-SITE.netlify.app/api/battlenet/callback` (et `http://localhost:8888/api/battlenet/callback` pour le dev local).
+3. Mets le Client ID et le Client Secret dans les variables Netlify, puis redéploie.
+
+Les données sont rangées dans Netlify Blobs sous l'ID Discord et visibles seulement par leur propriétaire. Le token Battle.net n'est pas conservé : « Actualiser » repasse par Battle.net. Blizzard impose de rafraîchir ou d'effacer les données de joueur sous 30 jours : `battlenet-purge` efface chaque jour les comptes non actualisés depuis 29 jours.
 
 ## Dev local
 
