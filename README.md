@@ -15,7 +15,7 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
   - `/api/webhooks` : salons connectés d'un serveur ; les admins du serveur peuvent renommer, poster, supprimer
   - `/api/battlenet/connect` et `/api/battlenet/callback` : relient le compte Battle.net de l'utilisateur connecté
   - `/api/battlenet` : son compte et ses totaux (GET), ou délier (DELETE)
-  - `/api/battlenet/:type` : liste complète (`mounts`, `toys`, `pets` ou `achievements`)
+  - `/api/battlenet/data/:type` : liste complète (`mounts`, `toys`, `pets` ou `achievements`)
 
 Les webhooks sont stockés dans **Netlify Blobs** (inclus dans Netlify, rien à configurer). Leur token ne quitte jamais le serveur.
 

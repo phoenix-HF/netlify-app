@@ -176,7 +176,7 @@ function renduListe({ type, titre, details }, account) {
     if (!bloc.open || charge) return;
     charge = true;
     try {
-      const items = type === "characters" ? account.characters : (await api(`/api/battlenet/${type}`)).items;
+      const items = type === "characters" ? account.characters : (await api(`/api/battlenet/data/${type}`)).items;
       const lignes = items.map((item) => ligneBnet(item, details));
       bloc.querySelector("ul").replaceChildren(...lignes);
       const vide = bloc.querySelector(".vide");

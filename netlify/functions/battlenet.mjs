@@ -5,7 +5,7 @@ import { getAccount, removeAccount } from "./_lib/battlenet-store.mjs";
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
 // GET    /api/battlenet   compte Battle.net de l'utilisateur connecté (account: null si non relié)
-// GET    /api/battlenet/:type   liste complète : mounts, toys, pets ou achievements
+// GET    /api/battlenet/data/:type   liste complète : mounts, toys, pets ou achievements
 // DELETE /api/battlenet   délie le compte et efface ses données
 const TYPES = ["mounts", "toys", "pets", "achievements"];
 
@@ -41,4 +41,4 @@ export default async (req, context) => {
   return json({ error: "methode" }, 405);
 };
 
-export const config = { path: ["/api/battlenet", "/api/battlenet/:type"] };
+export const config = { path: ["/api/battlenet", "/api/battlenet/data/:type"] };
