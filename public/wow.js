@@ -21,7 +21,7 @@ const page = PAGES[location.pathname.replace(/\/$/, "")];
 function ligne(item, details) {
   const li = document.createElement("li");
   const nom = document.createElement("strong");
-  nom.textContent = item.name || `n° ${item.id}`;
+  nom.textContent = item.name || `Sans nom (n° ${item.id})`;
   const infos = document.createElement("span");
   infos.className = "muted petit";
   infos.textContent = details.filter(Boolean).join(" · ");
@@ -86,14 +86,14 @@ async function afficherCollection() {
   const [{ items }, catalogue] = await Promise.all([
     api(`/api/battlenet/data/${page.type}`),
     // Sans catalogue, on montre au moins ce qui est obtenu.
-    api(`/api/wow/catalogue/${page.type}`).catch((err) => { erreur(err.message); return { items: [] }; }),
+    api(`/api/wow/catalogue/${page.type}?v=2`).catch((err) => { erreur(err.message); return { items: [] }; }),
   ]);
   const obtenus = regrouper(items);
   const connus = new Set(catalogue.items.map((c) => c.id));
   const tous = [
     ...catalogue.items.map((c) => ({ ...c, ...obtenus.get(c.id), name: c.name || obtenus.get(c.id)?.name })),
     ...[...obtenus.values()].filter((o) => !connus.has(o.id)),
-  ].sort((a, b) => (a.name || "").localeCompare(b.name || "", "fr"));
+  ].sort((a, b) => !a.name - !b.name || (a.name || "").localeCompare(b.name || "", "fr")); // sans nom en dernier
 
   elements = tous.map((item) => {
     const li = ligne(item, page.details(item));
