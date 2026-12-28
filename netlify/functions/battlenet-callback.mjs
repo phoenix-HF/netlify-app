@@ -38,6 +38,7 @@ export default async (req) => {
     mounts: wow.mounts,
     toys: wow.toys,
     pets: wow.pets,
+    decor: wow.decor,
     achievements: wow.achievements,
     updatedAt: new Date().toISOString(),
   });

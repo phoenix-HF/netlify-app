@@ -1,5 +1,5 @@
-// Remplit public/data/ avec le catalogue du jeu lu chez Blizzard : montures, jouets, mascottes et hauts faits.
-// Télécharge aussi les images des montures et des mascottes, et les icônes des jouets, dans public/data/images/.
+// Remplit public/data/ avec le catalogue du jeu lu chez Blizzard : montures, jouets, mascottes, décorations de logis (housing) et hauts faits.
+// Télécharge aussi les images des montures et des mascottes, et les icônes des jouets et des décorations, dans public/data/images/.
 // Une image déjà là est gardée.
 // Les pages lisent ces fichiers, le site n'appelle donc jamais Blizzard pour le catalogue.
 // Lancé chaque matin par .github/workflows/maj-data.yml. S'arrête tout de suite si le patch est celui de
@@ -73,21 +73,35 @@ async function nommer(items, type, cle) {
 }
 
 // Nom de l'image d'un élément, sans extension. Les montures et les mascottes ont une apparence en 3D ;
-// les jouets n'ont que l'icône de leur objet. undefined s'il n'y a rien.
+// les jouets et les décorations n'ont que l'icône de leur objet. undefined s'il n'y a rien.
 async function nomImage(type, fiche) {
+  if (type === "decor") return fiche?.items?.id && `objets/${fiche.items.id}`;
   if (type === "toy") return fiche?.media?.id && `objets/${fiche.media.id}`;
   const creature = type === "pet" ? fiche?.creature?.id && await lire(`/data/wow/creature/${fiche.creature.id}`) : fiche;
   return creature?.creature_displays?.[0]?.id.toString();
 }
 
-// Montures, jouets et mascottes. Le moyen d'obtention n'est que dans la fiche de chaque élément.
+// Blizzard n'a pas de type de source pour les décorations : il cite les hauts faits, quêtes ou recettes qui les donnent.
+// On en déduit la catégorie, avec les codes des autres listes. Rien n'est dit des vendeurs et du butin.
+const SOURCES_DECOR = [
+  ["achievements", { type: "ACHIEVEMENT", name: "Haut fait" }],
+  ["quests", { type: "QUEST", name: "Quête" }],
+  ["recipes", { type: "PROFESSION", name: "Métier" }],
+];
+function sourceDecor(fiche) {
+  const citees = [fiche?.source].flat();
+  return SOURCES_DECOR.find(([cle]) => citees.some((s) => s?.[cle]?.length))?.[1];
+}
+
+// Montures, jouets, mascottes et décorations. Le moyen d'obtention n'est que dans la fiche de chaque élément.
 async function collection(type, cle) {
   const items = await nommer(await index(type, cle), type, cle);
   const sources = {};
   await pourChacun(items, async (item) => {
     const fiche = await lire(`/data/wow/${type}/${item.id}`);
     item.image = await nomImage(type, fiche);
-    const source = fiche?.source;
+    const source = type === "decor" ? sourceDecor(fiche) : fiche?.source;
+    if (type === "decor" && (fiche?.source || Math.random() < 0.02)) console.log("SONDE", JSON.stringify({ ...fiche, _links: undefined }).slice(0, 700)); // SONDE
     if (!source?.type) return;
     item.source = source.type;
     sources[source.type] = source.name || source.type;
@@ -197,9 +211,10 @@ const catalogue = {
   mounts: await collection("mount", "mounts"),
   toys: await collection("toy", "toys"),
   pets: await collection("pet", "pets"),
+  decor: await collection("decor", "decor_items"),
   achievements: await hautsFaits(),
 };
-const echecs = await images([catalogue.mounts, catalogue.toys, catalogue.pets].flatMap((c) => c.items));
+const echecs = await images([catalogue.mounts, catalogue.toys, catalogue.pets, catalogue.decor].flatMap((c) => c.items));
 for (const [nom, contenu] of Object.entries(catalogue)) await enregistrer(nom, contenu);
 // En dernier : si une liste ou une image échoue, le patch reste à vérifier et le prochain passage recommence.
 if (!echecs) await writeFile(fichierPatch, `${JSON.stringify(actuel)}\n`);

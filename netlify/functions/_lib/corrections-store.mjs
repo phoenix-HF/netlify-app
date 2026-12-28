@@ -2,13 +2,13 @@ import { getStore } from "@netlify/blobs";
 
 // Corrections du propriétaire sur le catalogue du jeu, à part de public/data : la mise à jour du matin
 // ne les touche pas. Un seul document, car les listes ont besoin de tout d'un coup :
-// { sources: { "perso-…": nom }, mounts: { id: correction }, toys: {…}, pets: {…} }
+// { sources: { "perso-…": nom }, mounts: { id: correction }, toys: {…}, pets: {…}, decor: {…} }
 // correction : { source?, detail?, archived?, tags? }, sans les champs non modifiés.
-export const TYPES = ["mounts", "toys", "pets"];
+export const TYPES = ["mounts", "toys", "pets", "decor"];
 const CLE = "catalogue";
 const ESSAIS = 4;
 const store = () => getStore({ name: "corrections", consistency: "strong" });
-const vide = () => ({ sources: {}, mounts: {}, toys: {}, pets: {} });
+const vide = () => ({ sources: {}, mounts: {}, toys: {}, pets: {}, decor: {} });
 
 export async function getCorrections() {
   return { ...vide(), ...(await store().get(CLE, { type: "json" })) };

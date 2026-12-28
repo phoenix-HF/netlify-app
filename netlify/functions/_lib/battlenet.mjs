@@ -1,5 +1,5 @@
 // Connexion Battle.net (OAuth2) et lecture des données World of Warcraft :
-// personnages, montures, jouets, mascottes et hauts faits.
+// personnages, montures, jouets, mascottes, décorations de logis et hauts faits.
 // Région : BATTLENET_REGION (eu par défaut ; us, kr ou tw possibles).
 const OAUTH = "https://oauth.battle.net";
 const REGIONS = { eu: "fr_FR", us: "en_US", kr: "ko_KR", tw: "zh_TW" };
@@ -78,7 +78,9 @@ const COLLECTIONS = {
   mounts: (m) => ({ id: m.mount?.id, name: m.mount?.name }),
   toys: (t) => ({ id: t.toy?.id, name: t.toy?.name }),
   pets: (p) => ({ id: p.species?.id, name: p.species?.name, level: p.level || null, quality: p.quality?.name || null }),
+  decor: (d) => ({ id: d.decor?.id, name: d.decor?.name, quantity: d.quantity || 0 }),
 };
+const CLES = { decor: "decor_collected" }; // nom de la liste dans la réponse, si ce n'est pas celui de la collection
 const byName = (a, b) => (a.name || "").localeCompare(b.name || "", "fr");
 
 // Liste triée, ou null si Blizzard ne la donne pas. La collection est commune au compte ;
@@ -90,7 +92,7 @@ async function collection(type, userToken, publicToken, main) {
     console.error("Échec lecture collection WoW", type, res.status, res.error);
     return null;
   }
-  return (res.data[type] || []).map(COLLECTIONS[type]).sort(byName);
+  return (res.data[CLES[type] || type] || []).map(COLLECTIONS[type]).sort(byName);
 }
 
 // Hauts faits terminés. L'API ne les donne que par personnage : on lit celui qui a le plus de points.
@@ -111,12 +113,12 @@ async function achievements(publicToken, main) {
   };
 }
 
-// Tout ce qu'on lit de WoW. Renvoie { ok: true, characters, mounts, toys, pets, achievements } ou { ok: false, error }.
+// Tout ce qu'on lit de WoW. Renvoie { ok: true, characters, mounts, toys, pets, decor, achievements } ou { ok: false, error }.
 // Une collection vaut null si Blizzard n'a pas pu la donner.
 export async function wowProfile(userToken) {
   const account = await wowGet(userToken, "/profile/user/wow");
   // 404 : ce compte Battle.net n'a pas de compte WoW dans cette région.
-  if (!account.ok && account.status === 404) return { ok: true, characters: [], mounts: [], toys: [], pets: [], achievements: null };
+  if (!account.ok && account.status === 404) return { ok: true, characters: [], mounts: [], toys: [], pets: [], decor: [], achievements: null };
   if (!account.ok) {
     console.error("Échec lecture compte WoW", account.status, account.error);
     return { ok: false, error: account.error };
@@ -156,9 +158,9 @@ export async function wowProfile(userToken) {
   const main = characters
     .filter((c) => c.achievementPoints !== undefined)
     .reduce((best, c) => (!best || c.achievementPoints > best.achievementPoints ? c : best), null);
-  const [mounts, toys, pets, done] = await Promise.all([
-    ...["mounts", "toys", "pets"].map((type) => collection(type, userToken, publicToken, main)),
+  const [mounts, toys, pets, decor, done] = await Promise.all([
+    ...["mounts", "toys", "pets", "decor"].map((type) => collection(type, userToken, publicToken, main)),
     achievements(publicToken, main),
   ]);
-  return { ok: true, characters, mounts, toys, pets, achievements: done };
+  return { ok: true, characters, mounts, toys, pets, decor, achievements: done };
 }

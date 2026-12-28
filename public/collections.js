@@ -1,4 +1,4 @@
-// Partagé par les listes (wow.js) et les fiches (fiche.js) : montures, mascottes et jouets.
+// Partagé par les listes (wow.js) et les fiches (fiche.js) : montures, mascottes, jouets et housing.
 import { api, erreur } from "/common.js";
 import { EXTENSIONS } from "/extensions.js";
 
@@ -9,6 +9,10 @@ export const COLLECTIONS = {
   },
   "/jouets": { type: "toys", titre: "Jouets", tousTitre: "Tous les jouets", details: () => [] },
   "/montures": { type: "mounts", titre: "Montures", tousTitre: "Toutes les montures", details: () => [] },
+  "/housing": {
+    type: "decor", titre: "Housing", tousTitre: "Toutes les décorations",
+    details: (d) => [d.quantity > 1 && `× ${d.quantity}`],
+  },
 };
 
 export const nomElement = (item) => item.name || `Sans nom (n° ${item.id})`;
@@ -46,7 +50,7 @@ export function remplirImage(cadre, item) {
     return;
   }
   const img = document.createElement("img");
-  if (item.image.startsWith("objets/")) img.className = "icone"; // jouets : une petite icône, pas un rendu
+  if (item.image.startsWith("objets/")) img.className = "icone"; // jouets et décorations : une petite icône, pas un rendu
   img.loading = "lazy";
   img.alt = "";
   img.src = `/data/images/${item.image}.webp`;
