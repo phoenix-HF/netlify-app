@@ -1,0 +1,129 @@
+// Remplit public/data/ avec le catalogue du jeu lu chez Blizzard : montures, jouets, mascottes et hauts faits.
+// Les pages lisent ces fichiers, le site n'appelle donc jamais Blizzard pour le catalogue.
+// Lancé chaque matin par .github/workflows/maj-data.yml. S'arrête tout de suite si le patch est celui de
+// public/data/patch.json, sauf avec --forcer. À la main :
+//   BATTLENET_CLIENT_ID=… BATTLENET_CLIENT_SECRET=… node scripts/maj-data.mjs --forcer
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { appToken, isConfigured, staticGet } from "../netlify/functions/_lib/battlenet.mjs";
+
+const DOSSIER = process.env.DATA_DIR || new URL("../public/data/", import.meta.url).pathname;
+const PARALLELE = 16;
+const DUREE_MIN_MS = 250; // 16 appels toutes les 250 ms au plus : sous la limite Blizzard de 100 par seconde
+const ESSAIS = 4;
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Catégories racines « Tours de force » et « Héritage » : surtout des hauts faits qu'on ne peut plus obtenir.
+const RACINES_RETIREES = new Set([81, 15234]);
+
+if (!isConfigured()) {
+  console.error("Il manque BATTLENET_CLIENT_ID ou BATTLENET_CLIENT_SECRET.");
+  process.exit(1);
+}
+const token = await appToken();
+if (!token) throw new Error("Battle.net refuse les identifiants.");
+
+// Lit une adresse, avec plusieurs essais. null si elle n'existe pas (404), erreur si Blizzard ne répond pas.
+async function lire(chemin, langue) {
+  for (let essai = 1; ; essai++) {
+    const res = await staticGet(token, chemin, langue);
+    if (res.ok) return res.data;
+    if (res.status === 404) return null;
+    if (essai === ESSAIS) throw new Error(`${chemin} : ${res.error}`);
+    await pause(1000 * essai);
+  }
+}
+
+// Applique fn à chaque élément, plusieurs à la fois, sans dépasser la limite d'appels.
+async function pourChacun(elements, fn) {
+  const file = [...elements];
+  await Promise.all(Array.from({ length: PARALLELE }, async () => {
+    while (file.length) await Promise.all([fn(file.shift()), pause(DUREE_MIN_MS)]);
+  }));
+}
+
+// Version du jeu des données de Blizzard. Elle figure dans leurs liens : …?namespace=static-11.2.5_62213-eu
+async function patchActuel() {
+  const lien = (await lire("/data/wow/mount/index"))?._links?.self?.href || "";
+  const [, patch, build] = lien.match(/static-([\d.]+)_(\d+)-/) || [];
+  if (!patch) throw new Error(`Version du jeu introuvable dans « ${lien} ».`);
+  return { patch, build: Number(build) };
+}
+
+async function index(type, cle, langue) {
+  const data = await lire(`/data/wow/${type}/index`, langue);
+  return (data?.[cle] || []).map(({ id, name }) => ({ id, name }));
+}
+
+// Blizzard liste des entrées sans nom : on prend leur nom anglais s'il existe, sinon on les retire.
+async function nommer(items, type, cle) {
+  if (items.every((i) => i.name)) return items;
+  const anglais = new Map((await index(type, cle, "en_US")).map((i) => [i.id, i.name]));
+  return items.map((i) => ({ ...i, name: i.name || anglais.get(i.id) })).filter((i) => i.name);
+}
+
+// Montures, jouets et mascottes. Le moyen d'obtention n'est que dans la fiche de chaque élément.
+async function collection(type, cle) {
+  const items = await nommer(await index(type, cle), type, cle);
+  const sources = {};
+  await pourChacun(items, async (item) => {
+    const source = (await lire(`/data/wow/${type}/${item.id}`))?.source;
+    if (!source?.type) return;
+    item.source = source.type;
+    sources[source.type] = source.name || source.type;
+  });
+  return { sources: Object.fromEntries(Object.entries(sources).sort()), items };
+}
+
+// L'index des hauts faits mélange ceux des guildes et n'a pas les catégories : on lit chaque catégorie.
+async function hautsFaits() {
+  const liste = await lire("/data/wow/achievement-category/index");
+  const guilde = new Set((liste?.guild_categories || []).map((c) => c.id));
+  const categories = new Map();
+  await pourChacun((liste?.categories || []).filter((c) => !guilde.has(c.id)), async ({ id }) => {
+    const categorie = await lire(`/data/wow/achievement-category/${id}`);
+    if (categorie && !categorie.is_guild_category) categories.set(id, categorie);
+  });
+
+  const items = new Map();
+  for (const categorie of categories.values()) {
+    let racine = categorie;
+    while (categories.has(racine.parent_category?.id)) racine = categories.get(racine.parent_category.id);
+    const category = racine === categorie ? categorie.name : `${racine.name} › ${categorie.name}`;
+    for (const { id, name } of categorie.achievements || []) {
+      items.set(id, { id, name, category, ...(RACINES_RETIREES.has(racine.id) && { retired: true }) });
+    }
+  }
+  return { items: await nommer([...items.values()], "achievement", "achievements") };
+}
+
+// Un élément par ligne, trié par numéro : les différences restent lisibles dans Git.
+async function enregistrer(nom, { sources, items }) {
+  const fichier = `${DOSSIER}/${nom}.json`;
+  const avant = await readFile(fichier, "utf8").then((t) => JSON.parse(t).items.length, () => 0);
+  // Une liste vide ou très réduite est une panne chez Blizzard, pas un patch.
+  if (!items.length || items.length < avant * 0.8) throw new Error(`${nom} : ${items.length} éléments lus, ${avant} avant.`);
+  items.sort((a, b) => a.id - b.id);
+  const lignes = items.map((i) => JSON.stringify(i)).join(",\n");
+  await writeFile(fichier, `{${sources ? `"sources":${JSON.stringify(sources)},\n` : ""}"items":[\n${lignes}\n]}\n`);
+  console.log(`${nom} : ${items.length} éléments (${avant} avant)`);
+}
+
+const fichierPatch = `${DOSSIER}/patch.json`;
+const verifie = await readFile(fichierPatch, "utf8").then(JSON.parse, () => null);
+const actuel = await patchActuel();
+if (verifie?.patch === actuel.patch && verifie.build === actuel.build && !process.argv.includes("--forcer")) {
+  console.log(`Toujours le patch ${actuel.patch} (${actuel.build}), rien à faire.`);
+  process.exit(0);
+}
+console.log(`Patch ${actuel.patch} (${actuel.build}), avant : ${verifie ? `${verifie.patch} (${verifie.build})` : "aucun"}.`);
+
+const catalogue = {
+  mounts: await collection("mount", "mounts"),
+  toys: await collection("toy", "toys"),
+  pets: await collection("pet", "pets"),
+  achievements: await hautsFaits(),
+};
+await mkdir(DOSSIER, { recursive: true });
+for (const [nom, contenu] of Object.entries(catalogue)) await enregistrer(nom, contenu);
+// En dernier : si une liste échoue, le patch reste à vérifier et le prochain passage recommence.
+await writeFile(fichierPatch, `${JSON.stringify(actuel)}\n`);
