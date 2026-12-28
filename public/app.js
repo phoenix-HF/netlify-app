@@ -24,11 +24,26 @@ const messages = {
 };
 const succes = { webhook_ajoute: "Salon connecté.", battlenet_relie: "Compte Battle.net relié." };
 
+// Notification en bas à droite, qui disparaît seule (les erreurs restent un peu plus longtemps).
+// Le délai est suspendu tant que la souris ou le focus est dessus.
 function afficher(type, texte) {
-  $("erreur").hidden = $("succes").hidden = true;
-  if (!texte) return;
-  $(type).textContent = texte;
-  $(type).hidden = false;
+  const toast = $("modele-toast").content.firstElementChild.cloneNode(true);
+  toast.classList.add(type);
+  toast.querySelector("span").textContent = texte;
+  let minuterie;
+  const attendre = () => {
+    clearTimeout(minuterie);
+    minuterie = setTimeout(() => toast.remove(), type === "erreur" ? 8000 : 4000);
+  };
+  const suspendre = () => clearTimeout(minuterie);
+  toast.addEventListener("mouseenter", suspendre);
+  toast.addEventListener("mouseleave", attendre);
+  toast.addEventListener("focusin", suspendre);
+  toast.addEventListener("focusout", attendre);
+  toast.querySelector("button").addEventListener("click", () => { suspendre(); toast.remove(); });
+  $("toasts").append(toast);
+  while ($("toasts").children.length > 3) $("toasts").firstElementChild.remove();
+  attendre();
 }
 const erreur = (code, detail) =>
   afficher("erreur", (messages[code] || `Erreur (${code}).`) + (detail ? ` (code : ${detail})` : ""));
@@ -251,7 +266,6 @@ if (!user) {
     $("serveur").replaceChildren(...guilds.map((g) => new Option(g.name + (estAdmin(g) ? " · admin" : ""), g.id)));
     const choisi = [serveurDemande, localStorage.getItem("serveur")].map((id) => guilds.find((g) => g.id === id)).find(Boolean) || guilds[0];
     $("serveur").addEventListener("change", () => {
-      afficher();
       ouvrirServeur(guilds.find((g) => g.id === $("serveur").value));
     });
     ouvrirServeur(choisi);
