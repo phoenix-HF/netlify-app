@@ -13,9 +13,15 @@ export const COLLECTIONS = {
 
 export const nomElement = (item) => item.name || `Sans nom (n° ${item.id})`;
 
+// Noms plus courts que ceux de Blizzard, pour le sous-menu. Posés à l'affichage : la mise à jour du catalogue ne les efface pas.
+const NOMS_COURTS = { PETSTORE: "Boutique", TCG: "Jeu de cartes" };
+
 // Catalogue du jeu, rempli par scripts/maj-data.mjs. Sans lui, on montre au moins ce qui est obtenu.
-export const lireCatalogue = (type) =>
-  api(`/data/${type}.json`).catch(() => { erreur("catalogue_indisponible"); return { items: [] }; });
+export async function lireCatalogue(type) {
+  const catalogue = await api(`/data/${type}.json`).catch(() => { erreur("catalogue_indisponible"); return { items: [] }; });
+  for (const code in NOMS_COURTS) if (catalogue.sources?.[code]) catalogue.sources[code] = NOMS_COURTS[code];
+  return catalogue;
+}
 
 // Corrections du propriétaire. Sans elles, on montre les valeurs de Blizzard.
 export const lireCorrections = (type) =>
