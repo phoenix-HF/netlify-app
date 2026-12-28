@@ -30,25 +30,60 @@ function ligne(item, details) {
 }
 
 // Personnages groupés par compte WoW. L'API ne donne qu'un numéro interne : on les numérote dans l'ordre.
+// Le sous-menu choisit le compte avec l'adresse (#compte-2), pour que « Précédent » et les favoris marchent.
+let comptes = []; // { ancre, titre, section }
+
+function sectionCompte(titre, personnages) {
+  const section = document.createElement("section");
+  const h2 = document.createElement("h2");
+  h2.textContent = titre;
+  const liste = document.createElement("ul");
+  liste.className = "elements";
+  liste.append(...personnages.map((c) => ligne(c, [
+    `Niveau ${c.level}`, [c.class, c.spec].filter(Boolean).join(" "), c.itemLevel && `ilvl ${c.itemLevel}`,
+    c.realm, c.guild && `<${c.guild}>`,
+  ])));
+  section.append(h2, liste);
+  return section;
+}
+
+function choisirCompte() {
+  const choisi = comptes.find((c) => c.ancre === location.hash);
+  for (const c of comptes) c.section.hidden = !!choisi && c !== choisi;
+  for (const a of document.querySelectorAll(".sous-menu a")) {
+    if (a.hash === (choisi?.ancre || "#tous")) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  }
+}
+window.addEventListener("hashchange", choisirCompte);
+
 function afficherPersonnages({ characters }) {
-  const comptes = [...new Set(characters.map((c) => c.accountId))].sort((a, b) => a - b);
-  $("comptes").replaceChildren(...comptes.map((id, i) => {
-    const siens = characters.filter((c) => c.accountId === id);
-    const section = document.createElement("section");
-    const titre = document.createElement("h2");
-    // Données lues avant que le site ne garde le compte de chaque personnage.
-    titre.textContent = id === undefined
-      ? "Clique sur « Actualiser » pour trier par compte" : `Compte WoW ${i + 1} (${siens.length})`;
-    const liste = document.createElement("ul");
-    liste.className = "elements";
-    liste.append(...siens.map((c) => ligne(c, [
-      `Niveau ${c.level}`, [c.class, c.spec].filter(Boolean).join(" "), c.itemLevel && `ilvl ${c.itemLevel}`,
-      c.realm, c.guild && `<${c.guild}>`,
-    ])));
-    section.append(titre, liste);
-    return section;
-  }));
+  // Données lues avant que le site ne garde le compte de chaque personnage : pas de sous-menu possible.
+  const ancien = characters.some((c) => c.accountId === undefined);
+  const ids = [...new Set(characters.map((c) => c.accountId))].sort((a, b) => a - b);
+  comptes = ancien
+    ? [{ ancre: "", section: sectionCompte("Clique sur « Actualiser » pour trier par compte", characters) }]
+    : ids.map((id, i) => {
+      const siens = characters.filter((c) => c.accountId === id);
+      const titre = `Compte WoW ${i + 1} (${siens.length})`;
+      return { ancre: `#compte-${i + 1}`, titre, section: sectionCompte(titre, siens) };
+    });
+  $("comptes").replaceChildren(...comptes.map((c) => c.section));
   $("comptes").hidden = false;
+
+  if (!ancien && comptes.length) {
+    const menu = document.createElement("nav");
+    menu.className = "sous-menu";
+    menu.setAttribute("aria-label", "Comptes WoW");
+    menu.append(...[{ ancre: "#tous", titre: `Tous les personnages (${characters.length})` }, ...comptes].map(({ ancre, titre }) => {
+      const a = document.createElement("a");
+      a.href = ancre;
+      a.textContent = titre;
+      return a;
+    }));
+    $("navbar").append(menu);
+  }
+  choisirCompte();
 }
 
 // Un seul élément par identifiant : on peut avoir plusieurs fois la même mascotte, on garde la meilleure.
@@ -125,6 +160,7 @@ $("etat").addEventListener("click", (e) => {
 // La navbar charge l'état Battle.net et prévient avec l'événement "battlenet" (aussi après une déconnexion).
 document.addEventListener("battlenet", async ({ detail: { account } }) => {
   $("comptes").hidden = $("collection").hidden = $("indisponible").hidden = true;
+  document.querySelector(".sous-menu")?.remove();
   $("non-relie").hidden = !!account;
   $("source").hidden = !account;
   $("page-wow").hidden = false;
