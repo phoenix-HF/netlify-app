@@ -219,6 +219,7 @@ async function chargerBattlenet() {
     const { configured, account } = await api("/api/battlenet");
     $("bnet-config").hidden = configured || !!account;
     $("bnet-relier").hidden = $("bnet-aide").hidden = !configured || !!account;
+    $("bnet-delier").hidden = !account;
     $("bnet-compte").hidden = !account;
     if (account) {
       const vide = !account.characters.length;
@@ -232,12 +233,25 @@ async function chargerBattlenet() {
 }
 
 $("bnet-delier").addEventListener("click", async () => {
-  if (!confirm("Délier ton compte Battle.net ? Tes données World of Warcraft seront effacées du site.")) return;
+  if (!confirm("Te déconnecter de Battle.net ? Tes données World of Warcraft seront effacées du site.")) return;
   try {
     await api("/api/battlenet", { method: "DELETE" });
     await chargerBattlenet();
-    afficher("succes", "Compte Battle.net délié.");
+    afficher("succes", "Déconnecté de Battle.net.");
   } catch (err) { erreur(err.message); }
+});
+
+// Menu sous l'avatar : se ferme au clic ailleurs ou avec Échap.
+function ouvrirProfil(ouvert) {
+  $("profil-menu").hidden = !ouvert;
+  $("profil-bouton").setAttribute("aria-expanded", ouvert);
+}
+$("profil-bouton").addEventListener("click", () => ouvrirProfil($("profil-menu").hidden));
+document.addEventListener("click", (e) => { if (!$("profil").contains(e.target)) ouvrirProfil(false); });
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || $("profil-menu").hidden) return;
+  ouvrirProfil(false);
+  $("profil-bouton").focus();
 });
 
 const res = await fetch("/api/me", { credentials: "same-origin" }).catch(() => null);
@@ -250,6 +264,7 @@ if (!user) {
   document.body.classList.add("app");
   $("navbar").hidden = $("pied").hidden = false;
   $("nom").textContent = user.name;
+  $("profil-bouton").setAttribute("aria-label", `Profil de ${user.name}`);
   $("avatar").src = avatarUrl(user);
   $("discord-id").textContent = user.id;
 

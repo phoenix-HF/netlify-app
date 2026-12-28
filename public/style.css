@@ -26,8 +26,6 @@ h2 { margin: 0; font-size: 1.2rem; }
 .btn:disabled { opacity: .6; cursor: default; }
 .discord { background: #5865f2; color: #fff; }
 .discord:hover { background: #4752c4; }
-.battlenet { background: #0074e0; color: #fff; }
-.battlenet:hover { background: #005fb8; }
 .secondaire { background: #4e5058; color: #fff; }
 .danger { background: #da373c; color: #fff; }
 
@@ -55,7 +53,14 @@ h2 { margin: 0; font-size: 1.2rem; }
 .webhook .actions { display: flex; justify-content: space-between; }
 .info { background: #5865f21a; padding: .6rem .8rem; border-radius: 8px; margin: 0 0 .5rem; display: flex; gap: .75rem; align-items: center; justify-content: space-between; }
 
-.lien-nav { color: inherit; }
+.bouton-nav { display: inline-flex; align-items: center; gap: .4rem; flex-shrink: 0; min-height: 2.5rem; padding: .25rem .6rem; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; font-size: .9rem; font-weight: 600; text-decoration: none; cursor: pointer; }
+.bouton-nav:hover, .bouton-nav[aria-expanded="true"] { background: #80848e33; }
+.choix-serveur { min-width: 0; }
+.choix-serveur select { width: 100%; }
+.profil { position: relative; }
+.profil-menu { position: absolute; right: 0; top: calc(100% + .4rem); min-width: 11rem; padding: .35rem; border: 1px solid var(--bord); border-radius: 10px; background: var(--carte); box-shadow: 0 4px 20px #0003; }
+.profil-menu button { width: 100%; padding: .55rem .7rem; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.profil-menu button:hover { background: #80848e33; }
 #battlenet { scroll-margin-top: 4.5rem; }
 .listes { display: grid; gap: .5rem; margin: 1rem 0; }
 .liste-bnet { border: 1px solid var(--bord); border-radius: 10px; padding: .6rem .8rem; }
@@ -64,4 +69,4 @@ h2 { margin: 0; font-size: 1.2rem; }
 .liste-bnet .vide { margin-top: .6rem; }
 .liste-bnet ul { list-style: none; padding: 0; margin: .6rem 0 0; max-height: 24rem; overflow: auto; }
 .liste-bnet li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .15rem .75rem; padding: .4rem 0; border-top: 1px solid var(--bord); }
-.actions-bnet { display: flex; justify-content: space-between; margin-bottom: .75rem; }
+.actions-bnet { margin-bottom: .75rem; }
