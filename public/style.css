@@ -56,8 +56,8 @@ h2 { margin: 0; font-size: 1.2rem; }
 .bouton-nav:hover, .bouton-nav[aria-expanded="true"] { background: #80848e33; }
 .profil { position: relative; }
 .profil-menu { position: absolute; right: 0; top: calc(100% + .4rem); min-width: 11rem; padding: .35rem; border: 1px solid var(--bord); border-radius: 10px; background: var(--carte); box-shadow: 0 4px 20px #0003; }
-.profil-menu button { width: 100%; padding: .55rem .7rem; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.profil-menu button:hover { background: #80848e33; }
+.profil-menu button, .profil-menu a { display: block; box-sizing: border-box; width: 100%; text-decoration: none; padding: .55rem .7rem; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.profil-menu button:hover, .profil-menu a:hover { background: #80848e33; }
 #battlenet { scroll-margin-top: 4.5rem; }
 .listes { display: grid; gap: .5rem; margin: 1rem 0; }
 .liste-bnet { border: 1px solid var(--bord); border-radius: 10px; padding: .6rem .8rem; }

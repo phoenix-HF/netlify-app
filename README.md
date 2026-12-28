@@ -59,7 +59,7 @@ Redéploie après les avoir ajoutées.
 
 ## Espace membre et rôles
 
-Après la connexion, on arrive sur l'accueil. La navbar affiche le serveur courant et un lien **Gérer le serveur** (`/serveur.html`, salons connectés). On change de serveur avec **Changer de serveur** dans le menu du profil. Les serveurs proposés sont :
+Après la connexion, on arrive sur l'accueil. La navbar affiche le serveur courant. Le menu du profil contient **Gérer le serveur** (`/serveur.html`, salons connectés) et **Changer de serveur**. Les serveurs proposés sont :
 
 - les serveurs que l'utilisateur **gère** (propriétaire, Administrateur ou « Gérer les webhooks ») : rôle **admin**, il peut éditer ;
 - les serveurs où l'appli est **active** (au moins un salon connecté) et dont il est membre : rôle **membre**, lecture seule.
