@@ -1,7 +1,7 @@
 // Fiche d'une monture, d'une mascotte ou d'un jouet (/montures/6). Tout le monde la voit ;
 // le propriétaire du site peut la corriger, et le serveur vérifie que c'est bien lui.
 import { $, afficher, api, erreur, user } from "/common.js";
-import { COLLECTIONS, badgesExtensions, corriger, lireCatalogue, lireCorrections, nomElement, regrouper, remplirImage } from "/collections.js";
+import { COLLECTIONS, iconesExtensions, corriger, lireCatalogue, lireCorrections, nomElement, regrouper, remplirImage } from "/collections.js";
 import { EXTENSIONS } from "/extensions.js";
 
 const [, dossier, numero] = location.pathname.split("/");
@@ -23,7 +23,7 @@ function montrer() {
   $("archive").hidden = !item.archived;
   $("source").textContent = nomsSources()[item.source] || item.source || "Non précisé";
   $("detail").textContent = item.detail || "";
-  $("extensions").replaceChildren(...badgesExtensions(item.tags, true));
+  $("extensions").replaceChildren(...iconesExtensions(item.tags));
   for (const e of document.querySelectorAll(".si-detail")) e.hidden = !item.detail;
   for (const e of document.querySelectorAll(".si-extension")) e.hidden = !item.tags?.length;
   $("modifier").hidden = !corrections.peutModifier || !$("formulaire").hidden;
@@ -71,7 +71,10 @@ $("champ-tags").append(...EXTENSIONS.map((e) => {
   const input = document.createElement("input");
   input.type = "checkbox";
   input.value = e.id;
-  label.append(input, ...badgesExtensions([e.id], true));
+  // Le nom en toutes lettres à côté de l'icône ; l'icône ne le répète pas aux lecteurs d'écran.
+  const [icone] = iconesExtensions([e.id]);
+  if (e.image) icone.alt = "";
+  label.append(input, icone, ...(e.image ? [e.nom] : []));
   return label;
 }));
 

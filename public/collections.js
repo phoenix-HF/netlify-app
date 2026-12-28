@@ -13,9 +13,15 @@ export const COLLECTIONS = {
 
 export const nomElement = (item) => item.name || `Sans nom (n° ${item.id})`;
 
+// Noms plus courts que ceux de Blizzard, pour le sous-menu. Posés à l'affichage : la mise à jour du catalogue ne les efface pas.
+const NOMS_COURTS = { PETSTORE: "Boutique", TCG: "Jeu de cartes" };
+
 // Catalogue du jeu, rempli par scripts/maj-data.mjs. Sans lui, on montre au moins ce qui est obtenu.
-export const lireCatalogue = (type) =>
-  api(`/data/${type}.json`).catch(() => { erreur("catalogue_indisponible"); return { items: [] }; });
+export async function lireCatalogue(type) {
+  const catalogue = await api(`/data/${type}.json`).catch(() => { erreur("catalogue_indisponible"); return { items: [] }; });
+  for (const code in NOMS_COURTS) if (catalogue.sources?.[code]) catalogue.sources[code] = NOMS_COURTS[code];
+  return catalogue;
+}
 
 // Corrections du propriétaire. Sans elles, on montre les valeurs de Blizzard.
 export const lireCorrections = (type) =>
@@ -47,14 +53,19 @@ export function remplirImage(cadre, item) {
   cadre.replaceChildren(img);
 }
 
-// Badges des extensions d'un élément, dans l'ordre de sortie. long : nom complet au lieu de l'abrégé.
-export function badgesExtensions(tags = [], long = false) {
+// Icônes des extensions d'un élément, dans l'ordre de sortie.
+export function iconesExtensions(tags = []) {
   return EXTENSIONS.filter((e) => tags.includes(e.id)).map((e) => {
+    if (e.image) {
+      const img = document.createElement("img");
+      img.className = `extension-icone extension-${e.id}`;
+      img.src = `/images/extensions/${e.image}`;
+      img.alt = img.title = e.nom;
+      return img;
+    }
     const badge = document.createElement("span");
     badge.className = "extension";
-    badge.style.background = e.couleur;
-    badge.textContent = long ? e.nom : e.court;
-    badge.title = e.nom;
+    badge.textContent = e.nom;
     return badge;
   });
 }
