@@ -7,10 +7,11 @@ const PAGES = {
   "/personnages": { type: "characters", titre: "Personnages" },
   "/mascottes": {
     type: "pets", titre: "Mascottes",
+    tousTitre: "Toutes les mascottes",
     details: (p) => [p.nombre > 1 && `× ${p.nombre}`, p.level && `Niveau ${p.level}`, p.quality],
   },
-  "/jouets": { type: "toys", titre: "Jouets", details: () => [] },
-  "/montures": { type: "mounts", titre: "Montures", details: () => [] },
+  "/jouets": { type: "toys", titre: "Jouets", tousTitre: "Tous les jouets", details: () => [] },
+  "/montures": { type: "mounts", titre: "Montures", tousTitre: "Toutes les montures", details: () => [] },
   "/hauts-faits": {
     type: "achievements", titre: "Hauts faits",
     details: (h) => [h.category, h.completedAt && `Obtenu le ${date(h.completedAt)}`],
@@ -29,8 +30,37 @@ function ligne(item, details) {
   return li;
 }
 
+// Deuxième ligne de la navbar. La première entrée affiche tout ; le choix est dans l'adresse (#compte-2),
+// pour que « Précédent » et les favoris marchent. entrees : [{ ancre, titre }].
+let choisir = null;
+function choisirEntree() {
+  const liens = [...document.querySelectorAll(".sous-menu a")];
+  const actif = liens.find((a) => a.hash === location.hash) || liens[0];
+  for (const a of liens) {
+    if (a === actif) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  }
+  if (liens.length) choisir();
+}
+window.addEventListener("hashchange", choisirEntree);
+
+function sousMenu(nom, entrees, auChoix) {
+  document.querySelector(".sous-menu")?.remove();
+  const menu = document.createElement("nav");
+  menu.className = "sous-menu";
+  menu.setAttribute("aria-label", nom);
+  menu.append(...entrees.map(({ ancre, titre }) => {
+    const a = document.createElement("a");
+    a.href = ancre;
+    a.textContent = titre;
+    return a;
+  }));
+  $("navbar").append(menu);
+  choisir = auChoix;
+  choisirEntree();
+}
+
 // Personnages groupés par compte WoW. L'API ne donne qu'un numéro interne : on les numérote dans l'ordre.
-// Le sous-menu choisit le compte avec l'adresse (#compte-2), pour que « Précédent » et les favoris marchent.
 let comptes = []; // { ancre, titre, section }
 
 function sectionCompte(titre, personnages) {
@@ -50,12 +80,7 @@ function sectionCompte(titre, personnages) {
 function choisirCompte() {
   const choisi = comptes.find((c) => c.ancre === location.hash);
   for (const c of comptes) c.section.hidden = !!choisi && c !== choisi;
-  for (const a of document.querySelectorAll(".sous-menu a")) {
-    if (a.hash === (choisi?.ancre || "#tous")) a.setAttribute("aria-current", "page");
-    else a.removeAttribute("aria-current");
-  }
 }
-window.addEventListener("hashchange", choisirCompte);
 
 function afficherPersonnages({ characters }) {
   // Données lues avant que le site ne garde le compte de chaque personnage : pas de sous-menu possible.
@@ -72,18 +97,8 @@ function afficherPersonnages({ characters }) {
   $("comptes").hidden = false;
 
   if (!ancien && comptes.length) {
-    const menu = document.createElement("nav");
-    menu.className = "sous-menu";
-    menu.setAttribute("aria-label", "Comptes WoW");
-    menu.append(...[{ ancre: "#tous", titre: `Tous les personnages (${characters.length})` }, ...comptes].map(({ ancre, titre }) => {
-      const a = document.createElement("a");
-      a.href = ancre;
-      a.textContent = titre;
-      return a;
-    }));
-    $("navbar").append(menu);
+    sousMenu("Comptes WoW", [{ ancre: "#tous", titre: `Tous les personnages (${characters.length})` }, ...comptes], choisirCompte);
   }
-  choisirCompte();
 }
 
 // Un seul élément par identifiant : on peut avoir plusieurs fois la même mascotte, on garde la meilleure.
@@ -99,12 +114,15 @@ function regrouper(items) {
 
 let elements = []; // { item, li, texte }
 let etat = "tous";
+let sources = []; // moyens d'obtention du sous-menu : { ancre, type }
 
 function filtrer() {
   const q = $("recherche").value.trim().toLocaleLowerCase("fr");
   const masquer = $("masquer-retires").checked;
+  const source = sources.find((s) => s.ancre === location.hash);
   let visibles = 0, obtenus = 0, total = 0;
   for (const { item, li, texte } of elements) {
+    if (source && item.source !== source.type) { li.hidden = true; continue; }
     const compte = item.obtenu || !(masquer && item.retired);
     if (compte) total++;
     if (item.obtenu) obtenus++;
@@ -145,6 +163,43 @@ async function afficherCollection() {
   $("retires").hidden = !tous.some((t) => t.retired);
   $("collection").hidden = false;
   filtrer();
+  if (page.tousTitre && catalogue.items.length) await chargerSources();
+}
+
+// Sous-menu par moyen d'obtention. Le serveur lit les fiches de Blizzard par lots : on rappelle jusqu'au bout.
+async function chargerSources() {
+  const ceux = elements;
+  let data;
+  try {
+    do {
+      data = await api(`/api/wow/sources/${page.type}`);
+      if (elements !== ceux || $("collection").hidden) return; // déconnecté de Battle.net entre-temps
+      const faits = Object.keys(data.sources).length;
+      $("sources-etat").textContent = `Lecture des moyens d'obtention chez Blizzard : ${Math.floor((100 * faits) / (faits + data.remaining))} %`;
+      $("sources-etat").hidden = !data.remaining;
+    } while (data.remaining && data.progressed);
+    if (data.remaining) erreur("sources_incompletes");
+  } catch (err) {
+    erreur(err.message);
+  }
+  $("sources-etat").hidden = true;
+  if (!data || !Object.values(data.sources).some(Boolean)) return;
+
+  const totaux = new Map();
+  for (const { item } of elements) {
+    item.source = data.sources[item.id] || null;
+    totaux.set(item.source, (totaux.get(item.source) || 0) + 1);
+  }
+  sources = [...totaux.keys()]
+    .sort((a, b) => !a - !b || totaux.get(b) - totaux.get(a)) // les plus fréquents d'abord, « Non précisé » en dernier
+    .map((type) => ({
+      type,
+      ancre: `#${(type || "non-precise").toLowerCase()}`,
+      titre: `${type ? data.labels[type] || type : "Non précisé"} (${totaux.get(type).toLocaleString("fr-BE")})`,
+    }));
+  sousMenu("Moyens d'obtention", [
+    { ancre: "#tous", titre: `${page.tousTitre} (${elements.length.toLocaleString("fr-BE")})` }, ...sources,
+  ], filtrer);
 }
 
 $("recherche").addEventListener("input", filtrer);
@@ -161,6 +216,8 @@ $("etat").addEventListener("click", (e) => {
 document.addEventListener("battlenet", async ({ detail: { account } }) => {
   $("comptes").hidden = $("collection").hidden = $("indisponible").hidden = true;
   document.querySelector(".sous-menu")?.remove();
+  sources = [];
+  $("sources-etat").hidden = true;
   $("non-relie").hidden = !!account;
   $("source").hidden = !account;
   $("page-wow").hidden = false;

@@ -17,6 +17,7 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
   - `/api/battlenet` : son compte et ses totaux (GET), ou délier (DELETE)
   - `/api/battlenet/data/:type` : liste complète (`mounts`, `toys`, `pets` ou `achievements`)
   - `/api/wow/catalogue/:type` : tout ce qui existe dans le jeu (mêmes types), pour afficher ce qui n'est pas obtenu
+  - `/api/wow/sources/:type` : moyen d'obtention des montures, jouets et mascottes, lu par lots chez Blizzard et gardé un mois
 
 Les webhooks sont stockés dans **Netlify Blobs** (inclus dans Netlify, rien à configurer). Leur token ne quitte jamais le serveur.
 

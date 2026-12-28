@@ -18,6 +18,8 @@ const messages = {
   introuvable: "Ce salon n'existe plus, ou tu n'as pas le droit de le modifier.",
   battlenet_non_relie: "Ton compte Battle.net n'est plus relié. Recharge la page.",
   catalogue_indisponible: "Blizzard ne répond pas : seuls tes éléments obtenus sont affichés. Réessaie plus tard.",
+  sources_indisponibles: "Blizzard ne répond pas : les moyens d'obtention ne sont pas affichés. Réessaie plus tard.",
+  sources_incompletes: "Blizzard n'a pas donné tous les moyens d'obtention. Recharge la page pour continuer.",
   battlenet_annule: "Liaison Battle.net annulée.",
   battlenet_config: "La liaison Battle.net n'est pas encore configurée sur le site.",
   battlenet_token: "Battle.net a refusé la connexion. Réessaie.",
