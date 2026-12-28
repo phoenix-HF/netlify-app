@@ -51,6 +51,7 @@ Dans Netlify > **Site configuration > Environment variables** :
 | `DISCORD_CLIENT_SECRET` | le Client Secret Discord |
 | `SESSION_SECRET` | une chaîne aléatoire d'au moins 32 caractères (`openssl rand -hex 32`) |
 | `DISCORD_BOT_TOKEN` | optionnel : le token du bot de l'appli (portail Discord > **Bot** > **Reset Token**), pour afficher le nom des salons |
+| `OWNER_DISCORD_ID` | l'ID Discord du propriétaire du site (affiché en bas de l'accueil), le seul qui peut modifier les fiches |
 | `BATTLENET_CLIENT_ID` | le Client ID Battle.net (voir plus bas) |
 | `BATTLENET_CLIENT_SECRET` | le Client Secret Battle.net |
 | `BATTLENET_REGION` | optionnel : `eu` (par défaut), `us`, `kr` ou `tw` |
@@ -85,6 +86,14 @@ Les pages `/personnages`, `/mascottes`, `/jouets`, `/montures` et `/hauts-faits`
 `mounts.json`, `toys.json`, `pets.json` et `achievements.json` contiennent tout ce qui existe dans le jeu, avec le moyen d'obtention. Les pages lisent ces fichiers, sans appel à Blizzard. `images/` contient les images des montures et des mascottes, recadrées et réduites, et `images/objets/` les icônes des jouets ; seules celles qui manquent sont téléchargées.
 
 Le workflow GitHub **Mettre à jour les données WoW** vérifie chaque matin vers 3 h (heure de Bruxelles) si un nouveau patch est sorti, en comparant la version donnée par Blizzard à celle de `patch.json`. Si oui, il relit tout et enregistre les fichiers dans le dépôt, ce qui redéploie le site. Pour tout relire sans attendre, on peut le lancer à la main dans l'onglet **Actions**. Il lui faut deux secrets dans **Settings > Secrets and variables > Actions** : `BATTLENET_CLIENT_ID` et `BATTLENET_CLIENT_SECRET`, les mêmes que sur Netlify.
+
+### Fiches et corrections
+
+Chaque monture, mascotte et jouet a sa fiche (`/montures/6`), partagée par `public/fiche.html`. Le propriétaire du site (`OWNER_DISCORD_ID`) y corrige le moyen d'obtention (existant ou nouvelle catégorie), le détail et les extensions, et peut archiver l'élément : il sort alors des listes et des totaux pour tout le monde, et reste visible pour le propriétaire dans le sous-menu « Archivés ». Le serveur refuse les modifications de tout autre compte.
+
+Les corrections sont dans Netlify Blobs (magasin `corrections`), à part de `public/data/` : la mise à jour du catalogue ne les efface pas. Les extensions proposées sont dans `public/extensions.js`.
+
+### Créer le client Battle.net
 
 1. Sur https://develop.battle.net/access/clients, crée un client.
 2. Dans **Redirect URLs**, ajoute `https://TON-SITE.netlify.app/api/battlenet/callback` (et `http://localhost:8888/api/battlenet/callback` pour le dev local).

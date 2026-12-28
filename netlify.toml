@@ -34,6 +34,22 @@
   to = "/wow.html"
   status = 200
 
+# Une fiche par élément : /montures/6. Elles partagent fiche.html.
+[[redirects]]
+  from = "/mascottes/:id"
+  to = "/fiche.html"
+  status = 200
+
+[[redirects]]
+  from = "/jouets/:id"
+  to = "/fiche.html"
+  status = 200
+
+[[redirects]]
+  from = "/montures/:id"
+  to = "/fiche.html"
+  status = 200
+
 # Le nom d'une image change avec l'apparence de la monture : le navigateur peut la garder.
 [[headers]]
   for = "/data/images/*"

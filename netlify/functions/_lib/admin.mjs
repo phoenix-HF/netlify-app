@@ -16,3 +16,7 @@ export function requireLogin(req) {
   if (!user) return { response: Response.json({ error: "non_connecte" }, { status: 401 }) };
   return { user };
 }
+
+// Propriétaire du site : le seul compte Discord qui peut corriger le catalogue du jeu.
+// Sans OWNER_DISCORD_ID, personne ne le peut.
+export const isOwner = (user) => !!user?.id && user.id === process.env.OWNER_DISCORD_ID?.trim();
