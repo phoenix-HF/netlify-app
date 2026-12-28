@@ -1,5 +1,5 @@
 import { cookie, getCookie, getUser, isSecure, redirectUri, sessionCookie } from "./_lib/session.mjs";
-import { canManage, exchangeCode, sessionGuilds, userGet } from "./_lib/discord.mjs";
+import { canManage, channelName, exchangeCode, sessionGuilds, userGet } from "./_lib/discord.mjs";
 import { activeGuildIds, saveWebhook } from "./_lib/webhooks-store.mjs";
 
 const clearState = (req) => cookie("oauth_state", "", { maxAge: 0, secure: isSecure(req) });
@@ -59,6 +59,7 @@ export default async (req) => {
     guildName: guild.name,
     guildIcon: guild.icon || null,
     channelId: webhook.channel_id,
+    channelName: (await channelName(webhook.channel_id)).name || null,
     label: "",
     createdAt: new Date().toISOString(),
     createdBy: { id: me.id, name: me.global_name || me.username },
