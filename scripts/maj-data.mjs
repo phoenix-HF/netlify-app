@@ -1,12 +1,18 @@
 // Remplit public/data/ avec le catalogue du jeu lu chez Blizzard : montures, jouets, mascottes et hauts faits.
+// Télécharge aussi les images des montures, réduites, dans public/data/images/. Une image déjà là est gardée.
 // Les pages lisent ces fichiers, le site n'appelle donc jamais Blizzard pour le catalogue.
 // Lancé chaque matin par .github/workflows/maj-data.yml. S'arrête tout de suite si le patch est celui de
 // public/data/patch.json, sauf avec --forcer. À la main :
+//   npm install --no-save sharp
 //   BATTLENET_CLIENT_ID=… BATTLENET_CLIENT_SECRET=… node scripts/maj-data.mjs --forcer
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import sharp from "sharp";
 import { appToken, isConfigured, staticGet } from "../netlify/functions/_lib/battlenet.mjs";
 
 const DOSSIER = process.env.DATA_DIR || new URL("../public/data/", import.meta.url).pathname;
+const IMAGES = `${DOSSIER}/images`;
+const IMAGE = { width: 480, height: 360 };
+const FOND_IMAGE = "#1a1a1a"; // celui des rendus de Blizzard
 const PARALLELE = 16;
 const DUREE_MIN_MS = 250; // 16 appels toutes les 250 ms au plus : sous la limite Blizzard de 100 par seconde
 const ESSAIS = 4;
@@ -54,11 +60,15 @@ async function index(type, cle, langue) {
   return (data?.[cle] || []).map(({ id, name }) => ({ id, name }));
 }
 
+// Entrées de travail oubliées par Blizzard : « [PH] Brown Cat Mount », « [DNT] Storm Pet Boss ».
+const DE_TEST = /[[(](PH|DNT|DND)[\])]/i;
+
 // Blizzard liste des entrées sans nom : on prend leur nom anglais s'il existe, sinon on les retire.
 async function nommer(items, type, cle) {
+  items = items.filter((i) => !DE_TEST.test(i.name));
   if (items.every((i) => i.name)) return items;
   const anglais = new Map((await index(type, cle, "en_US")).map((i) => [i.id, i.name]));
-  return items.map((i) => ({ ...i, name: i.name || anglais.get(i.id) })).filter((i) => i.name);
+  return items.map((i) => ({ ...i, name: i.name || anglais.get(i.id) })).filter((i) => i.name && !DE_TEST.test(i.name));
 }
 
 // Montures, jouets et mascottes. Le moyen d'obtention n'est que dans la fiche de chaque élément.
@@ -66,12 +76,67 @@ async function collection(type, cle) {
   const items = await nommer(await index(type, cle), type, cle);
   const sources = {};
   await pourChacun(items, async (item) => {
-    const source = (await lire(`/data/wow/${type}/${item.id}`))?.source;
+    const fiche = await lire(`/data/wow/${type}/${item.id}`);
+    const apparence = type === "mount" && fiche?.creature_displays?.[0]?.id;
+    if (apparence) item.image = apparence;
+    const source = fiche?.source;
     if (!source?.type) return;
     item.source = source.type;
     sources[source.type] = source.name || source.type;
   });
   return { sources: Object.fromEntries(Object.entries(sources).sort()), items };
+}
+
+// Blizzard laisse beaucoup de vide autour de la monture : on le coupe, puis on centre la monture dans l'image.
+async function recadrer(jpeg) {
+  const { data, info } = await sharp(jpeg).trim({ background: FOND_IMAGE, threshold: 12 }).png().toBuffer({ resolveWithObject: true });
+  // Agrandie deux fois au plus, sinon les petites montures seraient floues.
+  const echelle = Math.min(2, (IMAGE.width - 24) / info.width, (IMAGE.height - 24) / info.height);
+  const monture = await sharp(data).resize({ width: Math.max(1, Math.round(info.width * echelle)) }).toBuffer();
+  return sharp({ create: { ...IMAGE, channels: 3, background: FOND_IMAGE } })
+    .composite([{ input: monture }]).webp({ quality: 75 }).toBuffer();
+}
+
+// Rendu d'une apparence chez Blizzard, recadré en WebP. false si Blizzard n'en a pas.
+async function telecharger(apparence) {
+  const media = await lire(`/data/wow/media/creature-display/${apparence}`);
+  const adresse = media?.assets?.find((a) => a.key === "zoom")?.value;
+  if (!adresse) return false;
+  for (let essai = 1; ; essai++) {
+    try {
+      const res = await fetch(adresse, { signal: AbortSignal.timeout(20000) });
+      if (res.status === 403 || res.status === 404) return false; // réponses du serveur d'images quand le rendu n'existe pas
+      if (!res.ok) throw new Error(`http_${res.status}`);
+      await writeFile(`${IMAGES}/${apparence}.webp`, await recadrer(Buffer.from(await res.arrayBuffer())));
+      return true;
+    } catch (err) {
+      if (essai === ESSAIS) throw new Error(`image ${apparence} : ${err.message}`);
+      await pause(1000 * essai);
+    }
+  }
+}
+
+// Télécharge les images qui manquent et retire celles qui ne servent plus. Une image en échec n'arrête pas
+// la mise à jour : la carte reste sans image. Renvoie le nombre d'échecs.
+async function images(items) {
+  await mkdir(IMAGES, { recursive: true });
+  const presentes = new Set((await readdir(IMAGES)).map((f) => parseInt(f, 10)));
+  const voulues = new Set(items.map((i) => i.image).filter(Boolean));
+  const manquantes = [...voulues].filter((a) => !presentes.has(a));
+  let echecs = 0;
+  await pourChacun(manquantes, async (apparence) => {
+    try {
+      if (await telecharger(apparence)) presentes.add(apparence);
+    } catch (err) {
+      echecs++;
+      console.error(err.message);
+    }
+  });
+  for (const item of items) if (!presentes.has(item.image)) delete item.image;
+  const inutiles = [...presentes].filter((a) => !voulues.has(a));
+  await Promise.all(inutiles.map((a) => rm(`${IMAGES}/${a}.webp`)));
+  console.log(`images : ${presentes.size - inutiles.length} en tout, ${manquantes.length} demandées, ${echecs} en échec, ${items.filter((i) => !i.image).length} montures sans image`);
+  return echecs;
 }
 
 // L'index des hauts faits mélange ceux des guildes et n'a pas les catégories : on lit chaque catégorie.
@@ -123,7 +188,7 @@ const catalogue = {
   pets: await collection("pet", "pets"),
   achievements: await hautsFaits(),
 };
-await mkdir(DOSSIER, { recursive: true });
+const echecs = await images(catalogue.mounts.items);
 for (const [nom, contenu] of Object.entries(catalogue)) await enregistrer(nom, contenu);
-// En dernier : si une liste échoue, le patch reste à vérifier et le prochain passage recommence.
-await writeFile(fichierPatch, `${JSON.stringify(actuel)}\n`);
+// En dernier : si une liste ou une image échoue, le patch reste à vérifier et le prochain passage recommence.
+if (!echecs) await writeFile(fichierPatch, `${JSON.stringify(actuel)}\n`);
