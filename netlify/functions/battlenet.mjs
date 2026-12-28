@@ -6,9 +6,9 @@ import { getAccount, removeAccount } from "./_lib/battlenet-store.mjs";
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
 // GET    /api/battlenet   compte Battle.net de l'utilisateur connecté (account: null si non relié)
-// GET    /api/battlenet/data/:type   liste complète : mounts, toys, pets ou achievements
+// GET    /api/battlenet/data/:type   liste complète : mounts, toys, pets, decor ou achievements
 // DELETE /api/battlenet   délie le compte et efface ses données
-const TYPES = ["mounts", "toys", "pets", "achievements"];
+const TYPES = ["mounts", "toys", "pets", "decor", "achievements"];
 
 // Les listes comptent des milliers d'entrées : la page ne reçoit d'abord que les totaux.
 // Les éléments archivés par le propriétaire du site ne comptent pas.
@@ -18,11 +18,14 @@ async function summary(account) {
     console.error("Corrections illisibles", err);
     return {};
   });
-  const { mounts, toys, pets, achievements, ...rest } = account;
+  const { mounts, toys, pets, decor, achievements, ...rest } = account;
   const count = (list, type) => (list ? list.filter(({ id }) => !corrections[type]?.[id]?.archived).length : null);
   return {
     ...rest,
-    counts: { mounts: count(mounts, "mounts"), toys: count(toys, "toys"), pets: count(pets, "pets"), achievements: count(achievements?.items) },
+    counts: {
+      mounts: count(mounts, "mounts"), toys: count(toys, "toys"), pets: count(pets, "pets"),
+      decor: count(decor, "decor"), achievements: count(achievements?.items),
+    },
     achievementPoints: achievements?.points ?? null,
     achievementCharacter: achievements?.character ?? null,
   };

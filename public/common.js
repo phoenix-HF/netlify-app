@@ -90,6 +90,7 @@ $("navbar").innerHTML = `
     <a href="/mascottes">Mascottes</a>
     <a href="/jouets">Jouets</a>
     <a href="/montures">Montures</a>
+    <a href="/housing">Housing</a>
     <a href="/hauts-faits">Hauts faits</a>
   </nav>
   <span class="espace"></span>

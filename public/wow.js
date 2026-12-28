@@ -1,4 +1,4 @@
-// Pages World of Warcraft : personnages, mascottes, jouets, montures et hauts faits.
+// Pages World of Warcraft : personnages, mascottes, jouets, montures, housing et hauts faits.
 // Elles partagent wow.html ; l'adresse dit laquelle afficher.
 import { $, api, erreur, user } from "/common.js";
 import { COLLECTIONS, iconesExtensions, corriger, lireCatalogue, lireCorrections, nomElement, regrouper, remplirImage } from "/collections.js";

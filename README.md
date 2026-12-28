@@ -15,7 +15,7 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
   - `/api/webhooks` : salons connectés d'un serveur ; les admins du serveur peuvent renommer, poster, supprimer
   - `/api/battlenet/connect` et `/api/battlenet/callback` : relient le compte Battle.net de l'utilisateur connecté
   - `/api/battlenet` : son compte et ses totaux (GET), ou délier (DELETE)
-  - `/api/battlenet/data/:type` : liste complète (`mounts`, `toys`, `pets` ou `achievements`)
+  - `/api/battlenet/data/:type` : liste complète (`mounts`, `toys`, `pets`, `decor` ou `achievements`)
 
 Les webhooks sont stockés dans **Netlify Blobs** (inclus dans Netlify, rien à configurer). Leur token ne quitte jamais le serveur.
 
@@ -75,21 +75,25 @@ Aucune nouvelle redirection à ajouter dans le portail Discord : on réutilise `
 
 ## Liaison Battle.net
 
-La connexion au site reste Discord uniquement. Une fois connecté, chacun peut relier son compte Battle.net pour récupérer son BattleTag et ses données World of Warcraft : personnages (niveau, classe, spé, niveau d'objet, royaume, guilde), montures, jouets, mascottes et hauts faits terminés.
+La connexion au site reste Discord uniquement. Une fois connecté, chacun peut relier son compte Battle.net pour récupérer son BattleTag et ses données World of Warcraft : personnages (niveau, classe, spé, niveau d'objet, royaume, guilde), montures, jouets, mascottes, décorations de logis et hauts faits terminés.
 
 L'API ne donne les hauts faits que par personnage : on garde ceux du personnage qui a le plus de points.
 
-Les pages `/personnages`, `/mascottes`, `/jouets`, `/montures` et `/hauts-faits` partagent `public/wow.html`. Les « pas obtenus » sont le catalogue du jeu moins la collection du joueur.
+Les pages `/personnages`, `/mascottes`, `/jouets`, `/montures`, `/housing` et `/hauts-faits` partagent `public/wow.html`. Les « pas obtenus » sont le catalogue du jeu moins la collection du joueur.
 
 ### Catalogue du jeu (`public/data/`)
 
-`mounts.json`, `toys.json`, `pets.json` et `achievements.json` contiennent tout ce qui existe dans le jeu, avec le moyen d'obtention. Les pages lisent ces fichiers, sans appel à Blizzard. `images/` contient les images des montures et des mascottes, recadrées et réduites, et `images/objets/` les icônes des jouets ; seules celles qui manquent sont téléchargées.
+`mounts.json`, `toys.json`, `pets.json`, `decor.json` et `achievements.json` contiennent tout ce qui existe dans le jeu, avec le moyen d'obtention. Les pages lisent ces fichiers, sans appel à Blizzard. `images/` contient les images des montures et des mascottes, recadrées et réduites, et `images/objets/` les icônes des jouets et des décorations ; seules celles qui manquent sont téléchargées.
 
 Le workflow GitHub **Mettre à jour les données WoW** vérifie chaque matin vers 3 h (heure de Bruxelles) si un nouveau patch est sorti, en comparant la version donnée par Blizzard à celle de `patch.json`. Si oui, il relit tout et enregistre les fichiers dans le dépôt, ce qui redéploie le site. Pour tout relire sans attendre, on peut le lancer à la main dans l'onglet **Actions**. Il lui faut deux secrets dans **Settings > Secrets and variables > Actions** : `BATTLENET_CLIENT_ID` et `BATTLENET_CLIENT_SECRET`, les mêmes que sur Netlify.
 
+### Housing
+
+`/housing` liste les décorations de logis (`decor.json`). Pour elles, Blizzard ne cite que les hauts faits, quêtes et recettes : le reste est « Non précisé », à compléter dans les fiches. La liste du joueur vient de la collection du compte ou, si Blizzard ne la donne pas, de celle du personnage principal.
+
 ### Fiches et corrections
 
-Chaque monture, mascotte et jouet a sa fiche (`/montures/6`), partagée par `public/fiche.html`. Le propriétaire du site (`OWNER_DISCORD_ID`) y corrige le moyen d'obtention (existant ou nouvelle catégorie), le détail et les extensions, et peut archiver l'élément : il sort alors des listes et des totaux pour tout le monde, et reste visible pour le propriétaire dans le sous-menu « Archivés ». Le serveur refuse les modifications de tout autre compte.
+Chaque monture, mascotte, jouet et décoration a sa fiche (`/montures/6`), partagée par `public/fiche.html`. Le propriétaire du site (`OWNER_DISCORD_ID`) y corrige le moyen d'obtention (existant ou nouvelle catégorie), le détail et les extensions, et peut archiver l'élément : il sort alors des listes et des totaux pour tout le monde, et reste visible pour le propriétaire dans le sous-menu « Archivés ». Le serveur refuse les modifications de tout autre compte.
 
 Les corrections sont dans Netlify Blobs (magasin `corrections`), à part de `public/data/` : la mise à jour du catalogue ne les efface pas. Les extensions proposées sont dans `public/extensions.js`.
 

@@ -6,6 +6,7 @@ const pages = [
   { type: "pets", titre: "Mascottes", href: "/mascottes" },
   { type: "toys", titre: "Jouets", href: "/jouets" },
   { type: "mounts", titre: "Montures", href: "/montures" },
+  { type: "decor", titre: "Housing", href: "/housing" },
   { type: "achievements", titre: "Hauts faits", href: "/hauts-faits" },
 ];
 

@@ -4,7 +4,7 @@ import { TYPES, getCorrections, updateCorrections } from "./_lib/corrections-sto
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
-// GET /api/corrections/:type       corrections du type (mounts, toys ou pets), pour tout utilisateur connecté
+// GET /api/corrections/:type       corrections du type (mounts, toys, pets ou decor), pour tout utilisateur connecté
 // PUT /api/corrections/:type/:id   remplace la correction d'un élément (propriétaire du site seulement)
 //     { source, nouvelleSource, detail, archived, tags } ; vide = valeur de Blizzard
 const DETAIL_MAX = 2000;

@@ -1,4 +1,4 @@
-// Fiche d'une monture, d'une mascotte ou d'un jouet (/montures/6). Tout le monde la voit ;
+// Fiche d'une monture, d'une mascotte, d'un jouet ou d'une décoration (/montures/6). Tout le monde la voit ;
 // le propriétaire du site peut la corriger, et le serveur vérifie que c'est bien lui.
 import { $, afficher, api, erreur, user } from "/common.js";
 import { COLLECTIONS, iconesExtensions, corriger, lireCatalogue, lireCorrections, nomElement, regrouper, remplirImage } from "/collections.js";

@@ -30,6 +30,11 @@
   status = 200
 
 [[redirects]]
+  from = "/housing"
+  to = "/wow.html"
+  status = 200
+
+[[redirects]]
   from = "/hauts-faits"
   to = "/wow.html"
   status = 200
@@ -47,6 +52,11 @@
 
 [[redirects]]
   from = "/montures/:id"
+  to = "/fiche.html"
+  status = 200
+
+[[redirects]]
+  from = "/housing/:id"
   to = "/fiche.html"
   status = 200
 
