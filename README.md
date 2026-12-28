@@ -82,7 +82,7 @@ Les pages `/personnages`, `/mascottes`, `/jouets`, `/montures` et `/hauts-faits`
 
 ### Catalogue du jeu (`public/data/`)
 
-`mounts.json`, `toys.json`, `pets.json` et `achievements.json` contiennent tout ce qui existe dans le jeu, avec le moyen d'obtention. Les pages lisent ces fichiers, sans appel à Blizzard.
+`mounts.json`, `toys.json`, `pets.json` et `achievements.json` contiennent tout ce qui existe dans le jeu, avec le moyen d'obtention. Les pages lisent ces fichiers, sans appel à Blizzard. `images/` contient les images des montures, réduites à 320 pixels ; seules celles qui manquent sont téléchargées.
 
 Le workflow GitHub **Mettre à jour les données WoW** vérifie chaque matin vers 3 h (heure de Bruxelles) si un nouveau patch est sorti, en comparant la version donnée par Blizzard à celle de `patch.json`. Si oui, il relit tout et enregistre les fichiers dans le dépôt, ce qui redéploie le site. Pour tout relire sans attendre, on peut le lancer à la main dans l'onglet **Actions**. Il lui faut deux secrets dans **Settings > Secrets and variables > Actions** : `BATTLENET_CLIENT_ID` et `BATTLENET_CLIENT_SECRET`, les mêmes que sur Netlify.
 

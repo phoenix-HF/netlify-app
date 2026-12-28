@@ -1,4 +1,4 @@
-# Met à jour public/data/ (montures, jouets, mascottes, hauts faits) quand un nouveau patch de WoW est sorti.
+# Met à jour public/data/ (montures avec leurs images, jouets, mascottes, hauts faits) quand un nouveau patch de WoW est sorti.
 # Vérifie chaque matin à 3 h. Pour tout relire sans attendre un patch : Actions > Mettre à jour les données WoW > Run workflow.
 # Secrets du dépôt à créer : BATTLENET_CLIENT_ID et BATTLENET_CLIENT_SECRET (les mêmes que sur Netlify).
 name: Mettre à jour les données WoW
@@ -25,6 +25,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
+      - run: npm install --no-save sharp@0.34
       - name: Lire le catalogue chez Blizzard
         run: node scripts/maj-data.mjs ${{ github.event_name != 'schedule' && '--forcer' || '' }}
         env:

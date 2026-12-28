@@ -11,7 +11,7 @@ const PAGES = {
     details: (p) => [p.nombre > 1 && `× ${p.nombre}`, p.level && `Niveau ${p.level}`, p.quality],
   },
   "/jouets": { type: "toys", titre: "Jouets", tousTitre: "Tous les jouets", details: () => [] },
-  "/montures": { type: "mounts", titre: "Montures", tousTitre: "Toutes les montures", details: () => [] },
+  "/montures": { type: "mounts", titre: "Montures", tousTitre: "Toutes les montures", details: () => [], cartes: true },
   "/hauts-faits": {
     type: "achievements", titre: "Hauts faits",
     details: (h) => [h.category, h.completedAt && `Obtenu le ${date(h.completedAt)}`],
@@ -27,6 +27,31 @@ function ligne(item, details) {
   infos.className = "muted petit";
   infos.textContent = details.filter(Boolean).join(" · ");
   li.append(nom, infos);
+  return li;
+}
+
+// Carte : image, coin vert ou rouge selon que c'est obtenu ou pas, nom en dessous.
+function carte(item) {
+  const li = document.createElement("li");
+  const cadre = document.createElement("div");
+  cadre.className = "image";
+  if (item.image) {
+    const img = document.createElement("img");
+    img.loading = "lazy";
+    img.alt = "";
+    img.src = `/data/images/${item.image}.webp`;
+    cadre.append(img);
+  } else {
+    cadre.textContent = "Pas d'image";
+  }
+  const coin = document.createElement("span");
+  coin.className = "coin";
+  coin.setAttribute("aria-hidden", "true");
+  coin.textContent = item.obtenu ? "✓" : "✕";
+  cadre.append(coin);
+  const nom = document.createElement("strong");
+  nom.textContent = item.name || `Sans nom (n° ${item.id})`;
+  li.append(cadre, nom);
   return li;
 }
 
@@ -149,16 +174,17 @@ async function afficherCollection() {
   ].sort((a, b) => !a.name - !b.name || (a.name || "").localeCompare(b.name || "", "fr")); // sans nom en dernier
 
   elements = tous.map((item) => {
-    const li = ligne(item, page.details(item));
+    const li = page.cartes ? carte(item) : ligne(item, page.details(item));
     if (!item.obtenu) {
       li.className = "manquant";
       const marque = document.createElement("span");
       marque.className = "visually-hidden";
       marque.textContent = " (pas obtenu)";
-      li.firstElementChild.append(marque);
+      li.querySelector("strong").append(marque);
     }
     return { item, li, texte: `${item.name || ""} ${item.category || ""}`.toLocaleLowerCase("fr") };
   });
+  $("elements").className = page.cartes ? "cartes" : "elements";
   $("elements").replaceChildren(...elements.map((e) => e.li));
   $("retires").hidden = !tous.some((t) => t.retired);
   $("collection").hidden = false;

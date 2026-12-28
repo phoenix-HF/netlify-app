@@ -33,3 +33,9 @@
   from = "/hauts-faits"
   to = "/wow.html"
   status = 200
+
+# Le nom d'une image change avec l'apparence de la monture : le navigateur peut la garder.
+[[headers]]
+  for = "/data/images/*"
+  [headers.values]
+    Cache-Control = "public, max-age=2592000"
