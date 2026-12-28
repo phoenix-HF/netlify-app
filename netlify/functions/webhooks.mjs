@@ -1,5 +1,5 @@
 import { canManageGuild, guildRole, requireLogin } from "./_lib/admin.mjs";
-import { deleteWebhook, executeWebhook } from "./_lib/discord.mjs";
+import { channelName, deleteWebhook, executeWebhook } from "./_lib/discord.mjs";
 import { getWebhook, listWebhooks, publicWebhook, removeWebhook, saveWebhook } from "./_lib/webhooks-store.mjs";
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -20,7 +20,18 @@ export default async (req, context) => {
     const role = guildRole(user, guildId);
     if (!role) return json({ error: "serveur_inconnu" }, 404);
     const webhooks = (await listWebhooks()).filter((w) => w.guildId === guildId);
-    return json({ role, webhooks: webhooks.map(publicWebhook) });
+
+    // Noms des salons lus par le bot ; on garde le dernier nom connu si le bot ne répond pas.
+    const results = await Promise.all(webhooks.map((w) => channelName(w.channelId)));
+    await Promise.all(webhooks.map((w, i) => {
+      const { name } = results[i];
+      if (!name || name === w.channelName) return null;
+      w.channelName = name;
+      return saveWebhook(w);
+    }));
+    const statuses = results.map((r) => r.status || "ok");
+    const bot = statuses.includes("non_configure") ? "non_configure" : statuses.includes("absent") ? "absent" : "ok";
+    return json({ role, bot, webhooks: webhooks.map(publicWebhook) });
   }
 
   // Les écritures exigent du JSON : un autre site ne peut pas l'envoyer sans pré-vérification CORS.

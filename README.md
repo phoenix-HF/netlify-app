@@ -47,6 +47,7 @@ Dans Netlify > **Site configuration > Environment variables** :
 | `DISCORD_CLIENT_ID` | le Client ID Discord |
 | `DISCORD_CLIENT_SECRET` | le Client Secret Discord |
 | `SESSION_SECRET` | une chaîne aléatoire d'au moins 32 caractères (`openssl rand -hex 32`) |
+| `DISCORD_BOT_TOKEN` | optionnel : le token du bot de l'appli (portail Discord > **Bot** > **Reset Token**), pour afficher le nom des salons |
 
 Redéploie après les avoir ajoutées.
 
@@ -58,6 +59,10 @@ Après la connexion, on arrive directement sur l'espace. La navbar permet de cha
 - les serveurs où l'appli est **active** (au moins un salon connecté) et dont il est membre : rôle **membre**, lecture seule.
 
 La liste est lue chez Discord à la connexion et gardée dans la session (25 serveurs max). « Actualiser mes serveurs » la relit. Les droits sont revérifiés chez Discord à chaque connexion de salon.
+
+### Nom des salons
+
+Un webhook Discord ne donne que l'ID de son salon. Pour afficher le nom (`#annonces`), le site lit le salon avec le bot de l'appli : mets `DISCORD_BOT_TOKEN` sur Netlify, puis invite le bot sur chaque serveur avec le bouton **Inviter le bot** (permission « Voir les salons » seulement). Sans bot, le site affiche l'ID, et l'admin peut toujours donner un nom au salon avec **Renommer**.
 
 Aucune nouvelle redirection à ajouter dans le portail Discord : on réutilise `/api/auth/callback`.
 

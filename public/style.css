@@ -46,3 +46,4 @@ h2 { margin: 0; font-size: 1.2rem; }
 .webhook .renommer { grid-template-columns: 1fr auto; }
 .webhook input, .webhook textarea { font: inherit; padding: .5rem; border-radius: 8px; border: 1px solid var(--bord); background: transparent; color: inherit; }
 .webhook .actions { display: flex; justify-content: space-between; }
+.info { background: #5865f21a; padding: .6rem .8rem; border-radius: 8px; margin: 0 0 .5rem; display: flex; gap: .75rem; align-items: center; justify-content: space-between; }

@@ -71,3 +71,20 @@ export function sessionGuilds(guilds, activeIds = new Set(), max = 25) {
     .slice(0, max) // le cookie de session est limité à ~4 Ko
     .map((g) => ({ id: g.id, name: g.name, icon: g.icon, admin: g.admin }));
 }
+
+// Nom d'un salon. Le webhook ne donne que l'ID du salon : pour lire son nom, il faut le bot
+// de l'appli (variable DISCORD_BOT_TOKEN) présent sur le serveur, avec accès au salon.
+// Renvoie { name } si trouvé, { status: "non_configure" | "absent" | "erreur" } sinon.
+export async function channelName(channelId) {
+  const token = process.env.DISCORD_BOT_TOKEN;
+  if (!token) return { status: "non_configure" };
+  const res = await fetch(`${API}/channels/${channelId}`, {
+    headers: { Authorization: `Bot ${token}`, "User-Agent": UA },
+  }).catch(() => null);
+  if (!res) return { status: "erreur" };
+  if (res.ok) return { name: (await res.json()).name };
+  // 403 / 404 : le bot n'est pas sur le serveur, ou ne voit pas ce salon.
+  if (res.status === 403 || res.status === 404) return { status: "absent" };
+  console.error("Échec lecture salon", channelId, res.status, await res.text());
+  return { status: "erreur" };
+}

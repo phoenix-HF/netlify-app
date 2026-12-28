@@ -55,10 +55,11 @@ const estAdmin = (g) => g.admin !== false;
 // Un salon connecté. L'admin peut le renommer, y poster et le supprimer ; le membre le voit seulement.
 function rendu(w, admin) {
   const li = $("modele").content.firstElementChild.cloneNode(true);
-  const nom = () => w.label || `Salon ${w.channelId}`;
+  const salon = w.channelName ? `#${w.channelName}` : `Salon ${w.channelId}`;
+  const nom = () => w.label || salon;
   li.querySelector(".nom").textContent = nom();
   li.querySelector(".details").textContent =
-    `Salon : ${w.channelId} · Connecté par ${w.createdBy?.name || "?"} le ${new Date(w.createdAt).toLocaleDateString("fr-BE")}`;
+    `Salon : ${salon} · Connecté par ${w.createdBy?.name || "?"} le ${new Date(w.createdAt).toLocaleDateString("fr-BE")}`;
   if (!admin) {
     li.querySelectorAll(".admin-seul").forEach((el) => el.remove());
     return li;
@@ -114,12 +115,16 @@ async function ouvrirServeur(g) {
   $("connecter").href = `/api/admin/connect-webhook?guild_id=${g.id}`;
   $("liste").replaceChildren();
   $("vide").hidden = true;
+  $("bot-absent").hidden = true;
+  $("inviter-bot").href = `/api/admin/invite-bot?guild_id=${g.id}`;
   $("vue-serveur").hidden = false;
   try {
-    const { webhooks, role } = await api(`/api/webhooks?serveur=${g.id}`);
+    const { webhooks, role, bot } = await api(`/api/webhooks?serveur=${g.id}`);
     if ($("serveur").value !== g.id) return; // l'utilisateur a changé de serveur entre-temps
     $("liste").replaceChildren(...webhooks.map((w) => rendu(w, role === "admin")));
     $("vide").hidden = webhooks.length > 0;
+    // Bot configuré mais pas sur ce serveur (ou sans accès à un salon) : l'admin peut l'inviter.
+    $("bot-absent").hidden = !(role === "admin" && bot === "absent");
   } catch (err) { erreur(err.message); }
 }
 
