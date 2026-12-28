@@ -16,8 +16,6 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
   - `/api/battlenet/connect` et `/api/battlenet/callback` : relient le compte Battle.net de l'utilisateur connecté
   - `/api/battlenet` : son compte et ses totaux (GET), ou délier (DELETE)
   - `/api/battlenet/data/:type` : liste complète (`mounts`, `toys`, `pets` ou `achievements`)
-  - `/api/wow/catalogue/:type` : tout ce qui existe dans le jeu (mêmes types), pour afficher ce qui n'est pas obtenu
-  - `/api/wow/sources/:type` : moyen d'obtention des montures, jouets et mascottes, lu par lots chez Blizzard et gardé un mois
 
 Les webhooks sont stockés dans **Netlify Blobs** (inclus dans Netlify, rien à configurer). Leur token ne quitte jamais le serveur.
 
@@ -80,7 +78,13 @@ La connexion au site reste Discord uniquement. Une fois connecté, chacun peut r
 
 L'API ne donne les hauts faits que par personnage : on garde ceux du personnage qui a le plus de points.
 
-Les pages `/personnages`, `/mascottes`, `/jouets`, `/montures` et `/hauts-faits` partagent `public/wow.html`. Les « pas obtenus » sont le catalogue du jeu moins la collection du joueur. Le catalogue est gardé une semaine dans Netlify Blobs.
+Les pages `/personnages`, `/mascottes`, `/jouets`, `/montures` et `/hauts-faits` partagent `public/wow.html`. Les « pas obtenus » sont le catalogue du jeu moins la collection du joueur.
+
+### Catalogue du jeu (`public/data/`)
+
+`mounts.json`, `toys.json`, `pets.json` et `achievements.json` contiennent tout ce qui existe dans le jeu, avec le moyen d'obtention. Les pages lisent ces fichiers, sans appel à Blizzard.
+
+Le workflow GitHub **Mettre à jour les données WoW** vérifie chaque matin vers 3 h (heure de Bruxelles) si un nouveau patch est sorti, en comparant la version donnée par Blizzard à celle de `patch.json`. Si oui, il relit tout et enregistre les fichiers dans le dépôt, ce qui redéploie le site. Pour tout relire sans attendre, on peut le lancer à la main dans l'onglet **Actions**. Il lui faut deux secrets dans **Settings > Secrets and variables > Actions** : `BATTLENET_CLIENT_ID` et `BATTLENET_CLIENT_SECRET`, les mêmes que sur Netlify.
 
 1. Sur https://develop.battle.net/access/clients, crée un client.
 2. Dans **Redirect URLs**, ajoute `https://TON-SITE.netlify.app/api/battlenet/callback` (et `http://localhost:8888/api/battlenet/callback` pour le dev local).

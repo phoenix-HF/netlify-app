@@ -138,8 +138,8 @@ function filtrer() {
 async function afficherCollection() {
   const [{ items }, catalogue] = await Promise.all([
     api(`/api/battlenet/data/${page.type}`),
-    // Sans catalogue, on montre au moins ce qui est obtenu.
-    api(`/api/wow/catalogue/${page.type}?v=2`).catch((err) => { erreur(err.message); return { items: [] }; }),
+    // Catalogue du jeu, rempli par scripts/maj-data.mjs. Sans lui, on montre au moins ce qui est obtenu.
+    api(`/data/${page.type}.json`).catch(() => { erreur("catalogue_indisponible"); return { items: [] }; }),
   ]);
   const obtenus = regrouper(items);
   const connus = new Set(catalogue.items.map((c) => c.id));
@@ -163,39 +163,19 @@ async function afficherCollection() {
   $("retires").hidden = !tous.some((t) => t.retired);
   $("collection").hidden = false;
   filtrer();
-  if (page.tousTitre && catalogue.items.length) await chargerSources();
+  if (catalogue.sources) afficherSources(catalogue.sources);
 }
 
-// Sous-menu par moyen d'obtention. Le serveur lit les fiches de Blizzard par lots : on rappelle jusqu'au bout.
-async function chargerSources() {
-  const ceux = elements;
-  let data;
-  try {
-    do {
-      data = await api(`/api/wow/sources/${page.type}`);
-      if (elements !== ceux || $("collection").hidden) return; // déconnecté de Battle.net entre-temps
-      const faits = Object.keys(data.sources).length;
-      $("sources-etat").textContent = `Lecture des moyens d'obtention chez Blizzard : ${Math.floor((100 * faits) / (faits + data.remaining))} %`;
-      $("sources-etat").hidden = !data.remaining;
-    } while (data.remaining && data.progressed);
-    if (data.remaining) erreur("sources_incompletes");
-  } catch (err) {
-    erreur(err.message);
-  }
-  $("sources-etat").hidden = true;
-  if (!data || !Object.values(data.sources).some(Boolean)) return;
-
+// Sous-menu par moyen d'obtention. noms : { VENDOR: "Vendeur" }.
+function afficherSources(noms) {
   const totaux = new Map();
-  for (const { item } of elements) {
-    item.source = data.sources[item.id] || null;
-    totaux.set(item.source, (totaux.get(item.source) || 0) + 1);
-  }
+  for (const { item } of elements) totaux.set(item.source, (totaux.get(item.source) || 0) + 1);
   sources = [...totaux.keys()]
     .sort((a, b) => !a - !b || totaux.get(b) - totaux.get(a)) // les plus fréquents d'abord, « Non précisé » en dernier
     .map((type) => ({
       type,
       ancre: `#${(type || "non-precise").toLowerCase()}`,
-      titre: `${type ? data.labels[type] || type : "Non précisé"} (${totaux.get(type).toLocaleString("fr-BE")})`,
+      titre: `${type ? noms[type] || type : "Non précisé"} (${totaux.get(type).toLocaleString("fr-BE")})`,
     }));
   sousMenu("Moyens d'obtention", [
     { ancre: "#tous", titre: `${page.tousTitre} (${elements.length.toLocaleString("fr-BE")})` }, ...sources,
@@ -217,7 +197,6 @@ document.addEventListener("battlenet", async ({ detail: { account } }) => {
   $("comptes").hidden = $("collection").hidden = $("indisponible").hidden = true;
   document.querySelector(".sous-menu")?.remove();
   sources = [];
-  $("sources-etat").hidden = true;
   $("non-relie").hidden = !!account;
   $("source").hidden = !account;
   $("page-wow").hidden = false;
