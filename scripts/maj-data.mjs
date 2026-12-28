@@ -82,12 +82,14 @@ async function nomImage(type, fiche) {
 }
 
 // Blizzard n'a pas de type de source pour les décorations : il cite les hauts faits, quêtes ou recettes qui les donnent.
-// On en déduit la catégorie, avec les codes des autres listes. Rien n'est dit des vendeurs et du butin.
+// On en déduit la catégorie, avec les codes des autres listes. Rien n'est dit des vendeurs et du butin :
+// ces deux catégories sont ajoutées pour que le propriétaire puisse les choisir dans les fiches.
 const SOURCES_DECOR = [
   ["achievements", { type: "ACHIEVEMENT", name: "Haut fait" }],
   ["quests", { type: "QUEST", name: "Quête" }],
   ["recipes", { type: "PROFESSION", name: "Métier" }],
 ];
+const SOURCES_DECOR_EN_PLUS = { DROP: "Butin", VENDOR: "Vendeur" };
 function sourceDecor(fiche) {
   const citees = [fiche?.source].flat();
   return SOURCES_DECOR.find(([cle]) => citees.some((s) => s?.[cle]?.length))?.[1];
@@ -96,12 +98,11 @@ function sourceDecor(fiche) {
 // Montures, jouets, mascottes et décorations. Le moyen d'obtention n'est que dans la fiche de chaque élément.
 async function collection(type, cle) {
   const items = await nommer(await index(type, cle), type, cle);
-  const sources = {};
+  const sources = type === "decor" ? { ...SOURCES_DECOR_EN_PLUS } : {};
   await pourChacun(items, async (item) => {
     const fiche = await lire(`/data/wow/${type}/${item.id}`);
     item.image = await nomImage(type, fiche);
     const source = type === "decor" ? sourceDecor(fiche) : fiche?.source;
-    if (type === "decor" && (fiche?.source || Math.random() < 0.02)) console.log("SONDE", JSON.stringify({ ...fiche, _links: undefined }).slice(0, 700)); // SONDE
     if (!source?.type) return;
     item.source = source.type;
     sources[source.type] = source.name || source.type;

@@ -1,4 +1,4 @@
-{"sources":{"ACHIEVEMENT":"Haut fait","PROFESSION":"Métier","QUEST":"Quête"},
+{"sources":{"ACHIEVEMENT":"Haut fait","DROP":"Butin","PROFESSION":"Métier","QUEST":"Quête","VENDOR":"Vendeur"},
 "items":[
 {"id":80,"name":"Foyer orné en pierre","image":"objets/235994"},
 {"id":81,"name":"Foyer à défenses","image":"objets/245398"},
