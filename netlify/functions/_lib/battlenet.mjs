@@ -55,12 +55,12 @@ const bearer = (token) => ({ headers: { Authorization: `Bearer ${token}` } });
 // { id, battletag }
 export const userInfo = (token) => call(`${OAUTH}/userinfo`, bearer(token));
 
-function blizzardGet(token, namespace, path) {
+function blizzardGet(token, namespace, path, locale) {
   const r = region();
-  return call(`https://${r}.api.blizzard.com${path}?namespace=${namespace}-${r}&locale=${REGIONS[r]}`, bearer(token));
+  return call(`https://${r}.api.blizzard.com${path}?namespace=${namespace}-${r}&locale=${locale || REGIONS[r]}`, bearer(token));
 }
 const wowGet = (token, path) => blizzardGet(token, "profile", path); // données d'un joueur
-export const staticGet = (token, path) => blizzardGet(token, "static", path); // données du jeu
+export const staticGet = (token, path, locale) => blizzardGet(token, "static", path, locale); // données du jeu
 
 // Token de l'appli, pour tout ce qui est public. null si Battle.net le refuse.
 export async function appToken() {
