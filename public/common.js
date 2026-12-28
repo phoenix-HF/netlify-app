@@ -1,0 +1,207 @@
+// Code partagé par les pages : notifications, appels API, navbar (serveur courant, menu du profil,
+// changement de serveur, boutons Battle.net) et chargement de l'utilisateur.
+export const $ = (id) => document.getElementById(id);
+
+const messages = {
+  connexion_annulee: "Connexion annulée.",
+  etat_invalide: "La connexion a expiré, réessaie.",
+  echange_token: "Discord a refusé la connexion. Réessaie.",
+  config: "Le site n'est pas configuré (variables Discord manquantes).",
+  profil_discord: "Impossible de lire ton profil Discord.",
+  autre_compte: "Autorise avec le même compte Discord que celui connecté au site.",
+  serveur_non_gere: "Tu dois être propriétaire, admin, ou avoir le droit « Gérer les webhooks » sur ce serveur.",
+  serveur_inconnu: "Ce serveur n'est pas dans ta liste. Actualise tes serveurs.",
+  webhook_absent: "Discord n'a pas renvoyé de webhook.",
+  message_vide: "Le message est vide.",
+  message_trop_long: "Le message dépasse 2000 caractères.",
+  webhook_supprime_sur_discord: "Ce salon a été déconnecté sur Discord. Supprime-le ici et reconnecte-le.",
+  introuvable: "Ce salon n'existe plus, ou tu n'as pas le droit de le modifier.",
+  battlenet_non_relie: "Ton compte Battle.net n'est plus relié. Recharge la page.",
+  battlenet_annule: "Liaison Battle.net annulée.",
+  battlenet_config: "La liaison Battle.net n'est pas encore configurée sur le site.",
+  battlenet_token: "Battle.net a refusé la connexion. Réessaie.",
+  battlenet_acces_wow: "Autorise l'accès à ton profil World of Warcraft sur l'écran Battle.net, puis réessaie.",
+  battlenet_profil: "Impossible de lire ton compte Battle.net. Réessaie.",
+  battlenet_wow: "Impossible de lire tes données World of Warcraft. Réessaie.",
+};
+const succes = { webhook_ajoute: "Salon connecté.", battlenet_relie: "Compte Battle.net relié." };
+
+// Notification en bas à droite, qui disparaît seule (les erreurs restent un peu plus longtemps).
+// Le délai est suspendu tant que la souris ou le focus est dessus.
+export function afficher(type, texte) {
+  const toast = $("modele-toast").content.firstElementChild.cloneNode(true);
+  toast.classList.add(type);
+  toast.querySelector("span").textContent = texte;
+  let minuterie;
+  const attendre = () => {
+    clearTimeout(minuterie);
+    minuterie = setTimeout(() => toast.remove(), type === "erreur" ? 8000 : 4000);
+  };
+  const suspendre = () => clearTimeout(minuterie);
+  toast.addEventListener("mouseenter", suspendre);
+  toast.addEventListener("mouseleave", attendre);
+  toast.addEventListener("focusin", suspendre);
+  toast.addEventListener("focusout", attendre);
+  toast.querySelector("button").addEventListener("click", () => { suspendre(); toast.remove(); });
+  $("toasts").append(toast);
+  while ($("toasts").children.length > 3) $("toasts").firstElementChild.remove();
+  attendre();
+}
+export const erreur = (code, detail) =>
+  afficher("erreur", (messages[code] || `Erreur (${code}).`) + (detail ? ` (code : ${detail})` : ""));
+
+const params = new URLSearchParams(location.search);
+if (params.has("erreur")) erreur(params.get("erreur"), params.get("detail"));
+if (params.has("ok")) afficher("succes", succes[params.get("ok")] || "C'est fait.");
+const serveurDemande = params.get("serveur");
+if (params.size) history.replaceState(null, "", location.pathname);
+
+export async function api(path, { method = "GET", body } = {}) {
+  const res = await fetch(path, {
+    method,
+    credentials: "same-origin",
+    headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || `http_${res.status}`), { status: res.status });
+  return data;
+}
+
+function avatarUrl(u) {
+  if (u.avatar) return `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=64`;
+  const index = Number((BigInt(u.id) >> 22n) % 6n);
+  return `https://cdn.discordapp.com/embed/avatars/${index}.png`;
+}
+export const iconeServeur = (g, taille = 128) => (g.icon ? `https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png?size=${taille}` : "");
+export const estAdmin = (g) => g.admin !== false;
+
+// Navbar, identique sur toutes les pages (texte fixe ; les données sont posées avec textContent).
+$("navbar").innerHTML = `
+  <a class="marque" href="/">Communauté</a>
+  <span id="serveur-courant" class="serveur-courant" hidden>
+    <img id="serveur-icone" class="avatar" alt="" width="28" height="28">
+    <span id="serveur-nom"></span>
+  </span>
+  <a id="lien-serveur" class="bouton-nav" href="/serveur.html" hidden></a>
+  <span class="espace"></span>
+  <a id="bnet-relier" class="bouton-nav" href="/api/battlenet/connect" aria-label="Se connecter à Battle.net" hidden>
+    <svg width="24" height="24" aria-hidden="true"><use href="#icone-bnet"/></svg> Se connecter
+  </a>
+  <button id="bnet-delier" class="bouton-nav" type="button" aria-label="Se déconnecter de Battle.net" hidden>
+    <svg width="24" height="24" aria-hidden="true"><use href="#icone-bnet"/></svg> Se déconnecter
+  </button>
+  <div id="profil" class="profil">
+    <button id="profil-bouton" class="bouton-nav" type="button" aria-label="Mon profil" aria-expanded="false" aria-controls="profil-menu">
+      <img id="avatar" class="avatar" alt="" width="32" height="32">
+      <span id="nom" class="nom-nav"></span>
+      <span aria-hidden="true">▾</span>
+    </button>
+    <div id="profil-menu" class="profil-menu" hidden>
+      <button id="changer-serveur" type="button" hidden>Changer de serveur</button>
+      <form method="post" action="/api/auth/logout">
+        <button type="submit">Se déconnecter</button>
+      </form>
+    </div>
+  </div>
+  <dialog id="dialogue-serveurs" class="dialogue">
+    <form method="dialog" class="dialogue-entete">
+      <h2>Changer de serveur</h2>
+      <button class="fermer" aria-label="Fermer">×</button>
+    </form>
+    <ul id="liste-serveurs" class="liste-serveurs"></ul>
+    <p class="muted petit">Un serveur manque ? <a href="/api/auth/login">Actualiser mes serveurs</a></p>
+  </dialog>`;
+
+// Menu sous l'avatar : se ferme au clic ailleurs ou avec Échap.
+function ouvrirProfil(ouvert) {
+  $("profil-menu").hidden = !ouvert;
+  $("profil-bouton").setAttribute("aria-expanded", ouvert);
+}
+$("profil-bouton").addEventListener("click", () => ouvrirProfil($("profil-menu").hidden));
+document.addEventListener("click", (e) => { if (!$("profil").contains(e.target)) ouvrirProfil(false); });
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || $("profil-menu").hidden) return;
+  ouvrirProfil(false);
+  $("profil-bouton").focus();
+});
+
+// Boutons Battle.net de la navbar. Les pages peuvent écouter l'événement "battlenet" pour se mettre à jour.
+export async function etatBattlenet() {
+  try {
+    const data = await api("/api/battlenet");
+    $("bnet-relier").hidden = !data.configured || !!data.account;
+    $("bnet-delier").hidden = !data.account;
+    document.dispatchEvent(new CustomEvent("battlenet", { detail: data }));
+    return data;
+  } catch (err) { erreur(err.message); return null; }
+}
+$("bnet-delier").addEventListener("click", async () => {
+  if (!confirm("Te déconnecter de Battle.net ? Tes données World of Warcraft seront effacées du site.")) return;
+  try {
+    await api("/api/battlenet", { method: "DELETE" });
+    await etatBattlenet();
+    afficher("succes", "Déconnecté de Battle.net.");
+  } catch (err) { erreur(err.message); }
+});
+
+const res = await fetch("/api/me", { credentials: "same-origin" }).catch(() => null);
+export const user = res && res.ok ? (await res.json()).user : null;
+export const guilds = user?.guilds || [];
+
+// Serveur courant : celui demandé dans l'URL, sinon le dernier choisi, sinon le premier.
+export const serveur = [serveurDemande, localStorage.getItem("serveur")]
+  .map((id) => guilds.find((g) => g.id === id)).find(Boolean) || guilds[0] || null;
+
+if (user && !user.guilds) {
+  // Session d'avant la liste des serveurs : on relance la connexion pour la charger.
+  location.href = "/api/auth/login";
+} else if (user) {
+  document.body.classList.add("app");
+  $("navbar").hidden = false;
+  $("nom").textContent = user.name;
+  $("profil-bouton").setAttribute("aria-label", `Profil de ${user.name}`);
+  $("avatar").src = avatarUrl(user);
+
+  if (serveur) {
+    localStorage.setItem("serveur", serveur.id);
+    $("serveur-nom").textContent = serveur.name;
+    $("serveur-icone").src = iconeServeur(serveur, 64);
+    $("serveur-icone").hidden = !serveur.icon;
+    $("serveur-courant").hidden = false;
+    $("lien-serveur").textContent = estAdmin(serveur) ? "Gérer le serveur" : "Voir le serveur";
+    $("lien-serveur").hidden = location.pathname === "/serveur.html";
+  }
+
+  // « Changer de serveur » : liste des serveurs dans une fenêtre, la page se recharge sur le serveur choisi.
+  $("changer-serveur").hidden = guilds.length < 2;
+  $("changer-serveur").addEventListener("click", () => {
+    ouvrirProfil(false);
+    $("liste-serveurs").replaceChildren(...guilds.map((g) => {
+      const li = document.createElement("li");
+      const bouton = document.createElement("button");
+      bouton.type = "button";
+      bouton.className = "choix" + (g.id === serveur?.id ? " actuel" : "");
+      if (g.id === serveur?.id) bouton.setAttribute("aria-current", "true");
+      const img = document.createElement("img");
+      img.alt = ""; img.width = img.height = 32; img.className = "avatar";
+      if (g.icon) img.src = iconeServeur(g, 64); else img.classList.add("sans-icone");
+      const nom = document.createElement("span");
+      nom.className = "nom-choix";
+      nom.textContent = g.name;
+      const role = document.createElement("span");
+      role.className = "badge" + (estAdmin(g) ? " badge-admin" : "");
+      role.textContent = estAdmin(g) ? "Admin" : "Membre";
+      bouton.append(img, nom, role);
+      bouton.addEventListener("click", () => {
+        localStorage.setItem("serveur", g.id);
+        location.reload();
+      });
+      li.append(bouton);
+      return li;
+    }));
+    $("dialogue-serveurs").showModal();
+  });
+
+  etatBattlenet();
+}

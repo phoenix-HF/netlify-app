@@ -7,7 +7,7 @@ export default async (req) => {
   const { user } = requireLogin(req);
   if (!user) return Response.redirect(new URL("/api/auth/login", req.url), 302);
   if (!canManageGuild(user, guildId)) {
-    return Response.redirect(new URL(`/?serveur=${encodeURIComponent(guildId || "")}&erreur=serveur_non_gere`, req.url), 302);
+    return Response.redirect(new URL(`/serveur.html?serveur=${encodeURIComponent(guildId || "")}&erreur=serveur_non_gere`, req.url), 302);
   }
   const params = new URLSearchParams({
     client_id: process.env.DISCORD_CLIENT_ID,

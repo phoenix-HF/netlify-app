@@ -2,8 +2,8 @@
   publish = "public"
   functions = "netlify/functions"
 
-# L'ancien espace admin est maintenant intégré à la page d'accueil.
+# L'ancien espace admin est maintenant la page « Gérer le serveur ».
 [[redirects]]
   from = "/admin.html"
-  to = "/"
+  to = "/serveur.html"
   status = 301
