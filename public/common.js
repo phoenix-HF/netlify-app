@@ -83,7 +83,6 @@ $("navbar").innerHTML = `
     <img id="serveur-icone" class="avatar" alt="" width="28" height="28">
     <span id="serveur-nom"></span>
   </span>
-  <a id="lien-serveur" class="bouton-nav" href="/serveur.html" hidden></a>
   <span class="espace"></span>
   <a id="bnet-relier" class="bouton-nav" href="/api/battlenet/connect" aria-label="Se connecter à Battle.net" hidden>
     <svg width="24" height="24" aria-hidden="true"><use href="#icone-bnet"/></svg> Se connecter
@@ -98,6 +97,7 @@ $("navbar").innerHTML = `
       <span aria-hidden="true">▾</span>
     </button>
     <div id="profil-menu" class="profil-menu" hidden>
+      <a id="lien-serveur" href="/serveur.html" hidden></a>
       <button id="changer-serveur" type="button" hidden>Changer de serveur</button>
       <form method="post" action="/api/auth/logout">
         <button type="submit">Se déconnecter</button>
