@@ -8,10 +8,11 @@ const PAGES = {
   "/mascottes": {
     type: "pets", titre: "Mascottes",
     tousTitre: "Toutes les mascottes",
+    cartes: true,
     details: (p) => [p.nombre > 1 && `× ${p.nombre}`, p.level && `Niveau ${p.level}`, p.quality],
   },
-  "/jouets": { type: "toys", titre: "Jouets", tousTitre: "Tous les jouets", details: () => [] },
-  "/montures": { type: "mounts", titre: "Montures", tousTitre: "Toutes les montures", cartes: true },
+  "/jouets": { type: "toys", titre: "Jouets", tousTitre: "Tous les jouets", cartes: true, details: () => [] },
+  "/montures": { type: "mounts", titre: "Montures", tousTitre: "Toutes les montures", cartes: true, details: () => [] },
   "/hauts-faits": {
     type: "achievements", titre: "Hauts faits",
     details: (h) => [h.category, h.completedAt && `Obtenu le ${date(h.completedAt)}`],
@@ -38,13 +39,14 @@ function marquerManquant(li) {
   li.querySelector("strong").append(marque);
 }
 
-// Carte : image, coin vert ou rouge selon que c'est obtenu ou pas, nom en dessous.
+// Carte : image, coin vert ou rouge selon que c'est obtenu ou pas, nom et détails en dessous.
 function carte(item) {
   const li = document.createElement("li");
   const cadre = document.createElement("div");
   cadre.className = "image";
   if (item.image) {
     const img = document.createElement("img");
+    if (item.image.startsWith("objets/")) img.className = "icone"; // jouets : une petite icône, pas un rendu
     img.loading = "lazy";
     img.alt = "";
     img.src = `/data/images/${item.image}.webp`;
@@ -60,6 +62,13 @@ function carte(item) {
   const nom = document.createElement("strong");
   nom.textContent = item.name || `Sans nom (n° ${item.id})`;
   li.append(cadre, nom);
+  const details = page.details(item).filter(Boolean).join(" · ");
+  if (details) {
+    const infos = document.createElement("span");
+    infos.className = "muted petit";
+    infos.textContent = details;
+    li.append(infos);
+  }
   if (!item.obtenu) marquerManquant(li);
   return li;
 }
