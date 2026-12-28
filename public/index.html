@@ -23,9 +23,6 @@
   </header>
 
   <main>
-    <p id="erreur" class="erreur" hidden></p>
-    <p id="succes" class="succes" hidden></p>
-
     <p id="chargement" class="muted">Chargement…</p>
 
     <section id="deconnecte" class="card" hidden>
@@ -87,6 +84,12 @@
       Ton ID Discord : <code id="discord-id"></code> · <a href="/api/auth/login">Actualiser mes serveurs</a>
     </footer>
   </main>
+
+  <div id="toasts" class="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
+
+  <template id="modele-toast">
+    <div class="toast"><span></span><button type="button" aria-label="Fermer">×</button></div>
+  </template>
 
   <template id="modele">
     <li class="webhook">
