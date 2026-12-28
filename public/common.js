@@ -19,6 +19,7 @@ const messages = {
   battlenet_non_relie: "Ton compte Battle.net n'est plus relié. Recharge la page.",
   catalogue_indisponible: "Le catalogue du jeu est indisponible : seuls tes éléments obtenus sont affichés.",
   corrections_indisponibles: "Les corrections du site sont indisponibles : les valeurs de Blizzard sont affichées.",
+  taux_indisponible: "Les taux d'obtention sont indisponibles pour le moment.",
   element_introuvable: "Cet élément n'existe pas.",
   reserve_proprietaire: "Seul le propriétaire du site peut modifier cette fiche.",
   detail_trop_long: "Le détail dépasse 2000 caractères.",

@@ -1,7 +1,7 @@
 // Pages World of Warcraft : personnages, mascottes, jouets, montures, housing et hauts faits.
 // Elles partagent wow.html ; l'adresse dit laquelle afficher.
-import { $, api, erreur, user } from "/common.js";
-import { COLLECTIONS, iconesExtensions, corriger, lireCatalogue, lireCorrections, nomElement, regrouper, remplirImage } from "/collections.js";
+import { $, api, erreur, serveur, user } from "/common.js";
+import { COLLECTIONS, iconesExtensions, corriger, lireCatalogue, lireCorrections, lireTaux, nomElement, pourcentage, regrouper, remplirImage } from "/collections.js";
 import { EXTENSIONS } from "/extensions.js";
 
 const date = (d) => new Date(d).toLocaleDateString("fr-BE");
@@ -36,7 +36,9 @@ function marquerManquant(li) {
   li.querySelector("strong").append(marque);
 }
 
-// Carte : image, coin vert ou rouge selon que c'est obtenu ou pas, nom et détails en dessous.
+let taux = null; // taux d'obtention sur le serveur Discord
+
+// Carte : image, coin vert ou rouge selon que c'est obtenu ou pas, coin avec le taux d'obtention, nom et détails en dessous.
 function carte(item) {
   const li = document.createElement("li");
   const cadre = document.createElement("div");
@@ -47,6 +49,15 @@ function carte(item) {
   coin.setAttribute("aria-hidden", "true");
   coin.textContent = item.obtenu ? "✓" : "✕";
   cadre.append(coin);
+  if (taux) {
+    const coinTaux = document.createElement("span");
+    coinTaux.className = "coin-taux";
+    const legende = document.createElement("span");
+    legende.className = "visually-hidden";
+    legende.textContent = "Taux d'obtention : ";
+    coinTaux.append(legende, pourcentage(taux, item.id));
+    cadre.append(coinTaux);
+  }
   const nom = document.createElement("strong");
   const lien = document.createElement("a"); // couvre toute la carte (style.css)
   lien.href = `${chemin}/${item.id}`;
@@ -208,11 +219,15 @@ function montrerPage(items, numero) {
 }
 
 async function afficherCollection() {
-  const [{ items }, catalogue, corrections] = await Promise.all([
+  const [{ items }, catalogue, corrections, tauxServeur] = await Promise.all([
     api(`/api/battlenet/data/${page.type}`),
     lireCatalogue(page.type),
     enCartes ? lireCorrections(page.type) : { sources: {}, items: {}, peutModifier: false },
+    enCartes ? lireTaux(page.type) : null,
   ]);
+  taux = tauxServeur;
+  $("taux").hidden = !taux;
+  if (taux) $("taux").textContent = `En bas à gauche des images : le taux d'obtention sur ${serveur.name} (${taux.joueurs.toLocaleString("fr-BE")} ${taux.joueurs > 1 ? "joueurs reliés" : "joueur relié"} à Battle.net).`;
   peutModifier = corrections.peutModifier;
   const obtenus = regrouper(items);
   const connus = new Set(catalogue.items.map((c) => c.id));
