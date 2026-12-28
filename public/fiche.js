@@ -1,7 +1,7 @@
 // Fiche d'une monture, d'une mascotte, d'un jouet ou d'une décoration (/montures/6). Tout le monde la voit ;
 // le propriétaire du site peut la corriger, et le serveur vérifie que c'est bien lui.
-import { $, afficher, api, erreur, user } from "/common.js";
-import { COLLECTIONS, iconesExtensions, corriger, lireCatalogue, lireCorrections, nomElement, regrouper, remplirImage } from "/collections.js";
+import { $, afficher, api, erreur, serveur, user } from "/common.js";
+import { COLLECTIONS, iconesExtensions, corriger, lireCatalogue, lireCorrections, lireTaux, nomElement, pourcentage, regrouper, remplirImage } from "/collections.js";
 import { EXTENSIONS } from "/extensions.js";
 
 const [, dossier, numero] = location.pathname.split("/");
@@ -35,6 +35,16 @@ function montrerPossession() {
   const details = possede ? page.details(possede).filter(Boolean).join(" · ") : "";
   $("possession").textContent = details;
   $("possession").hidden = !details;
+}
+
+async function montrerTaux() {
+  const taux = await lireTaux(page.type);
+  for (const e of document.querySelectorAll(".si-taux")) e.hidden = !taux;
+  if (!taux) return;
+  const n = (x) => x.toLocaleString("fr-BE");
+  const nombre = taux.items[id] || 0;
+  $("taux-serveur").textContent = serveur.name;
+  $("taux").textContent = `${pourcentage(taux, id)} · ${n(nombre)} ${nombre > 1 ? "joueurs" : "joueur"} sur ${n(taux.joueurs)}`;
 }
 
 function ouvrirFormulaire(ouvert) {
@@ -134,6 +144,7 @@ for (const a of document.querySelectorAll(".retour-liste")) {
 // La navbar prévient avec l'événement "battlenet" (aussi après une déconnexion).
 document.addEventListener("battlenet", async ({ detail: { account } }) => {
   if (!page) return;
+  montrerTaux();
   possede = null;
   if (account && account.counts[page.type] !== null) {
     const data = await api(`/api/battlenet/data/${page.type}`).catch((err) => { erreur(err.message); return null; });

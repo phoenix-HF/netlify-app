@@ -15,6 +15,9 @@ export async function getAccount(discordId) {
 export const saveAccount = (discordId, account) => store().setJSON(discordId, account);
 export const removeAccount = (discordId) => store().delete(discordId);
 
+// ID Discord de tous ceux qui ont relié un compte, y compris expiré mais pas encore effacé.
+export const listAccountIds = async () => (await store().list()).blobs.map((b) => b.key);
+
 export async function purgeExpiredAccounts() {
   const s = store();
   const { blobs } = await s.list();

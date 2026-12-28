@@ -16,6 +16,7 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
   - `/api/battlenet/connect` et `/api/battlenet/callback` : relient le compte Battle.net de l'utilisateur connecté
   - `/api/battlenet` : son compte et ses totaux (GET), ou délier (DELETE)
   - `/api/battlenet/data/:type` : liste complète (`mounts`, `toys`, `pets`, `decor` ou `achievements`)
+  - `/api/taux/:serveur/:type` : combien de membres d'un serveur Discord possèdent chaque élément
 
 Les webhooks sont stockés dans **Netlify Blobs** (inclus dans Netlify, rien à configurer). Leur token ne quitte jamais le serveur.
 
@@ -97,13 +98,19 @@ Chaque monture, mascotte, jouet et décoration a sa fiche (`/montures/6`), parta
 
 Les corrections sont dans Netlify Blobs (magasin `corrections`), à part de `public/data/` : la mise à jour du catalogue ne les efface pas. Les extensions proposées sont dans `public/extensions.js`.
 
+### Taux d'obtention
+
+Les cartes et les fiches montrent quelle part des joueurs du serveur Discord choisi (« Changer de serveur ») possède l'élément. Seuls comptent les membres qui se sont connectés au site et ont relié Battle.net, avec leur collection à la dernière actualisation. L'API ne renvoie que des nombres, jamais de nom, et seulement pour un serveur de la session.
+
+Pour savoir qui est sur quel serveur, la connexion Discord enregistre les ID des serveurs de l'utilisateur dans Netlify Blobs (magasin `discord-membres`). `battlenet-purge` efface cette liste après 7 jours si aucun compte Battle.net n'est relié.
+
 ### Créer le client Battle.net
 
 1. Sur https://develop.battle.net/access/clients, crée un client.
 2. Dans **Redirect URLs**, ajoute `https://TON-SITE.netlify.app/api/battlenet/callback` (et `http://localhost:8888/api/battlenet/callback` pour le dev local).
 3. Mets le Client ID et le Client Secret dans les variables Netlify, puis redéploie.
 
-Les données sont rangées dans Netlify Blobs sous l'ID Discord et visibles seulement par leur propriétaire. Le token Battle.net n'est pas conservé : « Actualiser » repasse par Battle.net. Blizzard impose de rafraîchir ou d'effacer les données de joueur sous 30 jours : `battlenet-purge` efface chaque jour les comptes non actualisés depuis 29 jours.
+Les données sont rangées dans Netlify Blobs sous l'ID Discord et visibles seulement par leur propriétaire ; les autres ne voient que les taux d'obtention, sans nom. Le token Battle.net n'est pas conservé : « Actualiser » repasse par Battle.net. Blizzard impose de rafraîchir ou d'effacer les données de joueur sous 30 jours : `battlenet-purge` efface chaque jour les comptes non actualisés depuis 29 jours.
 
 ## Dev local
 

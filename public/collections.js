@@ -1,5 +1,5 @@
 // Partagé par les listes (wow.js) et les fiches (fiche.js) : montures, mascottes, jouets et housing.
-import { api, erreur } from "/common.js";
+import { api, erreur, serveur } from "/common.js";
 import { EXTENSIONS } from "/extensions.js";
 
 export const COLLECTIONS = {
@@ -32,6 +32,21 @@ export const lireCorrections = (type) =>
   api(`/api/corrections/${type}`).catch(() => { erreur("corrections_indisponibles"); return { sources: {}, items: {}, peutModifier: false }; });
 
 export const corriger = (item, corrections) => ({ ...item, ...corrections.items[item.id] });
+
+// Taux d'obtention parmi les membres du serveur Discord choisi. null sans serveur ou sans joueur à compter.
+export async function lireTaux(type) {
+  if (!serveur) return null;
+  const taux = await api(`/api/taux/${serveur.id}/${type}`).catch(() => { erreur("taux_indisponible"); return null; });
+  return taux?.joueurs ? taux : null;
+}
+
+// Arrondi, sans dire 0 % si quelqu'un l'a, ni 100 % s'il manque à quelqu'un.
+export function pourcentage(taux, id) {
+  const nombre = taux.items[id] || 0;
+  const arrondi = Math.round((nombre / taux.joueurs) * 100);
+  if (nombre && !arrondi) return "< 1 %";
+  return `${nombre < taux.joueurs ? Math.min(arrondi, 99) : 100} %`;
+}
 
 // Un seul élément par identifiant : on peut avoir plusieurs fois la même mascotte, on garde la meilleure.
 export function regrouper(items) {

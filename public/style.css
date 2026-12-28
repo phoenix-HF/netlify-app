@@ -102,6 +102,7 @@ h2 { margin: 0; font-size: 1.2rem; }
 .cartes li > .petit { margin: -.35rem 0 .6rem; }
 .cartes strong { padding: .6rem .5rem; font-size: .9rem; overflow-wrap: anywhere; }
 .cartes .coin { position: absolute; top: 0; right: 0; width: 3.4rem; height: 3.4rem; clip-path: polygon(0 0, 100% 0, 100% 100%); background: #fff; color: #12813f; font-size: 1.15rem; font-weight: 700; line-height: 1; text-align: right; padding: .35rem .4rem; box-sizing: border-box; }
+.cartes .coin-taux { position: absolute; bottom: 0; left: 0; width: 4rem; height: 4rem; clip-path: polygon(0 0, 100% 100%, 0 100%); display: flex; align-items: flex-end; box-sizing: border-box; padding: .35rem; background: #fff; color: #1e1f22; font-size: .75rem; font-weight: 700; line-height: 1; white-space: nowrap; }
 .cartes .manquant .coin { color: #d3222a; }
 .cartes .manquant img { filter: grayscale(.9); opacity: .65; }
 .cartes .manquant { background: #80848e1f; }
