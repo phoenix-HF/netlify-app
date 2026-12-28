@@ -1,5 +1,6 @@
 import { requireLogin } from "./_lib/admin.mjs";
 import { isConfigured } from "./_lib/battlenet.mjs";
+import { getCorrections } from "./_lib/corrections-store.mjs";
 import { getAccount, removeAccount } from "./_lib/battlenet-store.mjs";
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -10,13 +11,18 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { "C
 const TYPES = ["mounts", "toys", "pets", "achievements"];
 
 // Les listes comptent des milliers d'entrées : la page ne reçoit d'abord que les totaux.
-function summary(account) {
+// Les éléments archivés par le propriétaire du site ne comptent pas.
+async function summary(account) {
   if (!account) return null;
+  const corrections = await getCorrections().catch((err) => {
+    console.error("Corrections illisibles", err);
+    return {};
+  });
   const { mounts, toys, pets, achievements, ...rest } = account;
-  const count = (list) => (list ? list.length : null);
+  const count = (list, type) => (list ? list.filter(({ id }) => !corrections[type]?.[id]?.archived).length : null);
   return {
     ...rest,
-    counts: { mounts: count(mounts), toys: count(toys), pets: count(pets), achievements: count(achievements?.items) },
+    counts: { mounts: count(mounts, "mounts"), toys: count(toys, "toys"), pets: count(pets, "pets"), achievements: count(achievements?.items) },
     achievementPoints: achievements?.points ?? null,
     achievementCharacter: achievements?.character ?? null,
   };
@@ -33,7 +39,7 @@ export default async (req, context) => {
     if (!account) return json({ error: "battlenet_non_relie" }, 404);
     return json({ items: (type === "achievements" ? account.achievements?.items : account[type]) || [] });
   }
-  if (req.method === "GET") return json({ configured: isConfigured(), account: summary(await getAccount(user.id)) });
+  if (req.method === "GET") return json({ configured: isConfigured(), account: await summary(await getAccount(user.id)) });
   if (req.method === "DELETE") {
     await removeAccount(user.id);
     return json({ ok: true });

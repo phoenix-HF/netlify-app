@@ -18,6 +18,11 @@ const messages = {
   introuvable: "Ce salon n'existe plus, ou tu n'as pas le droit de le modifier.",
   battlenet_non_relie: "Ton compte Battle.net n'est plus relié. Recharge la page.",
   catalogue_indisponible: "Le catalogue du jeu est indisponible : seuls tes éléments obtenus sont affichés.",
+  corrections_indisponibles: "Les corrections du site sont indisponibles : les valeurs de Blizzard sont affichées.",
+  element_introuvable: "Cet élément n'existe pas.",
+  reserve_proprietaire: "Seul le propriétaire du site peut modifier cette fiche.",
+  detail_trop_long: "Le détail dépasse 2000 caractères.",
+  categorie_invalide: "Ce moyen d'obtention n'est pas valable. Choisis-en un autre ou change son nom.",
   battlenet_annule: "Liaison Battle.net annulée.",
   battlenet_config: "La liaison Battle.net n'est pas encore configurée sur le site.",
   battlenet_token: "Battle.net a refusé la connexion. Réessaie.",
@@ -117,7 +122,8 @@ $("navbar").innerHTML = `
     <p class="muted petit">Un serveur manque ? <a href="/api/auth/login">Actualiser mes serveurs</a></p>
   </dialog>`;
 
-document.querySelector(`#navbar a[href="${location.pathname}"]`)?.setAttribute("aria-current", "page");
+// Une fiche (/montures/6) fait partie de sa liste (/montures).
+document.querySelector(`#navbar a[href="/${location.pathname.split("/")[1]}"]`)?.setAttribute("aria-current", "page");
 
 // Menu sous l'avatar : se ferme au clic ailleurs ou avec Échap.
 function ouvrirProfil(ouvert) {

@@ -116,3 +116,34 @@ h2 { margin: 0; font-size: 1.2rem; }
 .segments { display: flex; border: 1px solid var(--bord); border-radius: 8px; overflow: hidden; }
 .segments button { padding: .5rem .8rem; border: 0; background: none; color: inherit; font: inherit; font-size: .9rem; cursor: pointer; }
 .segments button[aria-pressed="true"] { background: #5865f2; color: #fff; }
+
+/* Cartes cliquables : le lien du nom couvre toute la carte. */
+.cartes li { position: relative; }
+.cartes a { color: inherit; text-decoration: none; }
+.cartes a::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
+.cartes li:hover { border-color: #5865f2; }
+.cartes a:focus-visible { outline: none; }
+.cartes a:focus-visible::after { outline: 3px solid #5865f2; outline-offset: -3px; }
+.cartes .badges { justify-content: center; margin: -.2rem .5rem .6rem; }
+
+.badges { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0; }
+.extension { padding: .15rem .5rem; border-radius: 6px; color: #fff; font-size: .75rem; font-weight: 600; }
+
+.fiche { display: grid; grid-template-columns: minmax(0, 30rem) minmax(0, 1fr); gap: 2rem; align-items: start; margin-top: 1rem; }
+@media (max-width: 800px) { .fiche { grid-template-columns: minmax(0, 1fr); } }
+.fiche > .image { position: relative; aspect-ratio: 4 / 3; display: grid; place-items: center; overflow: hidden; border-radius: 10px; background: #1a1a1a; color: #80848e; }
+.fiche .image img { width: 100%; height: 100%; object-fit: cover; }
+.fiche .image img.icone { width: 8rem; height: 8rem; border-radius: 8px; }
+.fiche-infos { display: grid; gap: 1rem; justify-items: start; }
+.fiche-infos h1 { margin: 0; overflow-wrap: anywhere; }
+.fiche-infos dl { margin: 0; }
+.fiche-infos dt { color: #80848e; font-size: .85rem; }
+.fiche-infos dd { margin: .2rem 0 1rem; overflow-wrap: anywhere; }
+#detail { white-space: pre-line; }
+.formulaire { display: grid; gap: 1rem; width: 100%; max-width: 40rem; }
+.formulaire > label:not(.case) { display: grid; gap: .3rem; font-size: .9rem; font-weight: 600; }
+.formulaire input:not([type="checkbox"]), .formulaire textarea, .formulaire select, .filtres select { font: inherit; font-weight: 400; padding: .5rem; border-radius: 8px; border: 1px solid var(--bord); background: var(--carte); color: inherit; }
+.formulaire fieldset { margin: 0; padding: .75rem 1rem; border: 1px solid var(--bord); border-radius: 8px; }
+.formulaire legend { font-size: .9rem; font-weight: 600; }
+.choix-extensions { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .5rem; }
+.case { display: flex; align-items: center; gap: .5rem; }

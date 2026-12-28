@@ -1,29 +1,26 @@
 // Pages World of Warcraft : personnages, mascottes, jouets, montures et hauts faits.
 // Elles partagent wow.html ; l'adresse dit laquelle afficher.
 import { $, api, erreur, user } from "/common.js";
+import { COLLECTIONS, badgesExtensions, corriger, lireCatalogue, lireCorrections, nomElement, regrouper, remplirImage } from "/collections.js";
+import { EXTENSIONS } from "/extensions.js";
 
 const date = (d) => new Date(d).toLocaleDateString("fr-BE");
 const PAGES = {
   "/personnages": { type: "characters", titre: "Personnages" },
-  "/mascottes": {
-    type: "pets", titre: "Mascottes",
-    tousTitre: "Toutes les mascottes",
-    cartes: true,
-    details: (p) => [p.nombre > 1 && `× ${p.nombre}`, p.level && `Niveau ${p.level}`, p.quality],
-  },
-  "/jouets": { type: "toys", titre: "Jouets", tousTitre: "Tous les jouets", cartes: true, details: () => [] },
-  "/montures": { type: "mounts", titre: "Montures", tousTitre: "Toutes les montures", cartes: true, details: () => [] },
+  ...COLLECTIONS, // affichées en cartes, avec une fiche par élément
   "/hauts-faits": {
     type: "achievements", titre: "Hauts faits",
     details: (h) => [h.category, h.completedAt && `Obtenu le ${date(h.completedAt)}`],
   },
 };
-const page = PAGES[location.pathname.replace(/\/$/, "")];
+const chemin = location.pathname.replace(/\/$/, "");
+const page = PAGES[chemin];
+const enCartes = chemin in COLLECTIONS;
 
 function ligne(item, details) {
   const li = document.createElement("li");
   const nom = document.createElement("strong");
-  nom.textContent = item.name || `Sans nom (n° ${item.id})`;
+  nom.textContent = nomElement(item);
   const infos = document.createElement("span");
   infos.className = "muted petit";
   infos.textContent = details.filter(Boolean).join(" · ");
@@ -44,24 +41,25 @@ function carte(item) {
   const li = document.createElement("li");
   const cadre = document.createElement("div");
   cadre.className = "image";
-  if (item.image) {
-    const img = document.createElement("img");
-    if (item.image.startsWith("objets/")) img.className = "icone"; // jouets : une petite icône, pas un rendu
-    img.loading = "lazy";
-    img.alt = "";
-    img.src = `/data/images/${item.image}.webp`;
-    cadre.append(img);
-  } else {
-    cadre.textContent = "Pas d'image";
-  }
+  remplirImage(cadre, item);
   const coin = document.createElement("span");
   coin.className = "coin";
   coin.setAttribute("aria-hidden", "true");
   coin.textContent = item.obtenu ? "✓" : "✕";
   cadre.append(coin);
   const nom = document.createElement("strong");
-  nom.textContent = item.name || `Sans nom (n° ${item.id})`;
+  const lien = document.createElement("a"); // couvre toute la carte (style.css)
+  lien.href = `${chemin}/${item.id}`;
+  lien.textContent = nomElement(item);
+  nom.append(lien);
   li.append(cadre, nom);
+  const extensions = badgesExtensions(item.tags);
+  if (extensions.length) {
+    const badges = document.createElement("span");
+    badges.className = "badges";
+    badges.append(...extensions);
+    li.append(badges);
+  }
   const details = page.details(item).filter(Boolean).join(" · ");
   if (details) {
     const infos = document.createElement("span");
@@ -144,36 +142,31 @@ function afficherPersonnages({ characters }) {
   }
 }
 
-// Un seul élément par identifiant : on peut avoir plusieurs fois la même mascotte, on garde la meilleure.
-function regrouper(items) {
-  const parId = new Map();
-  for (const item of items) {
-    const deja = parId.get(item.id);
-    const meilleur = deja && (deja.level || 0) >= (item.level || 0) ? deja : item;
-    parId.set(item.id, { ...meilleur, nombre: (deja?.nombre || 0) + 1, obtenu: true });
-  }
-  return parId;
-}
-
 let elements = []; // { item, texte, li }, sans li pour les cartes, créées page par page
 let etat = "tous";
+let numeroPage = 1;
+let peutModifier = false; // propriétaire du site : il voit aussi les éléments archivés
+const ARCHIVES = "#archives";
 let sources = []; // moyens d'obtention du sous-menu : { ancre, type }
 
-function filtrer() {
+function filtrer(numero = 1) {
   const q = $("recherche").value.trim().toLocaleLowerCase("fr");
   const masquer = $("masquer-retires").checked;
   const source = sources.find((s) => s.ancre === location.hash);
+  const archives = peutModifier && location.hash === ARCHIVES;
+  const extension = $("extension").value;
   const visibles = [];
   let obtenus = 0, total = 0;
   for (const { item, li, texte } of elements) {
-    const compte = (!source || item.source === source.type) && (item.obtenu || !(masquer && item.retired));
+    const compte = !!item.archived === archives && (!extension || item.tags?.includes(extension))
+      && (!source || item.source === source.type) && (item.obtenu || !(masquer && item.retired));
     if (compte) total++;
     if (compte && item.obtenu) obtenus++;
     const visible = compte && texte.includes(q) && (etat === "tous" || (etat === "obtenus") === !!item.obtenu);
     if (li) li.hidden = !visible;
     if (visible) visibles.push(item);
   }
-  if (page.cartes) montrerPage(visibles, 1);
+  if (enCartes) montrerPage(visibles, Math.max(1, Math.min(numero, Math.ceil(visibles.length / PAR_PAGE))));
   const n = (x) => x.toLocaleString("fr-BE");
   $("progression").textContent = `Obtenu : ${n(obtenus)} sur ${n(total)} · Dans la liste : ${n(visibles.length)}`;
   $("aucun").hidden = visibles.length > 0;
@@ -182,6 +175,7 @@ function filtrer() {
 // Cartes de la page numero, et les boutons pour changer de page.
 const PAR_PAGE = 20; // 5 lignes de 4 cartes
 function montrerPage(items, numero) {
+  numeroPage = numero;
   const derniere = Math.ceil(items.length / PAR_PAGE);
   $("elements").replaceChildren(...items.slice((numero - 1) * PAR_PAGE, numero * PAR_PAGE).map(carte));
 
@@ -214,37 +208,58 @@ function montrerPage(items, numero) {
 }
 
 async function afficherCollection() {
-  const [{ items }, catalogue] = await Promise.all([
+  const [{ items }, catalogue, corrections] = await Promise.all([
     api(`/api/battlenet/data/${page.type}`),
-    // Catalogue du jeu, rempli par scripts/maj-data.mjs. Sans lui, on montre au moins ce qui est obtenu.
-    api(`/data/${page.type}.json`).catch(() => { erreur("catalogue_indisponible"); return { items: [] }; }),
+    lireCatalogue(page.type),
+    enCartes ? lireCorrections(page.type) : { sources: {}, items: {}, peutModifier: false },
   ]);
+  peutModifier = corrections.peutModifier;
   const obtenus = regrouper(items);
   const connus = new Set(catalogue.items.map((c) => c.id));
   const tous = [
     ...catalogue.items.map((c) => ({ ...c, ...obtenus.get(c.id), name: c.name || obtenus.get(c.id)?.name })),
     ...[...obtenus.values()].filter((o) => !connus.has(o.id)),
-  ].sort((a, b) => !a.name - !b.name || (a.name || "").localeCompare(b.name || "", "fr")); // sans nom en dernier
+  ].map((item) => corriger(item, corrections))
+    .sort((a, b) => !a.name - !b.name || (a.name || "").localeCompare(b.name || "", "fr")); // sans nom en dernier
 
   elements = tous.map((item) => {
-    const texte = `${item.name || ""} ${item.category || ""}`.toLocaleLowerCase("fr");
-    if (page.cartes) return { item, texte };
+    const texte = `${item.name || ""} ${item.category || ""} ${item.detail || ""}`.toLocaleLowerCase("fr");
+    if (enCartes) return { item, texte };
     const li = ligne(item, page.details(item));
     if (!item.obtenu) marquerManquant(li);
     return { item, texte, li };
   });
-  $("elements").className = page.cartes ? "cartes" : "elements";
-  if (!page.cartes) $("elements").replaceChildren(...elements.map((e) => e.li));
+  $("elements").className = enCartes ? "cartes" : "elements";
+  if (!enCartes) $("elements").replaceChildren(...elements.map((e) => e.li));
   $("retires").hidden = !tous.some((t) => t.retired);
   $("collection").hidden = false;
-  filtrer();
-  if (catalogue.sources) afficherSources(catalogue.sources);
+  afficherExtensions(tous);
+
+  const vue = history.state?.vue; // on revient d'une fiche
+  if (vue) {
+    choisirEtat(vue.etat);
+    $("recherche").value = vue.recherche;
+    $("extension").value = vue.extension;
+    if ($("extension").selectedIndex < 0) $("extension").value = "";
+  }
+  if (catalogue.sources) afficherSources({ ...catalogue.sources, ...corrections.sources }, vue?.numero);
+  else filtrer(vue?.numero);
+  if (vue) window.scrollTo(0, vue.defilement);
 }
 
-// Sous-menu par moyen d'obtention. noms : { VENDOR: "Vendeur" }.
-function afficherSources(noms) {
+// Filtre par extension, avec celles qui sont utilisées dans la liste.
+function afficherExtensions(items) {
+  const utilisees = EXTENSIONS.filter((e) => items.some((i) => i.tags?.includes(e.id)));
+  $("extension").replaceChildren(new Option("Toutes les extensions", ""), ...utilisees.map((e) => new Option(e.nom, e.id)));
+  $("extension").hidden = !utilisees.length;
+}
+
+// Sous-menu par moyen d'obtention. noms : { VENDOR: "Vendeur" }. numero : page à montrer en premier.
+function afficherSources(noms, numero) {
+  const actifs = elements.filter(({ item }) => !item.archived);
+  const archives = elements.length - actifs.length;
   const totaux = new Map();
-  for (const { item } of elements) totaux.set(item.source, (totaux.get(item.source) || 0) + 1);
+  for (const { item } of actifs) totaux.set(item.source, (totaux.get(item.source) || 0) + 1);
   sources = [...totaux.keys()]
     .sort((a, b) => !a - !b || totaux.get(b) - totaux.get(a)) // les plus fréquents d'abord, « Non précisé » en dernier
     .map((type) => ({
@@ -253,17 +268,31 @@ function afficherSources(noms) {
       titre: `${type ? noms[type] || type : "Non précisé"} (${totaux.get(type).toLocaleString("fr-BE")})`,
     }));
   sousMenu("Moyens d'obtention", [
-    { ancre: "#tous", titre: `${page.tousTitre} (${elements.length.toLocaleString("fr-BE")})` }, ...sources,
-  ], filtrer);
+    { ancre: "#tous", titre: `${page.tousTitre} (${actifs.length.toLocaleString("fr-BE")})` }, ...sources,
+    ...(peutModifier && archives ? [{ ancre: ARCHIVES, titre: `Archivés (${archives.toLocaleString("fr-BE")})` }] : []),
+  ], () => { filtrer(numero); numero = 1; });
 }
 
-$("recherche").addEventListener("input", filtrer);
-$("masquer-retires").addEventListener("change", filtrer);
+// Avant d'ouvrir une fiche, on garde la vue dans l'historique : « Précédent » la retrouve.
+$("elements").addEventListener("click", (e) => {
+  if (!e.target.closest("a")) return;
+  const vue = { etat, recherche: $("recherche").value, extension: $("extension").value, numero: numeroPage, defilement: window.scrollY };
+  history.replaceState({ vue }, "");
+});
+// Page ressortie telle quelle par le navigateur : la fiche a pu être modifiée entre-temps.
+window.addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
+
+$("recherche").addEventListener("input", () => filtrer());
+$("extension").addEventListener("change", () => filtrer());
+$("masquer-retires").addEventListener("change", () => filtrer());
+function choisirEtat(choix) {
+  etat = choix;
+  for (const b of $("etat").children) b.setAttribute("aria-pressed", b.dataset.etat === choix);
+}
 $("etat").addEventListener("click", (e) => {
   const bouton = e.target.closest("button");
   if (!bouton) return;
-  etat = bouton.dataset.etat;
-  for (const b of $("etat").children) b.setAttribute("aria-pressed", b === bouton);
+  choisirEtat(bouton.dataset.etat);
   filtrer();
 });
 
