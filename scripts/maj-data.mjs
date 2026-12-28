@@ -1,5 +1,6 @@
 // Remplit public/data/ avec le catalogue du jeu lu chez Blizzard : montures, jouets, mascottes et hauts faits.
-// Télécharge aussi les images des montures, réduites, dans public/data/images/. Une image déjà là est gardée.
+// Télécharge aussi les images des montures et des mascottes, et les icônes des jouets, dans public/data/images/.
+// Une image déjà là est gardée.
 // Les pages lisent ces fichiers, le site n'appelle donc jamais Blizzard pour le catalogue.
 // Lancé chaque matin par .github/workflows/maj-data.yml. S'arrête tout de suite si le patch est celui de
 // public/data/patch.json, sauf avec --forcer. À la main :
@@ -71,14 +72,21 @@ async function nommer(items, type, cle) {
   return items.map((i) => ({ ...i, name: i.name || anglais.get(i.id) })).filter((i) => i.name && !DE_TEST.test(i.name));
 }
 
+// Nom de l'image d'un élément, sans extension. Les montures et les mascottes ont une apparence en 3D ;
+// les jouets n'ont que l'icône de leur objet. undefined s'il n'y a rien.
+async function nomImage(type, fiche) {
+  if (type === "toy") return fiche?.media?.id && `objets/${fiche.media.id}`;
+  const creature = type === "pet" ? fiche?.creature?.id && await lire(`/data/wow/creature/${fiche.creature.id}`) : fiche;
+  return creature?.creature_displays?.[0]?.id.toString();
+}
+
 // Montures, jouets et mascottes. Le moyen d'obtention n'est que dans la fiche de chaque élément.
 async function collection(type, cle) {
   const items = await nommer(await index(type, cle), type, cle);
   const sources = {};
   await pourChacun(items, async (item) => {
     const fiche = await lire(`/data/wow/${type}/${item.id}`);
-    const apparence = type === "mount" && fiche?.creature_displays?.[0]?.id;
-    if (apparence) item.image = apparence;
+    item.image = await nomImage(type, fiche);
     const source = fiche?.source;
     if (!source?.type) return;
     item.source = source.type;
@@ -87,30 +95,32 @@ async function collection(type, cle) {
   return { sources: Object.fromEntries(Object.entries(sources).sort()), items };
 }
 
-// Blizzard laisse beaucoup de vide autour de la monture : on le coupe, puis on centre la monture dans l'image.
+// Blizzard laisse beaucoup de vide autour de la créature : on le coupe, puis on la centre dans l'image.
 async function recadrer(jpeg) {
   const { data, info } = await sharp(jpeg).trim({ background: FOND_IMAGE, threshold: 12 }).png().toBuffer({ resolveWithObject: true });
-  // Agrandie deux fois au plus, sinon les petites montures seraient floues.
+  // Agrandie deux fois au plus, sinon les petites créatures seraient floues.
   const echelle = Math.min(2, (IMAGE.width - 24) / info.width, (IMAGE.height - 24) / info.height);
-  const monture = await sharp(data).resize({ width: Math.max(1, Math.round(info.width * echelle)) }).toBuffer();
+  const creature = await sharp(data).resize({ width: Math.max(1, Math.round(info.width * echelle)) }).toBuffer();
   return sharp({ create: { ...IMAGE, channels: 3, background: FOND_IMAGE } })
-    .composite([{ input: monture }]).webp({ quality: 75 }).toBuffer();
+    .composite([{ input: creature }]).webp({ quality: 75 }).toBuffer();
 }
 
-// Rendu d'une apparence chez Blizzard, recadré en WebP. false si Blizzard n'en a pas.
-async function telecharger(apparence) {
-  const media = await lire(`/data/wow/media/creature-display/${apparence}`);
-  const adresse = media?.assets?.find((a) => a.key === "zoom")?.value;
+// Image de Blizzard en WebP : le rendu recadré d'une apparence, ou l'icône d'un objet. false si Blizzard n'en a pas.
+async function telecharger(nom) {
+  const objet = nom.startsWith("objets/") && nom.slice("objets/".length);
+  const media = await lire(objet ? `/data/wow/media/item/${objet}` : `/data/wow/media/creature-display/${nom}`);
+  const adresse = media?.assets?.find((a) => a.key === (objet ? "icon" : "zoom"))?.value;
   if (!adresse) return false;
   for (let essai = 1; ; essai++) {
     try {
       const res = await fetch(adresse, { signal: AbortSignal.timeout(20000) });
       if (res.status === 403 || res.status === 404) return false; // réponses du serveur d'images quand le rendu n'existe pas
       if (!res.ok) throw new Error(`http_${res.status}`);
-      await writeFile(`${IMAGES}/${apparence}.webp`, await recadrer(Buffer.from(await res.arrayBuffer())));
+      const jpeg = Buffer.from(await res.arrayBuffer());
+      await writeFile(`${IMAGES}/${nom}.webp`, await (objet ? sharp(jpeg).webp({ quality: 85 }).toBuffer() : recadrer(jpeg)));
       return true;
     } catch (err) {
-      if (essai === ESSAIS) throw new Error(`image ${apparence} : ${err.message}`);
+      if (essai === ESSAIS) throw new Error(`image ${nom} : ${err.message}`);
       await pause(1000 * essai);
     }
   }
@@ -119,23 +129,24 @@ async function telecharger(apparence) {
 // Télécharge les images qui manquent et retire celles qui ne servent plus. Une image en échec n'arrête pas
 // la mise à jour : la carte reste sans image. Renvoie le nombre d'échecs.
 async function images(items) {
-  await mkdir(IMAGES, { recursive: true });
-  const presentes = new Set((await readdir(IMAGES)).map((f) => parseInt(f, 10)));
+  await mkdir(`${IMAGES}/objets`, { recursive: true });
+  const fichiers = await readdir(IMAGES, { recursive: true });
+  const presentes = new Set(fichiers.filter((f) => f.endsWith(".webp")).map((f) => f.slice(0, -".webp".length)));
   const voulues = new Set(items.map((i) => i.image).filter(Boolean));
-  const manquantes = [...voulues].filter((a) => !presentes.has(a));
+  const manquantes = [...voulues].filter((nom) => !presentes.has(nom));
   let echecs = 0;
-  await pourChacun(manquantes, async (apparence) => {
+  await pourChacun(manquantes, async (nom) => {
     try {
-      if (await telecharger(apparence)) presentes.add(apparence);
+      if (await telecharger(nom)) presentes.add(nom);
     } catch (err) {
       echecs++;
       console.error(err.message);
     }
   });
   for (const item of items) if (!presentes.has(item.image)) delete item.image;
-  const inutiles = [...presentes].filter((a) => !voulues.has(a));
-  await Promise.all(inutiles.map((a) => rm(`${IMAGES}/${a}.webp`)));
-  console.log(`images : ${presentes.size - inutiles.length} en tout, ${manquantes.length} demandées, ${echecs} en échec, ${items.filter((i) => !i.image).length} montures sans image`);
+  const inutiles = [...presentes].filter((nom) => !voulues.has(nom));
+  await Promise.all(inutiles.map((nom) => rm(`${IMAGES}/${nom}.webp`)));
+  console.log(`images : ${presentes.size - inutiles.length} en tout, ${manquantes.length} demandées, ${echecs} en échec, ${items.filter((i) => !i.image).length} éléments sans image`);
   return echecs;
 }
 
@@ -188,7 +199,7 @@ const catalogue = {
   pets: await collection("pet", "pets"),
   achievements: await hautsFaits(),
 };
-const echecs = await images(catalogue.mounts.items);
+const echecs = await images([catalogue.mounts, catalogue.toys, catalogue.pets].flatMap((c) => c.items));
 for (const [nom, contenu] of Object.entries(catalogue)) await enregistrer(nom, contenu);
 // En dernier : si une liste ou une image échoue, le patch reste à vérifier et le prochain passage recommence.
 if (!echecs) await writeFile(fichierPatch, `${JSON.stringify(actuel)}\n`);
