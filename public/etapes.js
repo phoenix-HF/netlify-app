@@ -26,6 +26,7 @@ function evaluer(etape, joueur, acquis) {
     e.steps = visibles.map((s) => evaluer(s, joueur, acquis && !min));
     e.min = min;
     e.faites = e.steps.filter((s) => s.fait).length;
+    e.inconnu = e.steps.some((s) => s.fait === null);
     // Une branche réduite à une étape (celle de sa faction) : on montre l'étape elle-même.
     if (e.steps.length === 1 && etape.id) return { ...e.steps[0], name: e.steps[0].name || etape.name };
     e.fait = acquis || !!faites?.has(etape.id) || (visibles.length > 0 && e.faites >= (min || visibles.length)) || (faites ? false : null);
@@ -76,7 +77,8 @@ function rendreCompteur({ total, compte, div = 1, unit }) {
   return [texte, jauge];
 }
 
-function resume({ steps, min, faites, fait }) {
+function resume({ steps, min, faites, fait, inconnu }) {
+  if (inconnu) return min ? `au moins ${nombre(min)} sur ${nombre(steps.length)}` : nombre(steps.length);
   // Obtenu sans que l'API dise grâce à quelles étapes.
   if (min && fait && faites < min) return `il en fallait ${min > 1 ? nombre(min) : "une seule"} sur ${nombre(steps.length)}`;
   if (min) return `${nombre(faites)} faite${faites > 1 ? "s" : ""}, il en faut ${min > 1 ? `au moins ${nombre(min)}` : "une seule"} sur ${nombre(steps.length)}`;
