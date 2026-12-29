@@ -2,6 +2,7 @@
 // La catégorie est dans l'adresse (#donjons-et-raids/raids-de-legion), pour que « Précédent » et les favoris marchent.
 import { $, afficher, api, erreur, estAdmin, serveur, texteErreur, user } from "/common.js";
 import { lireCatalogue, lireTaux, nomElement, regrouper } from "/collections.js";
+import { rendreEtapes } from "/etapes.js";
 import { ouvrirPartage } from "/partage.js";
 
 const DERNIERS = 5; // comme dans netlify/functions/hauts-faits-partage.mjs
@@ -28,6 +29,7 @@ let categories = new Map(); // ancre -> catégorie
 let tous = [];
 let derniers = []; // du plus récent au plus ancien
 let etat = "tous";
+let joueur = null; // progression dans les étapes, pour etapes.js
 
 const branche = (c) => [c, ...c.enfants];
 function total(liste) {
@@ -126,7 +128,41 @@ function ligne(item, avecCategorie) {
     cote.append(bouton);
   }
   li.append(cadre, infos, cote);
+  if (item.steps) rendreDepliable(li, infos, item);
   return li;
+}
+
+// La carte s'ouvre sur ses étapes, d'un clic n'importe où sauf sur ses liens et boutons.
+function rendreDepliable(li, infos, item) {
+  const bouton = creer("button", "hf-etapes", "Étapes");
+  bouton.type = "button";
+  bouton.setAttribute("aria-expanded", "false");
+  bouton.setAttribute("aria-label", `Étapes de « ${nomElement(item)} »`);
+  infos.append(bouton);
+  li.classList.add("depliable");
+  let detail = null;
+  const basculer = async () => {
+    const ouvrir = bouton.getAttribute("aria-expanded") === "false";
+    bouton.setAttribute("aria-expanded", ouvrir);
+    if (detail) { detail.hidden = !ouvrir; return; }
+    if (!ouvrir || bouton.disabled) return;
+    bouton.disabled = true;
+    try {
+      detail = await rendreEtapes(item, joueur);
+      detail.hidden = bouton.getAttribute("aria-expanded") === "false";
+      li.append(detail);
+    } catch {
+      erreur("etapes_indisponibles");
+      bouton.setAttribute("aria-expanded", "false");
+    }
+    bouton.disabled = false;
+  };
+  li.addEventListener("click", (e) => {
+    if (e.target.closest(".hf-detail") || (e.target.closest("a, button") && !e.target.closest(".hf-etapes"))) return;
+    if (!getSelection().isCollapsed) return; // on copie du texte
+    basculer();
+  });
+  li.ouvrir = basculer;
 }
 
 // Menu de gauche : les sous-catégories ne sont dépliées que sous la catégorie choisie.
@@ -216,12 +252,21 @@ const adapterMenu = () => { $("menu").open = !petitEcran.matches; };
 petitEcran.addEventListener("change", adapterMenu);
 adapterMenu();
 
+// Haut fait demandé par l'adresse : on descend jusqu'à lui, une fois ses étapes ouvertes.
+async function allerACible() {
+  const carte = $("liste").querySelector(".cible");
+  if (!carte) return;
+  await carte.ouvrir?.();
+  carte.scrollIntoView({ block: "start" });
+}
+
 function changerCategorie() {
   $("recherche").value = "";
   if (petitEcran.matches) $("menu").open = false;
   montrer();
   window.scrollTo(0, 0);
   if (!$("vue-liste").hidden) $("titre-liste").focus({ preventScroll: true });
+  allerACible();
 }
 window.addEventListener("hashchange", changerCategorie);
 // Pendant une recherche, un lien vers la catégorie déjà dans l'adresse ne déclenche pas hashchange.
@@ -297,12 +342,21 @@ $("derniers-envoyer").addEventListener("click", async () => {
 });
 
 async function charger(account) {
-  const [{ items }, catalogue] = await Promise.all([api("/api/battlenet/data/achievements"), lireCatalogue("achievements")]);
+  const [{ items, etapes }, catalogue] = await Promise.all([api("/api/battlenet/data/achievements"), lireCatalogue("achievements")]);
   ranger(catalogue, items);
+  const personnage = account.characters.find((c) => c.name === account.achievementCharacter);
+  joueur = {
+    faites: etapes && new Set(etapes.faites),
+    compteurs: etapes?.compteurs,
+    obtenus: new Set(items.map((i) => i.id)),
+    faction: { Alliance: "ALLIANCE", Horde: "HORDE" }[personnage?.faction],
+    nom: account.achievementCharacter,
+  };
   $("points").replaceChildren(creer("strong", "", nombre(account.achievementPoints || 0)), " points de hauts faits",
     ...(account.achievementCharacter ? [creer("span", "muted", ` · personnage lu : ${account.achievementCharacter}`)] : []));
   montrer();
   $("points").hidden = $("recherche").hidden = $("contenu").hidden = false;
+  allerACible();
 }
 
 // La navbar charge l'état Battle.net et prévient avec l'événement "battlenet" (aussi après une déconnexion).

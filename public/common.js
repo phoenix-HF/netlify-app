@@ -26,6 +26,7 @@ const messages = {
   categorie_invalide: "Ce moyen d'obtention n'est pas valable. Choisis-en un autre ou change son nom.",
   partage_reserve: "Seuls les admins du serveur peuvent partager sur Discord.",
   partage_vide: "Écris au moins un titre ou un message.",
+  etapes_indisponibles: "Les étapes sont indisponibles pour le moment.",
   partage_ferme: "Les admins de ce serveur n'ont pas encore choisi de salon pour les partages des joueurs.",
   partage_trop_rapide: "Tu viens de partager. Attends deux minutes avant de recommencer.",
   haut_fait_a_choisir: "Choisis au moins un de tes derniers hauts faits. Si tu viens d'actualiser, recharge la page.",

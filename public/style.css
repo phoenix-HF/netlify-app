@@ -216,7 +216,29 @@ a.hf-barre:hover { border-color: #5865f2; }
 .hf-liste .manquant .hf-infos { color: #80848e; }
 .hf-liste .manquant img { filter: grayscale(1); opacity: .6; }
 #nombre { margin: .75rem 0; }
-.hf-liste .cible { border-color: #5865f2; box-shadow: 0 0 0 2px #5865f2; }
+.hf-liste .cible { scroll-margin-top: 8rem; border-color: #5865f2; box-shadow: 0 0 0 2px #5865f2; }
+.hf-liste .depliable { cursor: pointer; }
+.hf-liste .depliable:hover { border-color: #5865f2; }
+.hf-etapes { padding: .1rem 0; border: 0; background: none; color: #5865f2; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; }
+.hf-etapes::after { content: " ▾"; }
+.hf-etapes[aria-expanded="true"]::after { content: " ▴"; }
+@media (prefers-color-scheme: dark) { .hf-etapes { color: #949cf7; } }
+.hf-detail { grid-column: 1 / -1; display: grid; gap: .6rem; padding-top: .75rem; border-top: 1px solid var(--bord); cursor: auto; }
+.hf-detail p { margin: 0; }
+.etapes-resume { font-weight: 600; }
+.hf-liste .etapes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: .4rem 1.5rem; }
+.hf-liste .etapes .etape { display: grid; grid-template-columns: 1.2rem minmax(0, 1fr); gap: .4rem; align-items: start; padding: 0; border: 0; font-size: .9rem; }
+.hf-liste .etapes .large { grid-column: 1 / -1; }
+.etape .etapes { margin-top: .4rem; }
+.etape-marque { font-weight: 700; color: #80848e; }
+.faite > .etape-marque { color: #23a55a; }
+.a-faire > .etape-marque { color: #d3222a; }
+.a-faire > .etape-contenu { color: #80848e; }
+.etape-contenu { overflow-wrap: anywhere; }
+.etape-contenu a { color: inherit; }
+.etape-compte { float: right; margin-left: .75rem; font-variant-numeric: tabular-nums; font-weight: 600; }
+.etape-contenu .hf-jauge { display: block; clear: both; margin-top: .3rem; }
+.faite > .etape-contenu > .hf-jauge span { background: #23a55a; }
 .hf-partager { padding: .2rem .5rem; border: 1px solid var(--bord); border-radius: 6px; background: none; color: inherit; font: inherit; font-size: .8rem; cursor: pointer; }
 .hf-partager:hover { background: #5865f233; }
 #accueil .titre-section { margin-bottom: .75rem; }

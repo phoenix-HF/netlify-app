@@ -104,6 +104,8 @@ Le workflow GitHub **Mettre à jour les données WoW** vérifie chaque matin ver
 
 `/hauts-faits` (`public/hauts-faits.html`) s'ouvre sur un résumé : les derniers hauts faits obtenus et la progression par catégorie. Le menu suit les catégories et l'ordre du jeu ; la catégorie choisie est dans l'adresse (`#donjons-et-raids/raids-de-legion`). Comme dans le jeu, « Tours de force » et « Héritage » ne comptent pas dans le total. La description, les points, la récompense et l'icône viennent de `achievements.json`.
 
+Une carte s'ouvre pour montrer ses étapes : listes, compteurs, hauts faits à réaliser. Elles sont dans `etapes.json`, préparé par `scripts/etapes.mjs` et lu à la première ouverture. La progression vient du personnage lu ; une étape qui est un haut fait suit la liste des hauts faits obtenus, et tout est coché quand le haut fait est obtenu, même par un autre personnage.
+
 ### Housing
 
 `/housing` liste les décorations de logis (`decor.json`). Pour elles, Blizzard ne cite que les hauts faits, quêtes et recettes : le reste est « Non précisé », à compléter dans les fiches. La liste du joueur vient de la collection du compte ou, si Blizzard ne la donne pas, de celle du personnage principal.

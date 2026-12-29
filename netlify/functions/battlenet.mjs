@@ -6,7 +6,7 @@ import { getAccount, removeAccount } from "./_lib/battlenet-store.mjs";
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
 // GET    /api/battlenet   compte Battle.net de l'utilisateur connecté (account: null si non relié)
-// GET    /api/battlenet/data/:type   liste complète : mounts, toys, pets, decor ou achievements
+// GET    /api/battlenet/data/:type   liste complète : mounts, toys, pets, decor ou achievements (avec la progression des étapes)
 // DELETE /api/battlenet   délie le compte et efface ses données
 const TYPES = ["mounts", "toys", "pets", "decor", "achievements"];
 
@@ -40,7 +40,9 @@ export default async (req, context) => {
     if (!TYPES.includes(type)) return json({ error: "introuvable" }, 404);
     const account = await getAccount(user.id);
     if (!account) return json({ error: "battlenet_non_relie" }, 404);
-    return json({ items: (type === "achievements" ? account.achievements?.items : account[type]) || [] });
+    // etapes : null si les données datent d'avant leur lecture ; « Actualiser » les ajoute.
+    if (type === "achievements") return json({ items: account.achievements?.items || [], etapes: account.achievements?.etapes || null });
+    return json({ items: account[type] || [] });
   }
   if (req.method === "GET") return json({ configured: isConfigured(), account: await summary(await getAccount(user.id)) });
   if (req.method === "DELETE") {
