@@ -17,6 +17,7 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
   - `/api/battlenet` : son compte et ses totaux (GET), ou délier (DELETE)
   - `/api/battlenet/data/:type` : liste complète (`mounts`, `toys`, `pets`, `decor` ou `achievements`)
   - `/api/taux/:serveur/:type` : combien de membres d'un serveur Discord possèdent chaque élément
+  - `/api/partage/:serveur` : message de base des partages (GET, PUT) et envoi d'un élément dans un salon connecté (POST), pour les admins du serveur
 
 Les webhooks sont stockés dans **Netlify Blobs** (inclus dans Netlify, rien à configurer). Leur token ne quitte jamais le serveur.
 
@@ -71,6 +72,10 @@ La liste est lue chez Discord à la connexion et gardée dans la session (25 ser
 ### Nom des salons
 
 Un webhook Discord ne donne que l'ID de son salon. Pour afficher le nom (`#annonces`), le site lit le salon avec le bot de l'appli : mets `DISCORD_BOT_TOKEN` sur Netlify, puis invite le bot sur chaque serveur avec le bouton **Inviter le bot** (permission « Voir les salons » seulement). Sans bot, le site affiche l'ID, et l'admin peut toujours donner un nom au salon avec **Renommer**.
+
+### Partager un élément
+
+Sur la fiche d'une monture, d'une mascotte, d'un jouet ou d'une décoration, les admins du serveur ont un bouton **Partager sur Discord**. La fenêtre propose le message de base du serveur, avec des variables (`{nom}`, `{source}`, `{taux}`, `{possesseurs}`, `{joueurs}`…) et un aperçu. Les changements ne valent que pour ce partage, sauf avec **Enregistrer comme message de base**. Une ligne dont une variable est vide n'est pas envoyée.
 
 Aucune nouvelle redirection à ajouter dans le portail Discord : on réutilise `/api/auth/callback`.
 

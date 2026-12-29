@@ -1,8 +1,9 @@
 // Fiche d'une monture, d'une mascotte, d'un jouet ou d'une décoration (/montures/6). Tout le monde la voit ;
 // le propriétaire du site peut la corriger, et le serveur vérifie que c'est bien lui.
-import { $, afficher, api, erreur, serveur, user } from "/common.js";
+import { $, afficher, api, erreur, estAdmin, serveur, user } from "/common.js";
 import { COLLECTIONS, iconesExtensions, corriger, lireCatalogue, lireCorrections, lireTaux, nomElement, pourcentage, regrouper, remplirImage } from "/collections.js";
 import { EXTENSIONS } from "/extensions.js";
+import { ouvrirPartage } from "/partage.js";
 
 const [, dossier, numero] = location.pathname.split("/");
 const liste = `/${dossier}`;
@@ -37,8 +38,10 @@ function montrerPossession() {
   $("possession").hidden = !details;
 }
 
+let lectureTaux = null; // promesse, relue par la fenêtre de partage
 async function montrerTaux() {
-  const taux = await lireTaux(page.type);
+  lectureTaux = lireTaux(page.type);
+  const taux = await lectureTaux;
   for (const e of document.querySelectorAll(".si-taux")) e.hidden = !taux;
   if (!taux) return;
   const n = (x) => x.toLocaleString("fr-BE");
@@ -89,6 +92,12 @@ $("champ-tags").append(...EXTENSIONS.map((e) => {
 }));
 
 $("modifier").addEventListener("click", () => ouvrirFormulaire(true));
+$("partager").addEventListener("click", async () => {
+  $("partager").disabled = true;
+  const item = corriger(element, corrections);
+  await ouvrirPartage({ item, type: page.type, source: nomsSources()[item.source] || item.source, taux: await (lectureTaux ??= lireTaux(page.type)) });
+  $("partager").disabled = false;
+});
 $("annuler").addEventListener("click", () => ouvrirFormulaire(false));
 $("champ-source").addEventListener("change", () => {
   montrerNouvelle();
@@ -161,5 +170,6 @@ if (!user || !page) {
   $("chargement").hidden = true;
   $("fiche").hidden = !element;
   $("absent").hidden = !!element;
+  $("partager").hidden = !serveur || !estAdmin(serveur);
   if (element) montrer();
 }
