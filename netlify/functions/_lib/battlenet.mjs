@@ -95,6 +95,20 @@ async function collection(type, userToken, publicToken, main) {
   return (res.data[CLES[type] || type] || []).map(COLLECTIONS[type]).sort(byName);
 }
 
+// Où en est le personnage dans les étapes des hauts faits (« criteria ») :
+// numéros des étapes faites, et avancement des autres, { numéro: compte }.
+function progression(hautsFaits) {
+  const faites = [];
+  const compteurs = {};
+  const lire = (critere) => {
+    if (critere.is_completed) faites.push(critere.id);
+    else if (critere.amount) compteurs[critere.id] = critere.amount;
+    critere.child_criteria?.forEach(lire);
+  };
+  for (const { criteria } of hautsFaits) if (criteria) lire(criteria);
+  return { faites, compteurs };
+}
+
 // Hauts faits terminés. L'API ne les donne que par personnage : on lit celui qui a le plus de points.
 async function achievements(publicToken, main) {
   if (!publicToken || !main) return null;
@@ -106,6 +120,7 @@ async function achievements(publicToken, main) {
   return {
     character: main.name,
     points: data.total_points || 0,
+    etapes: progression(data.achievements || []),
     items: (data.achievements || [])
       .filter((a) => a.completed_timestamp)
       .map((a) => ({ id: a.id, name: a.achievement?.name, completedAt: a.completed_timestamp }))

@@ -9,6 +9,7 @@
 //   BATTLENET_CLIENT_ID=… BATTLENET_CLIENT_SECRET=… node scripts/maj-data.mjs --forcer
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import sharp from "sharp";
+import { lireEtapes } from "./etapes.mjs";
 import { appToken, isConfigured, staticGet } from "../netlify/functions/_lib/battlenet.mjs";
 
 const DOSSIER = process.env.DATA_DIR || new URL("../public/data/", import.meta.url).pathname;
@@ -170,6 +171,9 @@ async function images(items) {
   return echecs;
 }
 
+// Étapes des hauts faits, dans un fichier à part que la page ne lit qu'à l'ouverture d'un haut fait : numéro -> étapes.
+const etapes = new Map();
+
 // Icônes des hauts faits : nom de l'image -> adresse chez Blizzard. Beaucoup de hauts faits partagent la même.
 const iconesHautsFaits = new Map();
 
@@ -203,6 +207,11 @@ async function hautsFaits() {
     if (fiche?.description) item.description = fiche.description;
     if (fiche?.points) item.points = fiche.points;
     if (fiche?.reward_description) item.reward = fiche.reward_description;
+    const siennes = lireEtapes(fiche);
+    if (siennes) {
+      item.steps = true;
+      etapes.set(item.id, siennes);
+    }
     if (!fiche?.media?.id) return;
     const adresse = adresseImage(await lire(`/data/wow/media/achievement/${item.id}`), "icon");
     const nom = adresse?.match(/([\w-]+)\.\w+$/)?.[1].toLowerCase();
@@ -244,5 +253,8 @@ const catalogue = {
 };
 const echecs = await images([catalogue.mounts, catalogue.toys, catalogue.pets, catalogue.decor, catalogue.achievements].flatMap((c) => c.items));
 for (const [nom, contenu] of Object.entries(catalogue)) await enregistrer(nom, contenu);
+const lignesEtapes = [...etapes].sort(([a], [b]) => a - b).map(([id, e]) => `"${id}":${JSON.stringify(e)}`);
+await writeFile(`${DOSSIER}/etapes.json`, `{\n${lignesEtapes.join(",\n")}\n}\n`);
+console.log(`etapes : ${etapes.size} hauts faits`);
 // En dernier : si une liste ou une image échoue, le patch reste à vérifier et le prochain passage recommence.
 if (!echecs) await writeFile(fichierPatch, `${JSON.stringify(actuel)}\n`);
