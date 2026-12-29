@@ -36,7 +36,7 @@
 
 [[redirects]]
   from = "/hauts-faits"
-  to = "/wow.html"
+  to = "/hauts-faits.html"
   status = 200
 
 # Une fiche par élément : /montures/6. Elles partagent fiche.html.

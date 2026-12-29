@@ -1,4 +1,4 @@
-// Pages World of Warcraft : personnages, mascottes, jouets, montures, housing et hauts faits.
+// Pages World of Warcraft : personnages, mascottes, jouets, montures et housing. Les hauts faits ont leur page (hauts-faits.js).
 // Elles partagent wow.html ; l'adresse dit laquelle afficher.
 import { $, api, erreur, serveur, user } from "/common.js";
 import { COLLECTIONS, iconesExtensions, corriger, lireCatalogue, lireCorrections, lireTaux, nomElement, pourcentage, regrouper, remplirImage } from "/collections.js";
@@ -8,14 +8,9 @@ const date = (d) => new Date(d).toLocaleDateString("fr-BE");
 const PAGES = {
   "/personnages": { type: "characters", titre: "Personnages" },
   ...COLLECTIONS, // affichées en cartes, avec une fiche par élément
-  "/hauts-faits": {
-    type: "achievements", titre: "Hauts faits",
-    details: (h) => [h.category, h.completedAt && `Obtenu le ${date(h.completedAt)}`],
-  },
 };
 const chemin = location.pathname.replace(/\/$/, "");
 const page = PAGES[chemin];
-const enCartes = chemin in COLLECTIONS;
 
 function ligne(item, details) {
   const li = document.createElement("li");
@@ -153,7 +148,7 @@ function afficherPersonnages({ characters }) {
   }
 }
 
-let elements = []; // { item, texte, li }, sans li pour les cartes, créées page par page
+let elements = []; // { item, texte } ; les cartes sont créées page par page
 let etat = "tous";
 let numeroPage = 1;
 let peutModifier = false; // propriétaire du site : il voit aussi les éléments archivés
@@ -162,22 +157,20 @@ let sources = []; // moyens d'obtention du sous-menu : { ancre, type }
 
 function filtrer(numero = 1) {
   const q = $("recherche").value.trim().toLocaleLowerCase("fr");
-  const masquer = $("masquer-retires").checked;
   const source = sources.find((s) => s.ancre === location.hash);
   const archives = peutModifier && location.hash === ARCHIVES;
   const extension = $("extension").value;
   const visibles = [];
   let obtenus = 0, total = 0;
-  for (const { item, li, texte } of elements) {
+  for (const { item, texte } of elements) {
     const compte = !!item.archived === archives && (!extension || item.tags?.includes(extension))
-      && (!source || item.source === source.type) && (item.obtenu || !(masquer && item.retired));
+      && (!source || item.source === source.type);
     if (compte) total++;
     if (compte && item.obtenu) obtenus++;
     const visible = compte && texte.includes(q) && (etat === "tous" || (etat === "obtenus") === !!item.obtenu);
-    if (li) li.hidden = !visible;
     if (visible) visibles.push(item);
   }
-  if (enCartes) montrerPage(visibles, Math.max(1, Math.min(numero, Math.ceil(visibles.length / PAR_PAGE))));
+  montrerPage(visibles, Math.max(1, Math.min(numero, Math.ceil(visibles.length / PAR_PAGE))));
   const n = (x) => x.toLocaleString("fr-BE");
   $("progression").textContent = `Obtenu : ${n(obtenus)} sur ${n(total)} · Dans la liste : ${n(visibles.length)}`;
   $("aucun").hidden = visibles.length > 0;
@@ -222,8 +215,8 @@ async function afficherCollection() {
   const [{ items }, catalogue, corrections, tauxServeur] = await Promise.all([
     api(`/api/battlenet/data/${page.type}`),
     lireCatalogue(page.type),
-    enCartes ? lireCorrections(page.type) : { sources: {}, items: {}, peutModifier: false },
-    enCartes ? lireTaux(page.type) : null,
+    lireCorrections(page.type),
+    lireTaux(page.type),
   ]);
   taux = tauxServeur;
   $("taux").hidden = !taux;
@@ -237,16 +230,7 @@ async function afficherCollection() {
   ].map((item) => corriger(item, corrections))
     .sort((a, b) => !a.name - !b.name || (a.name || "").localeCompare(b.name || "", "fr")); // sans nom en dernier
 
-  elements = tous.map((item) => {
-    const texte = `${item.name || ""} ${item.category || ""} ${item.detail || ""}`.toLocaleLowerCase("fr");
-    if (enCartes) return { item, texte };
-    const li = ligne(item, page.details(item));
-    if (!item.obtenu) marquerManquant(li);
-    return { item, texte, li };
-  });
-  $("elements").className = enCartes ? "cartes" : "elements";
-  if (!enCartes) $("elements").replaceChildren(...elements.map((e) => e.li));
-  $("retires").hidden = !tous.some((t) => t.retired);
+  elements = tous.map((item) => ({ item, texte: `${item.name || ""} ${item.detail || ""}`.toLocaleLowerCase("fr") }));
   $("collection").hidden = false;
   afficherExtensions(tous);
 
@@ -299,7 +283,6 @@ window.addEventListener("pageshow", (e) => { if (e.persisted) location.reload();
 
 $("recherche").addEventListener("input", () => filtrer());
 $("extension").addEventListener("change", () => filtrer());
-$("masquer-retires").addEventListener("change", () => filtrer());
 function choisirEtat(choix) {
   etat = choix;
   for (const b of $("etat").children) b.setAttribute("aria-pressed", b.dataset.etat === choix);
