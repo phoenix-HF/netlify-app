@@ -216,6 +216,15 @@ a.hf-barre:hover { border-color: #5865f2; }
 .hf-liste .manquant .hf-infos { color: #80848e; }
 .hf-liste .manquant img { filter: grayscale(1); opacity: .6; }
 #nombre { margin: .75rem 0; }
+.hf-liste .cible { border-color: #5865f2; box-shadow: 0 0 0 2px #5865f2; }
+.hf-partager { padding: .2rem .5rem; border: 1px solid var(--bord); border-radius: 6px; background: none; color: inherit; font: inherit; font-size: .8rem; cursor: pointer; }
+.hf-partager:hover { background: #5865f233; }
+#accueil .titre-section { margin-bottom: .75rem; }
+#accueil .titre-section h2 { margin: 0; }
+.dialogue-derniers { box-sizing: border-box; width: min(44rem, calc(100% - 2rem)); }
+.derniers-choix { display: grid; gap: .5rem; margin: 1rem 0; padding: 0; border: 0; }
+#partages-joueurs { margin-top: 1rem; }
+.derniers-apercu { display: block; width: min(100%, 27rem); margin: 0 auto; min-height: 4rem; box-sizing: border-box; padding: .5rem; border-radius: 8px; background: #313338; }
 @media (max-width: 800px) {
   .hf { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
   .hf-menu summary { display: block; padding: .6rem .9rem; border: 1px solid var(--bord); border-radius: 10px; font-weight: 600; cursor: pointer; }

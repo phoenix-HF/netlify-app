@@ -2,6 +2,11 @@
   publish = "public"
   functions = "netlify/functions"
 
+# L'image des hauts faits a besoin de sharp (code natif) et de sa police.
+[functions."hauts-faits-partage"]
+  external_node_modules = ["sharp"]
+  included_files = ["netlify/functions/_assets/**"]
+
 # L'ancien espace admin est maintenant la page « Gérer le serveur ».
 [[redirects]]
   from = "/admin.html"

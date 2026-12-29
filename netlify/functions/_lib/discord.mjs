@@ -36,13 +36,16 @@ export async function userGet(accessToken, path) {
   return res.json();
 }
 
-// Envoie un message via un webhook. Renvoie la réponse fetch.
-export function executeWebhook(webhook, body) {
-  return fetch(`${API}/webhooks/${webhook.id}/${webhook.token}?wait=true`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "User-Agent": UA },
-    body: JSON.stringify(body),
-  });
+// Envoie un message via un webhook, avec un fichier joint si besoin : { nom, type, contenu }. Renvoie la réponse fetch.
+export function executeWebhook(webhook, body, fichier) {
+  const headers = { "User-Agent": UA };
+  let envoi = JSON.stringify(body);
+  if (fichier) {
+    envoi = new FormData(); // fetch pose lui-même le Content-Type
+    envoi.append("payload_json", JSON.stringify(body));
+    envoi.append("files[0]", new Blob([fichier.contenu], { type: fichier.type }), fichier.nom);
+  } else headers["Content-Type"] = "application/json";
+  return fetch(`${API}/webhooks/${webhook.id}/${webhook.token}?wait=true`, { method: "POST", headers, body: envoi });
 }
 
 // Supprime le webhook côté Discord (le token du webhook suffit).

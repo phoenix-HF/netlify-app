@@ -24,7 +24,7 @@
         </div>
         <input id="recherche" type="search" placeholder="Rechercher un haut fait" aria-label="Rechercher un haut fait" hidden>
       </div>
-      <p id="non-relie" class="muted" hidden>Connecte-toi à Battle.net avec le bouton en haut de la page pour voir tes hauts faits.</p>
+      <p id="non-relie" class="muted" hidden>Connecte-toi à Battle.net avec le bouton en haut de la page pour voir tes hauts faits. Ils compteront dans les taux d'obtention de tes serveurs Discord, sans ton nom.</p>
       <p id="indisponible" class="muted" hidden>Blizzard n'a pas donné tes hauts faits à la dernière lecture. Actualise tes données, puis réessaie.</p>
 
       <div id="contenu" class="hf" hidden>
@@ -34,7 +34,10 @@
         </details>
 
         <div id="accueil" hidden>
-          <h2>Derniers hauts faits</h2>
+          <div class="titre-section">
+            <h2>Derniers hauts faits</h2>
+            <button id="partager-derniers" class="btn petit discord" type="button" hidden>Partager sur Discord</button>
+          </div>
           <ul id="derniers" class="hf-liste"></ul>
           <p id="aucun-dernier" class="muted" hidden>Aucun haut fait pour le moment.</p>
           <h2>Vue d'ensemble</h2>
@@ -64,6 +67,21 @@
       <p id="source" class="muted petit" hidden><span id="maj"></span> · <a href="/api/battlenet/connect">Actualiser</a> · Données fournies par Blizzard Entertainment.</p>
     </section>
   </main>
+
+  <dialog id="dialogue-derniers" class="dialogue dialogue-derniers" aria-labelledby="derniers-titre">
+    <form method="dialog" class="dialogue-entete">
+      <h2 id="derniers-titre">Partager mes derniers hauts faits</h2>
+      <button class="fermer" aria-label="Fermer">×</button>
+    </form>
+    <p id="derniers-salon" class="petit"></p>
+    <fieldset id="derniers-choix" class="derniers-choix"><legend class="visually-hidden">Hauts faits à partager</legend></fieldset>
+    <img id="derniers-apercu" class="derniers-apercu" alt="Aperçu de l'image partagée">
+    <p id="derniers-etat" role="status"></p>
+    <div class="partage-actions">
+      <button id="derniers-envoyer" class="btn petit discord" type="button">Partager</button>
+      <a id="derniers-telecharger" class="btn petit secondaire" download="hauts-faits.png">Télécharger l'image</a>
+    </div>
+  </dialog>
 
   <div id="toasts" class="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
 

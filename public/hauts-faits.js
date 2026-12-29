@@ -1,9 +1,10 @@
 // Page des hauts faits : un résumé (derniers obtenus, vue d'ensemble), puis une vue par catégorie.
 // La catégorie est dans l'adresse (#donjons-et-raids/raids-de-legion), pour que « Précédent » et les favoris marchent.
-import { $, api, erreur, user } from "/common.js";
-import { lireCatalogue, nomElement, regrouper } from "/collections.js";
+import { $, afficher, api, erreur, estAdmin, serveur, texteErreur, user } from "/common.js";
+import { lireCatalogue, lireTaux, nomElement, regrouper } from "/collections.js";
+import { ouvrirPartage } from "/partage.js";
 
-const DERNIERS = 5;
+const DERNIERS = 5; // comme dans netlify/functions/hauts-faits-partage.mjs
 const MAX_RESULTATS = 200; // recherche : au-delà, on demande de préciser
 const SEPARATEUR = " › "; // « Donjons et raids › Raids de Legion » dans le catalogue
 const AUTRES = "Autres"; // obtenus par le joueur, mais absents du catalogue
@@ -25,6 +26,7 @@ function creer(balise, classe, ...contenu) {
 let racines = [];
 let categories = new Map(); // ancre -> catégorie
 let tous = [];
+let derniers = []; // du plus récent au plus ancien
 let etat = "tous";
 
 const branche = (c) => [c, ...c.enfants];
@@ -40,6 +42,8 @@ function ranger(catalogue, items) {
     ...catalogue.items.map((c) => ({ ...c, ...obtenus.get(c.id), name: c.name || obtenus.get(c.id)?.name })),
     ...[...obtenus.values()].filter((o) => !connus.has(o.id)).map((o) => ({ ...o, category: AUTRES, retired: true })),
   ];
+  const parId = new Map(tous.map((i) => [i.id, i]));
+  derniers = items.slice(0, DERNIERS).map((i) => parId.get(i.id)); // déjà triés par le site
   racines = [];
   categories = new Map();
   const trouver = (chemin) => {
@@ -86,6 +90,8 @@ function barre(nom, compte, { lien, retiree } = {}) {
   return e;
 }
 
+let lectureTaux = null; // promesse, lue au premier partage
+
 function ligne(item, avecCategorie) {
   const li = creer("li", item.obtenu ? "" : "manquant");
   const cadre = creer("span", "hf-icone");
@@ -107,6 +113,18 @@ function ligne(item, avecCategorie) {
   const cote = creer("div", "hf-cote");
   if (item.points) cote.append(creer("span", "hf-points", `${nombre(item.points)} pts`));
   cote.append(creer("span", "muted petit", item.obtenu ? (item.completedAt ? date(item.completedAt) : "Obtenu") : "Pas obtenu"));
+  // Partage dans la communauté, comme pour les montures : réservé aux admins du serveur choisi, le serveur le vérifie.
+  if (serveur && estAdmin(serveur)) {
+    const bouton = creer("button", "hf-partager", "Partager");
+    bouton.type = "button";
+    bouton.setAttribute("aria-label", `Partager « ${nomElement(item)} » dans la communauté`);
+    bouton.addEventListener("click", async () => {
+      bouton.disabled = true;
+      await ouvrirPartage({ item, type: "achievements", taux: await (lectureTaux ??= lireTaux("achievements")) });
+      bouton.disabled = false;
+    });
+    cote.append(bouton);
+  }
   li.append(cadre, infos, cote);
   return li;
 }
@@ -133,9 +151,9 @@ function montrerMenu(choisie) {
 }
 
 function montrerAccueil() {
-  const derniers = tous.filter((i) => i.completedAt).sort((a, b) => b.completedAt - a.completedAt).slice(0, DERNIERS);
   $("derniers").replaceChildren(...derniers.map((i) => ligne(i, true)));
   $("aucun-dernier").hidden = derniers.length > 0;
+  $("partager-derniers").hidden = !derniers.length;
 
   const comptees = racines.filter((r) => !r.retiree);
   const general = barre("Hauts faits obtenus", total(comptees));
@@ -145,7 +163,7 @@ function montrerAccueil() {
   $("hors-total").textContent = hors.length ? `Hors du total, comme dans le jeu : ${hors.join(", ")}.` : "";
 }
 
-function montrerListe(choisie, recherche) {
+function montrerListe(choisie, recherche, cible) {
   let items;
   if (recherche) {
     items = tous.filter((i) => i.texte.includes(recherche));
@@ -168,10 +186,11 @@ function montrerListe(choisie, recherche) {
   $("retires").hidden = !retires;
   const masquer = retires && $("masquer-retires").checked;
   const visibles = items
-    .filter((i) => (etat === "tous" || (etat === "obtenus") === !!i.obtenu) && !(masquer && i.retired && !i.obtenu))
-    .sort((a, b) => !a.obtenu - !b.obtenu || (b.completedAt || 0) - (a.completedAt || 0) || a.id - b.id);
+    .filter((i) => i === cible || (etat === "tous" || (etat === "obtenus") === !!i.obtenu) && !(masquer && i.retired && !i.obtenu))
+    .sort((a, b) => (b === cible) - (a === cible) || !a.obtenu - !b.obtenu || (b.completedAt || 0) - (a.completedAt || 0) || a.id - b.id);
   const montres = recherche ? visibles.slice(0, MAX_RESULTATS) : visibles;
   $("liste").replaceChildren(...montres.map((i) => ligne(i, !!recherche)));
+  if (cible) $("liste").firstChild.classList.add("cible");
   $("nombre").textContent = !visibles.length ? "Aucun résultat."
     : montres.length < visibles.length ? `${nombre(visibles.length)} hauts faits. Les ${MAX_RESULTATS} premiers sont affichés, précise ta recherche.`
       : `${nombre(visibles.length)} ${visibles.length > 1 ? "hauts faits" : "haut fait"}`;
@@ -179,13 +198,16 @@ function montrerListe(choisie, recherche) {
 
 function montrer() {
   const recherche = $("recherche").value.trim().toLocaleLowerCase("fr");
-  const choisie = recherche ? null : categories.get(location.hash.slice(1));
+  // Lien d'un partage Discord (#haut-fait-6) : on ouvre sa catégorie, avec lui en premier.
+  const lien = !recherche && location.hash.match(/^#haut-fait-(\d+)$/);
+  const cible = lien && tous.find((i) => i.id === Number(lien[1]));
+  const choisie = recherche ? null : cible ? cible.dans : categories.get(location.hash.slice(1));
   const accueil = !recherche && !choisie;
   montrerMenu(choisie);
   $("accueil").hidden = !accueil;
   $("vue-liste").hidden = accueil;
   if (accueil) montrerAccueil();
-  else montrerListe(choisie, recherche);
+  else montrerListe(choisie, recherche, cible);
 }
 
 // Sur petit écran, le menu est replié au-dessus du contenu.
@@ -216,6 +238,62 @@ $("etat").addEventListener("click", (e) => {
   etat = bouton.dataset.etat;
   for (const b of $("etat").children) b.setAttribute("aria-pressed", b === bouton);
   montrer();
+});
+
+// Fenêtre « Partager mes derniers hauts faits » : pour tous les membres, avec une image faite par le serveur.
+const etatPartage = (texte) => {
+  $("derniers-etat").textContent = texte;
+  $("derniers-etat").className = `petit partage-etat${texte ? " erreur" : ""}`;
+};
+const coches = () => [...$("derniers-choix").querySelectorAll("input:checked")].map((c) => Number(c.value));
+let salonPartage = null;
+
+function montrerApercu() {
+  const ids = coches();
+  const adresse = `/api/hauts-faits/image?ids=${ids}`;
+  $("derniers-apercu").hidden = $("derniers-telecharger").hidden = !ids.length;
+  if (ids.length) $("derniers-apercu").src = $("derniers-telecharger").href = adresse;
+  $("derniers-envoyer").disabled = !salonPartage || !ids.length;
+}
+
+$("derniers-choix").addEventListener("change", montrerApercu);
+$("derniers-apercu").addEventListener("error", () => etatPartage("L'aperçu n'a pas pu être créé. Réessaie."));
+$("partager-derniers").addEventListener("click", async () => {
+  $("partager-derniers").disabled = true;
+  try {
+    salonPartage = serveur ? (await api(`/api/hauts-faits/partage/${serveur.id}`)).salon : null;
+    $("derniers-salon").textContent = salonPartage ? `Sera posté dans ${salonPartage.nom}, sur ${serveur.name}.`
+      : serveur ? `Aucun salon n'est ouvert aux partages des joueurs sur ${serveur.name}. Tu peux télécharger l'image et la poster toi-même. `
+        : "Tu n'as pas de serveur Discord relié au site. Tu peux télécharger l'image et la poster toi-même.";
+    if (serveur && !salonPartage && estAdmin(serveur)) {
+      const lien = creer("a", "", "Choisir un salon");
+      lien.href = "/serveur.html";
+      $("derniers-salon").append(lien);
+    }
+    $("derniers-choix").replaceChildren($("derniers-choix").firstElementChild, ...derniers.map((item) => {
+      const case_ = document.createElement("input");
+      case_.type = "checkbox";
+      case_.value = item.id;
+      case_.checked = true;
+      return creer("label", "case", case_, nomElement(item));
+    }));
+    $("derniers-envoyer").hidden = !salonPartage;
+    etatPartage("");
+    montrerApercu();
+    $("dialogue-derniers").showModal();
+  } catch (err) { erreur(err.message); }
+  $("partager-derniers").disabled = false;
+});
+
+$("derniers-envoyer").addEventListener("click", async () => {
+  $("derniers-envoyer").disabled = true;
+  etatPartage("");
+  try {
+    await api(`/api/hauts-faits/partage/${serveur.id}`, { method: "POST", body: { ids: coches() } });
+    $("dialogue-derniers").close();
+    afficher("succes", `Partagé dans ${salonPartage.nom}.`);
+  } catch (err) { etatPartage(texteErreur(err.message)); }
+  $("derniers-envoyer").disabled = false;
 });
 
 async function charger(account) {

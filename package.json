@@ -6,6 +6,7 @@
     "dev": "netlify dev"
   },
   "dependencies": {
-    "@netlify/blobs": "^11.1.15"
+    "@netlify/blobs": "^11.1.15",
+    "sharp": "^0.34.5"
   }
 }

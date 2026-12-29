@@ -7,11 +7,13 @@ import { getWebhook } from "./_lib/webhooks-store.mjs";
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
 // Partage d'un élément dans un salon Discord connecté (admins du serveur seulement).
+// Avec ?type=achievements, GET et PUT concernent le message de base des hauts faits, séparé de celui des autres éléments.
 // GET  /api/partage/:serveur   { modele } : message de base du serveur, null s'il n'a jamais été changé
 // PUT  /api/partage/:serveur   { texte, titre, message, image } enregistre le message de base, avec ses {variables}
 // POST /api/partage/:serveur   { webhook, type, id, texte, titre, message, image } envoie le message, variables déjà remplacées
 //      image : nom de l'image dans /data/images, vide pour ne pas en mettre
 const DOSSIERS = { mounts: "montures", toys: "jouets", pets: "mascottes", decor: "housing" };
+const lienElement = (type, id) => (type === "achievements" ? `/hauts-faits#haut-fait-${id}` : `/${DOSSIERS[type]}/${id}`);
 const COULEUR = 0x5865f2;
 const MAX = { texte: 2000, titre: 256, message: 4000 }; // limites de Discord (4096 pour le message)
 
@@ -21,7 +23,8 @@ export default async (req, context) => {
   const { serveur } = context.params;
   if (!canManageGuild(user, serveur)) return json({ error: "partage_reserve" }, 403);
 
-  if (req.method === "GET") return json({ modele: await getModele(serveur) });
+  const typeModele = new URL(req.url).searchParams.get("type");
+  if (req.method === "GET") return json({ modele: await getModele(serveur, typeModele) });
   if (req.method !== "PUT" && req.method !== "POST") return json({ error: "methode" }, 405);
   // Un autre site ne peut pas envoyer de JSON sans pré-vérification CORS.
   if (!(req.headers.get("content-type") || "").includes("application/json")) return json({ error: "json_attendu" }, 415);
@@ -37,14 +40,14 @@ export default async (req, context) => {
 
   if (req.method === "PUT") {
     const modele = { ...champs, image: body.image !== false };
-    await saveModele(serveur, modele);
+    await saveModele(serveur, typeModele, modele);
     return json({ modele });
   }
 
   const { type, id } = body;
-  if (!TYPES.includes(type) || !Number.isInteger(id) || id < 1) return json({ error: "element_introuvable" }, 404);
+  if (![...TYPES, "achievements"].includes(type) || !Number.isInteger(id) || id < 1) return json({ error: "element_introuvable" }, 404);
   const image = String(body.image || "");
-  if (image && !/^(objets\/)?[\w-]+$/.test(image)) return json({ error: "element_introuvable" }, 400);
+  if (image && !/^((objets|hauts-faits)\/)?[\w-]+$/.test(image)) return json({ error: "element_introuvable" }, 400);
 
   const webhook = body.webhook ? await getWebhook(String(body.webhook)) : null;
   if (!webhook || webhook.guildId !== serveur) return json({ error: "introuvable" }, 404);
@@ -54,11 +57,11 @@ export default async (req, context) => {
   const res = await executeWebhook(webhook, {
     ...(texte && { content: texte }),
     embeds: [{
-      ...(titre && { title: titre, url: `${origin}/${DOSSIERS[type]}/${id}` }),
+      ...(titre && { title: titre, url: origin + lienElement(type, id) }),
       ...(message && { description: message }),
       color: COULEUR,
-      // Jouets et décorations n'ont qu'une icône de 56 px : en vignette, pas en grand.
-      ...(image && (image.startsWith("objets/") ? { thumbnail: { url: adresse } } : { image: { url: adresse } })),
+      // Jouets, décorations et hauts faits n'ont qu'une icône de 56 px : en vignette, pas en grand.
+      ...(image && (image.includes("/") ? { thumbnail: { url: adresse } } : { image: { url: adresse } })),
     }],
   });
   if (res.status === 404) return json({ error: "webhook_supprime_sur_discord" }, 410);
