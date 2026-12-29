@@ -6,8 +6,11 @@ name: Mettre à jour les données WoW
 on:
   workflow_dispatch:
   schedule:
-    - cron: "5 3 * * *" # 3 h 05 : GitHub retarde souvent les tâches lancées à l'heure pile
+    # GitHub retarde ou saute parfois une tâche prévue, surtout à l'heure pile : deux passages de secours suivent.
+    # Sans nouveau patch, un passage s'arrête en quelques secondes.
+    - cron: "17 3 * * *"
       timezone: Europe/Brussels
+    - cron: "47 2,4 * * *" # en UTC : 3 h 47 et 5 h 47 à Bruxelles en hiver, une heure plus tard en été
   push:
     paths:
       - scripts/maj-data.mjs
