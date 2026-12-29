@@ -17,6 +17,7 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
   - `/api/battlenet` : son compte et ses totaux (GET), ou délier (DELETE)
   - `/api/battlenet/data/:type` : liste complète (`mounts`, `toys`, `pets`, `decor` ou `achievements`)
   - `/api/taux/:serveur/:type` : combien de membres d'un serveur Discord possèdent chaque élément
+  - `/api/hauts-faits/image` et `/api/hauts-faits/partage/:serveur` : image des derniers hauts faits d'un joueur, et son envoi dans le salon choisi par les admins
   - `/api/partage/:serveur` : message de base des partages (GET, PUT) et envoi d'un élément dans un salon connecté (POST), pour les admins du serveur
 
 Les webhooks sont stockés dans **Netlify Blobs** (inclus dans Netlify, rien à configurer). Leur token ne quitte jamais le serveur.
@@ -76,6 +77,12 @@ Un webhook Discord ne donne que l'ID de son salon. Pour afficher le nom (`#annon
 ### Partager un élément
 
 Sur la fiche d'une monture, d'une mascotte, d'un jouet ou d'une décoration, les admins du serveur ont un bouton **Partager sur Discord**. La fenêtre propose le message de base du serveur, avec des variables (`{nom}`, `{source}`, `{taux}`, `{possesseurs}`, `{joueurs}`…) et un aperçu. Les changements ne valent que pour ce partage, sauf avec **Enregistrer comme message de base**. Une ligne dont une variable est vide n'est pas envoyée.
+
+Sur la page des hauts faits, chaque ligne a le même bouton pour les admins, avec un message de base à part et ses variables (`{description}`, `{categorie}`, `{points}`, `{recompense}`…).
+
+### Partages des joueurs
+
+Tous les membres du serveur peuvent partager leurs 5 derniers hauts faits depuis le résumé de `/hauts-faits`. Le site fabrique une image (`netlify/functions/_lib/image-hauts-faits.mjs`, avec `sharp`) et la poste dans le salon que les admins choisissent dans **Gérer le serveur > Partages des joueurs**. Sans salon choisi, le joueur peut seulement télécharger l'image. Le texte du message est imposé, et il faut attendre deux minutes entre deux partages.
 
 Aucune nouvelle redirection à ajouter dans le portail Discord : on réutilise `/api/auth/callback`.
 

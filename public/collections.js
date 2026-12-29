@@ -59,13 +59,16 @@ export function regrouper(items) {
   return parId;
 }
 
+// Jouets, décorations et hauts faits : une petite icône, rangée dans un sous-dossier, et pas un rendu.
+export const estIcone = (image) => !!image?.includes("/");
+
 export function remplirImage(cadre, item) {
   if (!item.image) {
     cadre.textContent = "Pas d'image";
     return;
   }
   const img = document.createElement("img");
-  if (item.image.startsWith("objets/")) img.className = "icone"; // jouets et décorations : une petite icône, pas un rendu
+  if (estIcone(item.image)) img.className = "icone";
   img.loading = "lazy";
   img.alt = "";
   img.src = `/data/images/${item.image}.webp`;

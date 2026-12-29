@@ -45,11 +45,32 @@ function rendu(w, admin) {
     try {
       await api(`/api/webhooks/${w.id}`, { method: "DELETE" });
       li.remove();
+      [...$("salon-joueurs").options].find((o) => o.value === w.id)?.remove();
       $("vide").hidden = $("liste").children.length > 0;
       afficher("succes", "Salon déconnecté.");
     } catch (err) { erreur(err.message); }
   });
   return li;
+}
+
+// Salon où les membres partagent leurs derniers hauts faits, choisi par l'admin.
+async function montrerPartagesJoueurs(g, webhooks) {
+  const { salon } = await api(`/api/hauts-faits/partage/${g.id}`);
+  const choix = $("salon-joueurs");
+  choix.replaceChildren(new Option("Aucun salon (partages fermés)", ""),
+    ...webhooks.map((w) => new Option(w.label || (w.channelName ? `#${w.channelName}` : `Salon ${w.channelId}`), w.id)));
+  choix.value = salon?.id || "";
+  let enregistre = choix.value;
+  choix.onchange = async () => {
+    choix.disabled = true;
+    try {
+      await api(`/api/hauts-faits/partage/${g.id}`, { method: "PUT", body: { salon: choix.value } });
+      enregistre = choix.value;
+      afficher("succes", choix.value ? "Salon des partages enregistré." : "Partages des joueurs fermés.");
+    } catch (err) { choix.value = enregistre; erreur(err.message); }
+    choix.disabled = false;
+  };
+  $("partages-joueurs").hidden = false;
 }
 
 async function ouvrirServeur(g) {
@@ -63,13 +84,14 @@ async function ouvrirServeur(g) {
   $("connecter").href = `/api/admin/connect-webhook?guild_id=${g.id}`;
   $("liste").replaceChildren();
   $("vide").hidden = true;
-  $("bot-absent").hidden = true;
+  $("bot-absent").hidden = $("partages-joueurs").hidden = true;
   $("inviter-bot").href = `/api/admin/invite-bot?guild_id=${g.id}`;
   $("vue-serveur").hidden = false;
   try {
     const { webhooks, role, bot } = await api(`/api/webhooks?serveur=${g.id}`);
     $("liste").replaceChildren(...webhooks.map((w) => rendu(w, role === "admin")));
     $("vide").hidden = webhooks.length > 0;
+    if (role === "admin" && webhooks.length) await montrerPartagesJoueurs(g, webhooks);
     // Bot configuré mais pas sur ce serveur (ou sans accès à un salon) : l'admin peut l'inviter.
     $("bot-absent").hidden = !(role === "admin" && bot === "absent");
   } catch (err) { erreur(err.message); }
