@@ -85,13 +85,17 @@ La connexion au site reste Discord uniquement. Une fois connecté, chacun peut r
 
 L'API ne donne les hauts faits que par personnage : on garde ceux du personnage qui a le plus de points.
 
-Les pages `/personnages`, `/mascottes`, `/jouets`, `/montures`, `/housing` et `/hauts-faits` partagent `public/wow.html`. Les « pas obtenus » sont le catalogue du jeu moins la collection du joueur.
+Les pages `/personnages`, `/mascottes`, `/jouets`, `/montures` et `/housing` partagent `public/wow.html`. Les « pas obtenus » sont le catalogue du jeu moins la collection du joueur.
 
 ### Catalogue du jeu (`public/data/`)
 
-`mounts.json`, `toys.json`, `pets.json`, `decor.json` et `achievements.json` contiennent tout ce qui existe dans le jeu, avec le moyen d'obtention. Les pages lisent ces fichiers, sans appel à Blizzard. `images/` contient les images des montures et des mascottes, recadrées et réduites, et `images/objets/` les icônes des jouets et des décorations ; seules celles qui manquent sont téléchargées.
+`mounts.json`, `toys.json`, `pets.json`, `decor.json` et `achievements.json` contiennent tout ce qui existe dans le jeu, avec le moyen d'obtention. Les pages lisent ces fichiers, sans appel à Blizzard. `images/` contient les images des montures et des mascottes, recadrées et réduites, `images/objets/` les icônes des jouets et des décorations, et `images/hauts-faits/` celles des hauts faits ; seules celles qui manquent sont téléchargées.
 
 Le workflow GitHub **Mettre à jour les données WoW** vérifie chaque matin vers 3 h (heure de Bruxelles) si un nouveau patch est sorti, en comparant la version donnée par Blizzard à celle de `patch.json`. Si oui, il relit tout et enregistre les fichiers dans le dépôt, ce qui redéploie le site. Pour tout relire sans attendre, on peut le lancer à la main dans l'onglet **Actions**. Il lui faut deux secrets dans **Settings > Secrets and variables > Actions** : `BATTLENET_CLIENT_ID` et `BATTLENET_CLIENT_SECRET`, les mêmes que sur Netlify.
+
+### Hauts faits
+
+`/hauts-faits` (`public/hauts-faits.html`) s'ouvre sur un résumé : les derniers hauts faits obtenus et la progression par catégorie. Le menu suit les catégories et l'ordre du jeu ; la catégorie choisie est dans l'adresse (`#donjons-et-raids/raids-de-legion`). Comme dans le jeu, « Tours de force » et « Héritage » ne comptent pas dans le total. La description, les points, la récompense et l'icône viennent de `achievements.json`.
 
 ### Housing
 
