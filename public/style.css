@@ -152,3 +152,26 @@ h2 { margin: 0; font-size: 1.2rem; }
 .formulaire legend { font-size: .9rem; font-weight: 600; }
 .choix-extensions { font-size: .9rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: .5rem; }
 .case { display: flex; align-items: center; gap: .5rem; }
+
+/* Fenêtre « Partager sur Discord » : message à gauche, aperçu à droite. */
+.dialogue-partage { box-sizing: border-box; width: min(62rem, calc(100% - 2rem)); }
+.partage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+@media (max-width: 800px) { .partage { grid-template-columns: minmax(0, 1fr); } }
+.partage h3 { margin: 0 0 .3rem; }
+.variables { display: flex; flex-wrap: wrap; gap: .35rem; margin-bottom: .5rem; }
+.variables button { padding: .3rem .6rem; border: 1px solid var(--bord); border-radius: 999px; background: #5865f21a; color: inherit; font: inherit; font-size: .8rem; cursor: pointer; }
+.variables button:hover { background: #5865f240; }
+.variables .vide { background: none; color: #80848e; border-style: dashed; }
+.apercu { padding: 1rem; border-radius: 8px; background: #313338; color: #dbdee1; font-size: .95rem; line-height: 1.4; }
+.apercu p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.apercu a, #apercu-titre { color: #00a8fc; }
+.apercu-carte { display: grid; gap: .75rem; margin-top: .4rem; padding: .75rem 1rem; border-left: 4px solid #5865f2; border-radius: 4px; background: #2b2d31; font-size: .9rem; }
+.apercu-corps { display: grid; gap: .4rem; }
+#apercu-titre { font-size: 1rem; font-weight: 600; }
+.apercu-image img { display: block; width: 100%; border-radius: 4px; }
+.vignette .apercu-carte { grid-template-columns: minmax(0, 1fr) auto; }
+.apercu-image img.icone { width: 56px; }
+.partage-etat { margin: 1rem 0 0; }
+.partage-etat:not(:empty) { padding: .5rem .8rem; border-radius: 8px; }
+.partage-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: 1rem; }
+.btn.lien { background: none; color: inherit; text-decoration: underline; }

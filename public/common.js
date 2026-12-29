@@ -24,6 +24,9 @@ const messages = {
   reserve_proprietaire: "Seul le propriétaire du site peut modifier cette fiche.",
   detail_trop_long: "Le détail dépasse 2000 caractères.",
   categorie_invalide: "Ce moyen d'obtention n'est pas valable. Choisis-en un autre ou change son nom.",
+  partage_reserve: "Seuls les admins du serveur peuvent partager sur Discord.",
+  partage_vide: "Écris au moins un titre ou un message.",
+  partage_trop_long: "Le message est trop long pour Discord.",
   battlenet_annule: "Liaison Battle.net annulée.",
   battlenet_config: "La liaison Battle.net n'est pas encore configurée sur le site.",
   battlenet_token: "Battle.net a refusé la connexion. Réessaie.",
@@ -54,8 +57,9 @@ export function afficher(type, texte) {
   while ($("toasts").children.length > 3) $("toasts").firstElementChild.remove();
   attendre();
 }
+export const texteErreur = (code) => messages[code] || `Erreur (${code}).`;
 export const erreur = (code, detail) =>
-  afficher("erreur", (messages[code] || `Erreur (${code}).`) + (detail ? ` (code : ${detail})` : ""));
+  afficher("erreur", texteErreur(code) + (detail ? ` (code : ${detail})` : ""));
 
 const params = new URLSearchParams(location.search);
 if (params.has("erreur")) erreur(params.get("erreur"), params.get("detail"));

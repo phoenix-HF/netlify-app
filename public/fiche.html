@@ -31,7 +31,10 @@
             <dt class="si-detail">Détail</dt><dd id="detail" class="si-detail"></dd>
             <dt class="si-extension">Extension</dt><dd id="extensions" class="badges si-extension"></dd>
           </dl>
-          <button id="modifier" class="btn petit discord" type="button" hidden>Modifier</button>
+          <div class="badges">
+            <button id="partager" class="btn petit discord" type="button" hidden>Partager sur Discord</button>
+            <button id="modifier" class="btn petit secondaire" type="button" hidden>Modifier</button>
+          </div>
 
           <form id="formulaire" class="formulaire" hidden>
             <label>Moyen d'obtention <select id="champ-source"></select></label>
@@ -48,6 +51,48 @@
       </div>
     </section>
   </main>
+
+  <dialog id="dialogue-partage" class="dialogue dialogue-partage" aria-labelledby="partage-titre-fenetre">
+    <div class="dialogue-entete">
+      <h2 id="partage-titre-fenetre">Partager sur Discord</h2>
+      <button id="partage-fermer" class="fermer" type="button" aria-label="Fermer">×</button>
+    </div>
+    <p id="partage-sans-salon" class="info petit" hidden>Aucun salon n'est connecté sur ce serveur. <a class="btn discord petit" href="/serveur.html">Connecter un salon</a></p>
+    <div class="partage">
+      <form id="partage-formulaire" class="formulaire">
+        <label id="partage-ligne-salon">Salon <select id="partage-salon"></select></label>
+        <label>Texte au-dessus (facultatif) <input id="partage-texte" maxlength="1000"></label>
+        <label>Titre <input id="partage-titre" maxlength="200"></label>
+        <label>Message <textarea id="partage-message" rows="8" maxlength="2000"></textarea></label>
+        <fieldset>
+          <legend>Insérer une variable</legend>
+          <div id="partage-variables" class="variables"></div>
+          <p class="muted petit">Une ligne dont une variable est vide n'est pas envoyée.</p>
+        </fieldset>
+        <label class="case"><input id="partage-image" type="checkbox"> Afficher l'image</label>
+      </form>
+      <section aria-labelledby="apercu-legende">
+        <h3 id="apercu-legende" class="petit">Aperçu</h3>
+        <div id="apercu" class="apercu">
+          <p id="apercu-texte"></p>
+          <div class="apercu-carte">
+            <div class="apercu-corps">
+              <p id="apercu-titre"></p>
+              <p id="apercu-message"></p>
+            </div>
+            <div id="apercu-image" class="apercu-image"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+    <p id="partage-etat" role="status"></p>
+    <div class="partage-actions">
+      <button id="partage-envoyer" class="btn petit discord" type="submit" form="partage-formulaire">Envoyer</button>
+      <button id="partage-enregistrer" class="btn petit secondaire" type="button">Enregistrer comme message de base</button>
+      <button id="partage-origine" class="btn petit lien" type="button">Remettre le message d'origine</button>
+      <span class="muted petit">Message de base partagé par les admins de <span id="partage-serveur"></span>.</span>
+    </div>
+  </dialog>
 
   <div id="toasts" class="toasts" role="status" aria-live="polite" aria-atomic="false"></div>
 
