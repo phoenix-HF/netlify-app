@@ -1,6 +1,7 @@
 // Page d'un évènement (/evenements/:message) : onglets Paramètres, Inscriptions et Images.
 import { $, afficher, api, erreur, estAdmin, estProprietaire, gereEvenements, serveur, texteErreur, user } from "/common.js";
-import { blocsReponses, BOT_ANCIEN, dateEtHeures, estBrouillon, etatPublication, ferme, heureFin, lienDiscord, lienOnglet, lienPermission, lireFormulaire, lirePublication, nomMembre, proposerFin, repartir, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
+import { installerAvance, recherche } from "/parametrage-avance.js";
+import { blocsReponses, BOT_ANCIEN, dateEtHeures, estBrouillon, etatPublication, ferme, groupes, heureFin, lienDiscord, lienOnglet, lienPermission, lireFormulaire, lirePublication, nomMembre, proposerFin, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
 import { pourChamp } from "/fuseau.js";
 import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { compositionModele } from "/editeur-image.js";
@@ -13,6 +14,7 @@ const adresse = `/api/evenements/${serveur?.id}/${location.pathname.split("/")[2
 const adresseMp = adresse.replace("/evenements/", "/messages/");
 const formulaire = $("formulaire");
 const organisateurs = installerOrganisateurs($("organisateurs"));
+const avance = installerAvance($("avance"));
 let evenement;
 let presents = []; // l'ordre affiché, pas encore enregistré s'il diffère de celui de l'évènement
 let formulaireTouche = false;
@@ -33,6 +35,7 @@ function ligne(m, i) {
   const modifiable = !ferme(evenement);
   q(".rang").textContent = i + 1;
   q(".nom").textContent = nomMembre(m);
+  q(".detail").textContent = evenement.inscrits.tableau.present.find((l) => l.id === m.id)?.detail || "";
   for (const [classe, vers, sens] of [[".monter", i - 1, "Monter"], [".descendre", i + 1, "Descendre"]]) {
     const b = q(classe);
     b.hidden = !modifiable;
@@ -70,23 +73,29 @@ function ligneAttente(m, i) {
   li.classList.add("en-attente");
   li.querySelector(".rang").textContent = i + 1;
   li.querySelector(".nom").textContent = nomMembre(m);
+  li.querySelector(".detail").textContent = m.detail;
   for (const b of li.querySelectorAll("button")) b.remove();
   return li;
 }
 
 function afficherInscrits() {
-  const { attente, compte } = repartir(evenement);
+  const { attente, compte, roles } = evenement.inscrits.tableau;
   $("nombre-inscrits").textContent = compte;
   $("titre-inscrits").textContent = `Présents (${compte})`;
   $("presents").replaceChildren(...presents.map(ligne));
   $("aucun").hidden = presents.length > 0;
   $("aide-ordre").hidden = ferme(evenement) || presents.length < 2;
   $("ordre-actions").hidden = !ordreChange();
-  $("attente").hidden = !attente.length;
-  $("titre-attente").textContent = `Liste d'attente (${attente.length})`;
-  $("en-attente").replaceChildren(...attente.map(ligneAttente));
-  const { absent } = evenement.inscrits;
-  $("autres").replaceChildren(...blocsReponses([["Absent", absent.length, absent]]));
+  $("attente").hidden = !attente.lignes.length;
+  $("titre-attente").textContent = `Liste d'attente (${attente.compte})`;
+  $("en-attente").replaceChildren(...attente.lignes.map(ligneAttente));
+  const { absent, incomplet } = evenement.inscrits;
+  $("composition").textContent = recherche(evenement);
+  $("composition").hidden = !$("composition").textContent;
+  $("par-role").hidden = !roles;
+  $("par-role").replaceChildren(...blocsReponses((roles || []).map((g) => [g.nom, g.compte, g.lignes])));
+  $("aide-incomplet").hidden = !incomplet.length;
+  $("autres").replaceChildren(...blocsReponses([...(incomplet.length ? [["Rôle à choisir", incomplet.length, incomplet]] : []), ["Absent", absent.length, absent]]));
 }
 
 // Montre l'évènement reçu du serveur, sans effacer ce que l'admin est en train de changer.
@@ -133,11 +142,13 @@ function montrer(e, { garderOrdre = false } = {}) {
     proposerFin(formulaire, heureFin(e));
     formulaire.description.value = e.description;
     formulaire.places.value = e.places || "";
+    avance.montrer(e);
     formulaire.publierLe.value = e.publierLe ? pourChamp(e.publierLe) : "";
     formulaire.onglet.checked = !!e.onglet;
     organisateurs.montrer(e.organisateurs, estFerme);
   }
   for (const champ of formulaire.elements) champ.disabled = estFerme;
+  avance.bloquer(estFerme);
   afficherInscrits();
 }
 
@@ -168,7 +179,7 @@ formulaire.addEventListener("input", () => { formulaireTouche = true; });
 // Renvoie le code d'erreur, ou null.
 async function enregistrer() {
   $("formulaire-erreur").textContent = "";
-  const body = { ...lireFormulaire(formulaire), organisateurs: organisateurs.ids(), ...(estBrouillon(evenement) && { publierLe: lirePublication(formulaire) }) };
+  const body = { ...lireFormulaire(formulaire), ...avance.valeurs(), organisateurs: organisateurs.ids(), ...(estBrouillon(evenement) && { publierLe: lirePublication(formulaire) }) };
   const code = await envoyer("", { method: "PATCH", body, apres: () => { formulaireTouche = false; } }, estBrouillon(evenement) ? "Brouillon enregistré." : "Évènement modifié.");
   if (code) $("formulaire-erreur").textContent = texteErreur(code);
   return code;
@@ -225,11 +236,11 @@ $("annuler").addEventListener("click", ({ currentTarget }) => {
 
 // Le modèle reprend l'évènement tel qu'il est enregistré. Son jour de la semaine et son heure deviennent le moment habituel.
 $("en-modele").addEventListener("click", ({ currentTarget }) => avec(currentTarget, async () => {
-  const { titre, description, places, onglet, debut, image } = evenement;
+  const { titre, description, places, questions, quotas, faction, onglet, debut, image } = evenement;
   const [date, heure] = pourChamp(debut).split("T");
   let modele;
   try {
-    const body = { titre, description, places, heureFin: heureFin(evenement), onglet: !!onglet, organisateurs: evenement.organisateurs.map((o) => o.id), jour: new Date(`${date}T12:00`).getDay(), heure };
+    const body = { titre, description, places, questions, quotas, faction, heureFin: heureFin(evenement), onglet: !!onglet, organisateurs: evenement.organisateurs.map((o) => o.id), jour: new Date(`${date}T12:00`).getDay(), heure };
     ({ modele } = await api(adresseModeles, { method: "POST", body }));
     if (image) {
       const images = await copierImages({ ...evenement, composition: compositionModele(evenement) });
@@ -255,9 +266,7 @@ async function chargerPourOrganisateur() {
   $("titre").textContent = titreComplet(evenement);
   $("quand").textContent = dateEtHeures(evenement);
   $("voir").href = lienDiscord(evenement);
-  const { presents: inscrits, attente, compte } = repartir(evenement);
-  $("resume-inscrits").replaceChildren(...blocsReponses([["Présent", compte, inscrits],
-    ...(attente.length ? [["Liste d'attente", attente.length, attente]] : []), ["Absent", evenement.inscrits.absent.length, evenement.inscrits.absent]]));
+  $("resume-inscrits").replaceChildren(...blocsReponses(groupes(evenement)));
   if ($("vue").hidden) {
     for (const element of [$("en-modele"), $("annuler"), $("publier"), ...document.querySelectorAll(".onglets, [id^=panneau-]")]) element.remove();
   }

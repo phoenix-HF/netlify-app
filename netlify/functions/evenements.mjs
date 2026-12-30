@@ -8,6 +8,7 @@ import {
 } from "./_lib/evenements-store.mjs";
 import { effacerImages, recevoirImages, SANS_IMAGES } from "./_lib/images-evenement.mjs";
 import { avecOrganisateurs, lireOrganisateurs } from "./_lib/organisateurs.mjs";
+import { lireAvance, SANS_AVANCE } from "./_lib/questions.mjs";
 import { suivreOnglet, vueOnglet } from "./_lib/onglet-discord.mjs";
 import { codeDiscord, enPublication, publier } from "./_lib/publication.mjs";
 import { getSalon, retenirSalon } from "./_lib/salon-evenements.mjs";
@@ -23,21 +24,22 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { "C
 // GET    /api/evenements/:serveur                  { bot, botAJour, ongletPermis, suivi, salon, semaine, evenements }
 //   suivi : { roles, fils } : le bot a la permission sur le serveur ; filsSalon : aussi dans le salon des évènements
 //   salon : { id, nom, prive }, celui de tous les évènements du serveur ; null s'il reste à choisir, ou si ce membre ne le voit pas
-// POST   /api/evenements/:serveur                  { titre, description, debut, fin, places, onglet, organisateurs, publierLe } crée un brouillon
+// POST   /api/evenements/:serveur                  { titre, description, debut, fin, places, questions, quotas, faction, onglet, organisateurs, publierLe } crée un brouillon
 //   publierLe : heure de publication, en secondes ; null : pas de publication automatique
+//   questions, quotas, faction : le paramétrage avancé, voir lireAvance() dans questions.mjs
 //   organisateurs : [id…] de membres du serveur ; sans ce champ, celui qui crée l'évènement
 // GET    /api/evenements/:serveur/:message         { evenement, botAJour } ; evenement.discord : { id, erreur } dans l'onglet « Évènements »
 //   { publie: ID du message } si c'était un brouillon, publié depuis
-// PATCH  /api/evenements/:serveur/:message         { titre, description, debut, fin, places } et/ou { ordre: [id…] } et/ou { onglet: true | false } et/ou { organisateurs: [id…] }
+// PATCH  /api/evenements/:serveur/:message         { titre, description, debut, fin, places, questions, quotas, faction } et/ou { ordre: [id…] } et/ou { onglet: true | false } et/ou { organisateurs: [id…] }
 //   brouillon : pas d'ordre, mais { publierLe }
 // DELETE /api/evenements/:serveur/:message         annule, ou efface un brouillon
 // POST   /api/evenements/:serveur/:message/publier publie un brouillon tout de suite ; { evenement }, ou { publie } s'il l'était déjà
 // PUT    /api/evenements/:serveur/:message/image   formulaire { image, couverture, composition } ; DELETE les retire
 //   image : celle du message dans le salon. couverture : la même au format des évènements Discord (5:2).
 //   composition : ce que l'éditeur du site relit pour modifier l'image plus tard ; absente si l'image a été envoyée toute faite.
-const CHAMPS = ["titre", "description", "debut", "fin", "places"];
+const CHAMPS = ["titre", "description", "debut", "fin", "places", ...Object.keys(SANS_AVANCE)];
 const DUREE_MAX = 24 * 3600; // le site demande une heure de fin, pas une date
-const VERSION_BOT = 6; // première version du bot qui prévient les inscrits quand un évènement est annulé ou déplacé
+const VERSION_BOT = 8; // première version du bot qui connaît le paramétrage avancé
 
 function lireChamps(body) {
   const { champs, error } = lireTextes(body);
@@ -46,8 +48,13 @@ function lireChamps(body) {
   if (!Number.isInteger(debut) || debut > 4e9) return { error: "evenement_date" };
   if (commence({ debut })) return { error: "evenement_passe" };
   if (!Number.isInteger(fin) || fin <= debut || fin > debut + DUREE_MAX) return { error: "evenement_fin" };
-  return { champs: { ...champs, debut, fin } };
+  const avance = lireAvance(body); // avec des places par rôle, il donne aussi le maximum
+  if (avance.error) return avance;
+  return { champs: { ...champs, debut, fin, ...avance.champs } };
 }
+
+// Un changement sans ces champs les garde. Une page ouverte avant leur arrivée ne les envoie pas.
+const reglagesDe = ({ places, questions, quotas, faction }) => ({ places, questions, quotas, faction });
 
 function lireOrdre(ids, ancien) {
   if (!Array.isArray(ids) || ids.length > 2000 || !ids.every(estId)) return { error: "evenement_ordre" };
@@ -64,7 +71,7 @@ function lirePublication({ publierLe = null }, debut, ancienne = null) {
   return { champs: { publierLe } };
 }
 
-const vueBrouillon = ({ enPublication: verrou, ...b }) => ({ ...b, inscrits: VIDE, discord: vueOnglet() });
+const vueBrouillon = ({ enPublication: verrou, ...b }) => ({ ...b, inscrits: classer(b, VIDE), discord: vueOnglet() });
 
 // Ce qui ne touche que le site : rien n'est encore dans Discord.
 async function gererBrouillon(req, { brouillon, etag }, { body, pourImage, pourPublier, version }) {
@@ -75,7 +82,7 @@ async function gererBrouillon(req, { brouillon, etag }, { body, pourImage, pourP
   if (pourPublier) {
     const { error, status, ...fait } = await publier(serveur, message);
     if (error) return json({ error }, status);
-    return json(fait.publie ? fait : { evenement: { ...fait.evenement, inscrits: VIDE, discord: fait.discord } });
+    return json(fait.publie ? fait : { evenement: { ...fait.evenement, inscrits: classer(fait.evenement, VIDE), discord: fait.discord } });
   }
   if (enPublication(brouillon)) return json({ error: "publication_en_cours" }, 409);
   if (req.method === "DELETE" && !pourImage) {
@@ -91,7 +98,7 @@ async function gererBrouillon(req, { brouillon, etag }, { body, pourImage, pourP
     champs = recu.champs;
   } else {
     const lus = [
-      ...(CHAMPS.some((c) => c in body) ? [lireChamps({ places: brouillon.places, ...body })] : []),
+      ...(CHAMPS.some((c) => c in body) ? [lireChamps({ ...reglagesDe(brouillon), ...body })] : []),
       ...("onglet" in body ? [{ champs: { onglet: body.onglet === true } }] : []),
       ...("organisateurs" in body ? [await lireOrganisateurs(body.organisateurs, serveur, brouillon.organisateurs)] : []),
     ];
@@ -182,7 +189,7 @@ export default async (req, context) => {
     champs.etat = "annule";
   } else {
     const lus = [
-      ...(CHAMPS.some((c) => c in body) ? [lireChamps({ places: ancien.places, ...body })] : []),
+      ...(CHAMPS.some((c) => c in body) ? [lireChamps({ ...reglagesDe(ancien), ...body })] : []),
       ...("onglet" in body ? [{ champs: { onglet: body.onglet === true } }] : []),
       ...("organisateurs" in body ? [await lireOrganisateurs(body.organisateurs, serveur, ancien.organisateurs)] : []),
       ...("ordre" in body ? [lireOrdre(body.ordre, ancien)] : []),

@@ -19,7 +19,7 @@ RACINE = Path(__file__).parents[2]
 sys.path.insert(0, str(RACINE / "bot"))
 import bot as module  # noqa: E402
 import suivi  # noqa: E402
-from base import ABSENT, ATTENTE, PRESENT, Base  # noqa: E402
+from base import ABSENT, ATTENTE, INCOMPLET, PRESENT, Base  # noqa: E402
 from textes import ORIGINE, rediger, remplacer  # noqa: E402
 from dates import dans_combien, ecrire_moment, lire_fin, lire_moment, zone  # noqa: E402
 
@@ -55,10 +55,10 @@ class FauxSite:
         self.recu = []
         self.en_panne = False
 
-    async def envoyer(self, evenement, inscrits):
+    async def envoyer(self, evenement, inscrits, personnages):
         if self.en_panne:
             return None
-        self.recu.append(({c: evenement[c] for c in evenement.keys()}, inscrits))
+        self.recu.append(({c: evenement[c] for c in evenement.keys()}, inscrits, personnages))
         if evenement["a_envoyer"] or not self.definition:
             du_bot = {c: evenement[c] for c in ("titre", "debut", "fin", "etat")}
             self.definition = {**(self.definition or definition()), **du_bot}
@@ -219,7 +219,7 @@ def test_modification_du_site_reprise_sans_boucle(client):
         # Le message tel que le site l'a changé, sans l'inscription qu'il ne connaissait pas encore.
         vide = {PRESENT: [], ATTENTE: [], ABSENT: []}
         embed = module.fabriquer_embed({**client.site.definition}, vide)
-        payload = SimpleNamespace(message_id=50, message=SimpleNamespace(embeds=[embed]))
+        payload = SimpleNamespace(message_id=50, message=SimpleNamespace(embeds=[embed], components=[]))
         await client.on_raw_message_edit(payload)
         fait = client.publie.edit.await_count
         await client.on_raw_message_edit(payload)
@@ -392,7 +392,7 @@ def test_organisateurs_inscrits_d_office(client):
         await cliquer(client, 9, ABSENT)
         await finir(client)
         # 9 a répondu lui-même avant : sa réponse est gardée.
-        assert client.base.inscrits(numero) == {PRESENT: [(8, "Orga 8")], ATTENTE: [], ABSENT: [(9, "Joueur 9")]}
+        assert client.base.inscrits(numero) == {PRESENT: [(8, "Orga 8")], ATTENTE: [], INCOMPLET: [], ABSENT: [(9, "Joueur 9")]}
         assert affiche(client).fields[1].name == "✅ Présent (1)" and client.site.recu[-1][1][PRESENT] == [(8, "Orga 8")]
         assert appels(client, "add_role") == [8]
         (texte,) = [t for m, t in client.mp if m == 8]
@@ -754,7 +754,7 @@ def test_liste_d_attente_de_la_version_2_reprise(tmp_path):
     base.db.executemany("INSERT INTO inscriptions (evenement_id, membre_id, statut, rang) VALUES (1, ?, ?, ?)",
                         [(1, "present", 1), (5, "peut_etre", 2), (2, "present", 3), (3, "present", 4)])
     base = Base(tmp_path / "bot.db")
-    assert {s: [i for i, _ in m] for s, m in base.inscrits(numero).items()} == {PRESENT: [1, 2], ATTENTE: [3], ABSENT: []}
+    assert {s: [i for i, _ in m] for s, m in base.inscrits(numero).items()} == {PRESENT: [1, 2], ATTENTE: [3], INCOMPLET: [], ABSENT: []}
     base.repondre(numero, 5, PRESENT)
     assert base.statut(numero, 5) == ATTENTE
 
@@ -786,7 +786,7 @@ def test_retour_en_arriere_du_site_repris(client):
         for n, ids in ((1, ["2", "1"]), (2, ["1", "2"])):
             client.site.definition = {**client.site.definition, "ordre": {"numero": n, "ids": ids}}
             embed = avant if n == 2 else module.discord.Embed(title="autre")
-            await client.on_raw_message_edit(SimpleNamespace(message_id=50, message=SimpleNamespace(embeds=[embed])))
+            await client.on_raw_message_edit(SimpleNamespace(message_id=50, message=SimpleNamespace(embeds=[embed], components=[])))
             assert presents(client) == [int(i) for i in ids]
         assert affiche(client).fields[1].value == avant.fields[1].value
     asyncio.run(scenario())
@@ -808,7 +808,7 @@ def test_message_le_plus_long_accepte_par_discord():
 
 
 def test_grande_liste_tient_dans_un_champ():
-    texte = module.liste_membres([10**18 + i for i in range(200)])
+    texte = module.liste_membres([(10**18 + i, "", "") for i in range(200)])
     assert len(texte) <= 1024 and texte.endswith("de plus")
 
 
@@ -833,9 +833,9 @@ def test_message_identique_au_site(etat, nombre, places):
          "fin": 1893456000 if places else None}
     retenus, attente = membres[:places or None], membres[places:] if places else []
     code = """
-      const { messageEvenement } = await import(process.argv[1]);
+      const { classer, messageEvenement } = await import(process.argv[1]);
       const { e, present, attente } = JSON.parse(process.argv[2]);
-      console.log(JSON.stringify(messageEvenement(e, { present, attente, absent: [] })));"""
+      console.log(JSON.stringify(messageEvenement(e, classer(e, { present, attente, absent: [] }))));"""
     sortie = subprocess.run(
         ["node", "--input-type=module", "-e", code, str(RACINE / "netlify/functions/_lib/evenements.mjs"),
          json.dumps({"e": e, "present": [{"id": str(m)} for m in retenus], "attente": [{"id": str(m)} for m in attente]})],

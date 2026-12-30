@@ -99,13 +99,20 @@ Un modèle (`/evenements/modeles/<id>`, magasin `discord-evenements-modeles`) ga
 
 Chaque évènement a sa page, `/evenements/<id du message>`, avec trois onglets (Paramètres, Inscriptions, Images) : nombre maximum d'inscrits, ordre des inscrits, image, titre, date, heure de fin et description. Au-delà du maximum, les personnes sont en liste d'attente, et ne montent pas d'office quand une place se libère : le bot les prévient dans le fil de l'évènement et le premier qui clique la prend. Ces réglages ne se changent que sur le site. Si le bot du NAS est trop ancien pour les appliquer, la page le dit.
 
+Le **Paramétrage avancé** d'un évènement ou d'un modèle est facultatif (`public/parametrage-avance.js`, vérifié par `netlify/functions/_lib/questions.mjs`) :
+
+- **Questions du bot** : rôle, faction, classe, spécialisation et nombre de personnages, au choix. Le bot les pose en privé à ceux qui répondent « Présent », pour chacun de leurs personnages. Une spécialisation demande la classe et donne le rôle.
+- **Composition recherchée** : un nombre de places par rôle (vide : sans limite), et une faction. Le maximum de l'évènement est alors la somme des places, et chaque rôle a sa liste d'attente.
+
+Chaque personnage prend une place. Les inscrits sont montrés par rôle dans Discord et sur le site, avec leurs réponses. Les classes et les spécialisations sont dans `bot/questions.json`, lu par le site et par le bot : une nouvelle classe s'ajoute là. Les règles et les textes sont les mêmes dans `bot/questions.py` et `questions.mjs`, et un test compare les deux cartes.
+
 L'image se crée dans un éditeur (`public/editeur-image.js`) : un fond, des textes, le logo de la communauté et d'autres icônes. Tout est dessiné dans le navigateur, en deux formats : 1280 × 720 pour le message du salon, et 1600 × 640 (5:2) pour la couverture d'un évènement Discord. L'évènement garde les deux images (`image`, `couverture`) et la `composition`, que l'éditeur relit pour la modifier.
 
 L'évènement peut aussi être montré dans l'onglet « Évènements » du serveur Discord, avec sa couverture (`netlify/functions/_lib/onglet-discord.mjs`). C'est une case à cocher, cochée d'office sauf pour un salon privé : l'onglet est visible par tout le serveur. Le site crée l'évènement, le modifie et le supprime avec le compte du bot, qui a besoin de la permission « Créer des évènements ». Il s'y termine à l'heure de fin choisie, ou 3 heures après le début pour un évènement créé avant ce réglage. Le bouton « Ça m'intéresse » de Discord n'inscrit personne, la description renvoie donc aux boutons du message. Un changement refusé par Discord s'affiche sur la page de l'évènement et est retenté au changement ou à l'inscription suivante.
 
 Les fonds et les icônes viennent de `/bibliotheque`, propre à chaque serveur Discord (200 images de chaque au plus, magasins `discord-bibliotheque`, `discord-bibliotheque-vignettes` et `discord-bibliotheque-reglages`). Le logo est l'icône du serveur Discord, sauf si un admin en choisit un autre dans la bibliothèque. Les polices de `public/polices/` sont sous licence OFL.
 
-Les évènements sont dans Netlify Blobs (magasins `discord-evenements`, `discord-evenements-brouillons`, `discord-evenements-images`, `discord-evenements-onglet` et `discord-evenements-inscrits`, ce dernier avec l'ID et le pseudo Discord des inscrits).
+Les évènements sont dans Netlify Blobs (magasins `discord-evenements`, `discord-evenements-brouillons`, `discord-evenements-images`, `discord-evenements-onglet` et `discord-evenements-inscrits`, ce dernier avec l'ID et le pseudo Discord des inscrits, et leurs réponses aux questions).
 
 **Envoyer un MP**, sur la page d'un évènement publié, écrit aux participants, à la liste d'attente ou aux deux, avec le compte du bot : un rappel, ou un message personnalisé signé du nom de l'expéditeur (`netlify/functions/messages.mjs`). Le navigateur envoie par groupes de 5 et montre qui n'a pas pu être joint : la page doit rester ouverte jusqu'à la fin.
 

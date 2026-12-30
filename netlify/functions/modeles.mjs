@@ -4,6 +4,7 @@ import { accesEvenements } from "./_lib/droits.mjs";
 import { estId, lireTextes } from "./_lib/evenements.mjs";
 import { effacerImages, recevoirImages, SANS_IMAGES } from "./_lib/images-evenement.mjs";
 import { envoiDuSite } from "./_lib/images.mjs";
+import { lireAvance } from "./_lib/questions.mjs";
 import { lireOrganisateurs } from "./_lib/organisateurs.mjs";
 import { deleteModele, getModele, listModeles, saveModele } from "./_lib/modeles-store.mjs";
 
@@ -12,7 +13,7 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { "C
 // Modèles d'évènement d'un serveur Discord, pour ses admins. Rien n'est publié dans Discord :
 // le navigateur s'en sert pour remplir un nouvel évènement (voir evenements.mjs).
 // GET    /api/modeles/:serveur             { modeles }
-// POST   /api/modeles/:serveur             { titre, description, places, onglet, organisateurs, jour, heure, heureFin }
+// POST   /api/modeles/:serveur             { titre, description, places, questions, quotas, faction, onglet, organisateurs, jour, heure, heureFin }
 //   organisateurs : [id…] ; vide, ce sera celui qui utilise le modèle.
 //   jour : 0 (dimanche) à 6, ou null. heure, heureFin : "21:00", ou null.
 // GET    /api/modeles/:serveur/:id         { modele }
@@ -28,7 +29,9 @@ function lireModele(body) {
   if (jour !== null && !(Number.isInteger(jour) && jour >= 0 && jour <= 6)) return { error: "modele_moment" };
   const valable = (h) => h === null || (typeof h === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(h));
   if (!valable(heure) || !valable(heureFin)) return { error: "modele_moment" };
-  return { champs: { ...champs, onglet: body.onglet === true, jour, heure, heureFin } };
+  const avance = lireAvance(body);
+  if (avance.error) return avance;
+  return { champs: { ...champs, ...avance.champs, onglet: body.onglet === true, jour, heure, heureFin } };
 }
 
 export default async (req, context) => {

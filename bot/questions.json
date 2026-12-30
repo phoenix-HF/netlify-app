@@ -1,0 +1,103 @@
+{
+  "roles": [
+    {"id": "tank", "nom": "Tank", "emoji": "🛡️"},
+    {"id": "soigneur", "nom": "Soigneur", "emoji": "💚"},
+    {"id": "dps", "nom": "DPS", "emoji": "⚔️"}
+  ],
+  "factions": [{"id": "horde", "nom": "Horde"}, {"id": "alliance", "nom": "Alliance"}],
+  "personnages_max": 10,
+  "classes": [
+    {
+      "id": "chaman", "nom": "Chaman", "specialisations": [
+        {"id": "amelioration", "nom": "Amélioration", "role": "dps"},
+        {"id": "elementaire", "nom": "Élémentaire", "role": "dps"},
+        {"id": "restauration", "nom": "Restauration", "role": "soigneur"}
+      ]
+    },
+    {
+      "id": "chasseur", "nom": "Chasseur", "specialisations": [
+        {"id": "maitrise-des-betes", "nom": "Maîtrise des bêtes", "role": "dps"},
+        {"id": "precision", "nom": "Précision", "role": "dps"},
+        {"id": "survie", "nom": "Survie", "role": "dps"}
+      ]
+    },
+    {
+      "id": "chasseur-de-demons", "nom": "Chasseur de démons", "specialisations": [
+        {"id": "devastation", "nom": "Dévastation", "role": "dps"},
+        {"id": "devoration", "nom": "Dévoration", "role": "dps"},
+        {"id": "vengeance", "nom": "Vengeance", "role": "tank"}
+      ]
+    },
+    {
+      "id": "chevalier-de-la-mort", "nom": "Chevalier de la mort", "specialisations": [
+        {"id": "givre", "nom": "Givre", "role": "dps"},
+        {"id": "impie", "nom": "Impie", "role": "dps"},
+        {"id": "sang", "nom": "Sang", "role": "tank"}
+      ]
+    },
+    {
+      "id": "demoniste", "nom": "Démoniste", "specialisations": [
+        {"id": "affliction", "nom": "Affliction", "role": "dps"},
+        {"id": "demonologie", "nom": "Démonologie", "role": "dps"},
+        {"id": "destruction", "nom": "Destruction", "role": "dps"}
+      ]
+    },
+    {
+      "id": "druide", "nom": "Druide", "specialisations": [
+        {"id": "equilibre", "nom": "Équilibre", "role": "dps"},
+        {"id": "farouche", "nom": "Farouche", "role": "dps"},
+        {"id": "gardien", "nom": "Gardien", "role": "tank"},
+        {"id": "restauration", "nom": "Restauration", "role": "soigneur"}
+      ]
+    },
+    {
+      "id": "evocateur", "nom": "Évocateur", "specialisations": [
+        {"id": "augmentation", "nom": "Augmentation", "role": "dps"},
+        {"id": "devastation", "nom": "Dévastation", "role": "dps"},
+        {"id": "preservation", "nom": "Préservation", "role": "soigneur"}
+      ]
+    },
+    {
+      "id": "guerrier", "nom": "Guerrier", "specialisations": [
+        {"id": "armes", "nom": "Armes", "role": "dps"},
+        {"id": "fureur", "nom": "Fureur", "role": "dps"},
+        {"id": "protection", "nom": "Protection", "role": "tank"}
+      ]
+    },
+    {
+      "id": "mage", "nom": "Mage", "specialisations": [
+        {"id": "arcanes", "nom": "Arcanes", "role": "dps"},
+        {"id": "feu", "nom": "Feu", "role": "dps"},
+        {"id": "givre", "nom": "Givre", "role": "dps"}
+      ]
+    },
+    {
+      "id": "moine", "nom": "Moine", "specialisations": [
+        {"id": "maitre-brasseur", "nom": "Maître brasseur", "role": "tank"},
+        {"id": "marche-vent", "nom": "Marche-vent", "role": "dps"},
+        {"id": "tisse-brume", "nom": "Tisse-brume", "role": "soigneur"}
+      ]
+    },
+    {
+      "id": "paladin", "nom": "Paladin", "specialisations": [
+        {"id": "protection", "nom": "Protection", "role": "tank"},
+        {"id": "sacre", "nom": "Sacré", "role": "soigneur"},
+        {"id": "vindicte", "nom": "Vindicte", "role": "dps"}
+      ]
+    },
+    {
+      "id": "pretre", "nom": "Prêtre", "specialisations": [
+        {"id": "discipline", "nom": "Discipline", "role": "soigneur"},
+        {"id": "ombre", "nom": "Ombre", "role": "dps"},
+        {"id": "sacre", "nom": "Sacré", "role": "soigneur"}
+      ]
+    },
+    {
+      "id": "voleur", "nom": "Voleur", "specialisations": [
+        {"id": "assassinat", "nom": "Assassinat", "role": "dps"},
+        {"id": "finesse", "nom": "Finesse", "role": "dps"},
+        {"id": "hors-la-loi", "nom": "Hors-la-loi", "role": "dps"}
+      ]
+    }
+  ]
+}

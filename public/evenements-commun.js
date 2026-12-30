@@ -24,11 +24,19 @@ export function etatPublication(e) {
   return e.publierLe * 1000 > Date.now() ? `Publication prévue le ${jourHeure.format(e.publierLe * 1000)}.` : "Publication dans quelques minutes.";
 }
 
-// Les présents, la liste d'attente et « 12/20 ».
-export function repartir(e) {
-  const { present, attente } = e.inscrits;
-  return { presents: present, attente, compte: e.places ? `${present.length}/${e.places}` : `${present.length}` };
+// Les réponses à un évènement, en blocs pour blocsReponses() : par rôle si l'évènement le demande, et l'attente s'il y en a une.
+export function groupes(e) {
+  const { tableau, incomplet, absent } = e.inscrits;
+  return [
+    ...(tableau.roles ? tableau.roles.map((g) => [g.nom, g.compte, g.lignes]) : [["Présent", tableau.compte, tableau.present]]),
+    ...(tableau.attente.lignes.length ? [["Liste d'attente", tableau.attente.compte, tableau.attente.lignes]] : []),
+    ...(incomplet.length ? [["Rôle à choisir", incomplet.length, incomplet]] : []),
+    ["Absent", absent.length, absent],
+  ];
 }
+
+// « Mira (Paladin Protection, Horde) »
+const nomEtDetail = (m) => nomMembre(m) + (m.detail ? ` (${m.detail})` : "");
 
 // Blocs « Absent (2) : Mira, Thrallou » d'une liste dl.reponses.
 export const blocsReponses = (blocs) => blocs.map(([nom, compte, membres]) => {
@@ -36,7 +44,9 @@ export const blocsReponses = (blocs) => blocs.map(([nom, compte, membres]) => {
   const dt = document.createElement("dt");
   const dd = document.createElement("dd");
   dt.textContent = `${nom} (${compte})`;
-  dd.textContent = membres.map(nomMembre).join(", ") || "Personne";
+  // Avec des réponses aux questions, une ligne par personne.
+  dd.classList.toggle("lignes", membres.some((m) => m.detail));
+  dd.textContent = membres.map(nomEtDetail).join(membres.some((m) => m.detail) ? "\n" : ", ") || "Personne";
   div.append(dt, dd);
   return div;
 });

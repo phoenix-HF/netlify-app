@@ -3,7 +3,8 @@
 import { $, afficher, api, BOT_INDISPONIBLE, erreur, estAdmin, estProprietaire, gereEvenements, serveur, texteErreur, user } from "/common.js";
 import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { compositionModele } from "/editeur-image.js";
-import { blocsReponses, BOT_ANCIEN, dateEtHeures, estBrouillon, etatPublication, ferme, heureFin, heures, lienDiscord, lienPermission, lireFormulaire, lirePublication, nomMembre, organises, proposerFin, repartir, SANS_PERMISSION, suivreDebut, titreComplet } from "/evenements-commun.js";
+import { installerAvance, recherche as compositionVoulue } from "/parametrage-avance.js";
+import { blocsReponses, BOT_ANCIEN, dateEtHeures, estBrouillon, etatPublication, ferme, groupes, heureFin, heures, lienDiscord, lienPermission, lireFormulaire, lirePublication, nomMembre, organises, proposerFin, SANS_PERMISSION, suivreDebut, titreComplet } from "/evenements-commun.js";
 import { formatDate, maintenant, murale, pourChamp, versSecondes } from "/fuseau.js";
 import { adresseModeles, dateSuivante, imagesDuModele, JOURS, momentHabituel, prochaineDate } from "/modeles-commun.js";
 
@@ -154,10 +155,12 @@ function ligne(e) {
   q(".gerer").setAttribute("aria-label", `Paramètres de ${e.titre}`);
   if (estBrouillon(e)) q(".autres").textContent = etatPublication(e);
   else {
-    const { presents, attente, compte } = repartir(e);
-    q(".compte-reponses").textContent = `${compte} présent${presents.length > 1 ? "s" : ""}`;
+    const { compte, attente, roles } = e.inscrits.tableau;
+    q(".compte-reponses").textContent = `${compte} présent${parseInt(compte, 10) > 1 ? "s" : ""}`;
     q(".autres").textContent = [
-      attente.length && `${attente.length} en attente`,
+      e.quotas && roles.map((g) => `${g.nom} ${g.compte}`).join(", "),
+      attente.lignes.length && `${attente.compte} en attente`,
+      e.inscrits.incomplet.length && `${e.inscrits.incomplet.length} sans rôle`,
       e.inscrits.absent.length && `${e.inscrits.absent.length} absent${e.inscrits.absent.length > 1 ? "s" : ""}`,
     ].filter(Boolean).join(", ");
   }
@@ -171,6 +174,8 @@ function carte(e) {
   if (e.image) q("img").src = e.image;
   q(".description").textContent = e.description;
   q(".organises").textContent = organises(e);
+  q(".composition").textContent = compositionVoulue(e);
+  q(".composition").hidden = !q(".composition").textContent;
   const remplacerReponses = (texte) =>
     q(".reponses").replaceWith(Object.assign(document.createElement("p"), { className: "muted petit", textContent: texte }));
   if (estModele(e)) {
@@ -183,15 +188,7 @@ function carte(e) {
   q("h3").textContent = titreComplet(e);
   q(".quand").textContent = dateEtHeures(e);
   if (estBrouillon(e)) remplacerReponses(etatPublication(e));
-  else {
-    const { presents, attente, compte } = repartir(e);
-    const { absent } = e.inscrits;
-    q(".reponses").append(...blocsReponses([
-      ["Présent", compte, presents],
-      ...(attente.length ? [["Liste d'attente", attente.length, attente]] : []),
-      ["Absent", absent.length, absent],
-    ]));
-  }
+  else q(".reponses").append(...blocsReponses(groupes(e)));
   const fini = ferme(e) && !estBrouillon(e);
   q(".gerer").href = `/evenements/${e.message}${fini ? "#inscriptions" : ""}`;
   q(".gerer").textContent = fini ? "Voir les inscrits" : "Gérer";
@@ -283,6 +280,7 @@ function proposerOnglet() {
 formulaire.onglet.addEventListener("change", aiderOnglet);
 
 const organisateurs = installerOrganisateurs($("organisateurs"));
+const avance = installerAvance($("avance"));
 let copie = null; // l'évènement à dupliquer
 let jourVoulu = null; // le jour cliqué dans le calendrier, « 2027-01-15 »
 // Ce qui remplit le formulaire : un modèle, l'évènement à dupliquer, ou rien.
@@ -312,12 +310,13 @@ function remplir() {
     ? "Son image sera reprise, avec le jour et le titre de cet évènement si elle vient de l'éditeur."
     : "Tu pourras créer son image juste après.";
   organisateurs.montrer(modele?.organisateurs?.length ? modele.organisateurs : [{ id: user.id, nom: user.name }]);
+  avance.montrer(modele || {});
   formulaire.debut.value = dateDeDepart(modele);
   proposerFin(formulaire, modele && (modele.message ? heureFin(modele) : modele.heureFin));
   if (!modele) return proposerOnglet();
   formulaire.titre.value = modele.titre;
   formulaire.description.value = modele.description;
-  formulaire.places.value = modele.places || "";
+  if (!modele.quotas) formulaire.places.value = modele.places || "";
   formulaire.onglet.checked = !!modele.onglet;
   aiderOnglet();
 }
@@ -347,7 +346,7 @@ async function ajouterImage(modele, evenement) {
 
 formulaire.addEventListener("submit", async (envoi) => {
   envoi.preventDefault();
-  const body = { ...lireFormulaire(formulaire), organisateurs: organisateurs.ids(), publierLe: lirePublication(formulaire) };
+  const body = { ...lireFormulaire(formulaire), ...avance.valeurs(), organisateurs: organisateurs.ids(), publierLe: lirePublication(formulaire) };
   const modele = modeleChoisi();
   bouton.disabled = true;
   $("formulaire-erreur").textContent = "";

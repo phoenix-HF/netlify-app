@@ -17,6 +17,9 @@ Les évènements se créent aussi sur la page **Évènements** du site. Les deux
 - **Fil** : le bot ouvre un fil sous l'évènement, nommé `05/01 Titre`. Son nom suit la date et le titre. Le bot y présente le rôle de l'évènement.
 - **Rôle temporaire** : le bot crée un rôle du même nom et le donne aux présents, pas à la liste d'attente. Il le supprime 48 h après la fin de l'évènement, ou 48 h après son annulation.
 - **Liste d'attente** : personne n'est inscrit d'office. Quand une place se libère, le bot mentionne la liste d'attente dans le fil, avec un bouton. Le premier qui clique prend la place.
+- **Questions** : si l'évènement en a (« Paramétrage avancé » sur le site), le bot les pose en privé après « Présent », avec des menus. Chaque choix est enregistré tout de suite. Le bouton « Mes réponses », sous l'évènement et dans le message privé, permet de compléter ou de changer.
+- **Plusieurs personnages** : chacun prend une place. Ceux qui ne trouvent pas de place attendent, et partent d'abord si le membre vient avec moins de personnages.
+- **Places par rôle** : un membre n'a de place qu'une fois son rôle donné. S'il ne répond pas, le bot le relance une fois en privé après 3 minutes. Un rôle complet a sa liste d'attente, et une place libérée n'est annoncée qu'à ceux qui attendent ce rôle. Changer de rôle rend la place.
 - **Organisateurs** : à la publication, le bot les inscrit et les prévient en privé. Ils comptent dans le maximum et se désinscrivent comme les autres. Dans Discord, l'organisateur est celui qui a créé l'évènement.
 - **Dates** : écrites en français, à l'heure du serveur, pour tous. Le fuseau se choisit sur le site, dans **Gérer le serveur** (Bruxelles-Paris d'office) ; il sert aussi aux heures tapées dans les commandes. Seul l'onglet « Évènements » de Discord suit la langue de chaque lecteur.
 - **Rappel** : une heure avant, le bot mentionne le rôle dans le fil et écrit à chaque présent. Un évènement publié moins d'une heure avant n'a pas de rappel.
@@ -33,7 +36,7 @@ Le site montre aussi l'évènement dans l'onglet « Évènements » du serveur D
 Le NAS n'est pas ouvert sur Internet : c'est toujours le bot qui appelle le site.
 
 - Un évènement créé sur le site reste un brouillon jusqu'à sa publication, à l'heure choisie ou à la main. Il est alors posté dans Discord avec le compte du bot, et ses changements suivent tout de suite. Le bot voit passer le message et prend l'évènement en charge.
-- À chaque inscription, le bot envoie la liste des inscrits au site (ID et pseudo Discord).
+- À chaque inscription, le bot envoie la liste des inscrits au site (ID, pseudo Discord et réponses aux questions).
 - Si le site ne répond pas, les inscriptions marchent quand même et sont envoyées plus tard.
 
 Il n'y a rien à régler dans `config.env`. Il faut par contre que `DISCORD_BOT_TOKEN` ait la même valeur sur Netlify et dans `config.env` : le bot prouve son identité au site avec une clé tirée de ce jeton, sans envoyer le jeton.

@@ -1,6 +1,7 @@
 // Page d'un modèle d'évènement (/evenements/modeles/:id, ou « nouveau ») : onglets Paramètres et Images.
 import { $, afficher, api, erreur, gereEvenements, serveur, texteErreur, user } from "/common.js";
 import { installerOrganisateurs } from "/choix-organisateurs.js";
+import { installerAvance } from "/parametrage-avance.js";
 import { adresseModeles, JOURS, momentHabituel, prochaineDate } from "/modeles-commun.js";
 import { installerOnglets } from "/onglets.js";
 import { avec, installerImages } from "/panneau-images.js";
@@ -11,6 +12,7 @@ const adresse = `${adresseModeles}/${id}`;
 const formulaire = $("formulaire");
 const organisateurs = installerOrganisateurs($("organisateurs"));
 organisateurs.montrer([]);
+const avance = installerAvance($("avance"));
 let modele;
 let formulaireTouche = false;
 
@@ -27,6 +29,7 @@ function montrer(m) {
   if (formulaireTouche) return;
   for (const champ of ["titre", "description", "places", "jour", "heure", "heureFin"]) formulaire[champ].value = m[champ] ?? "";
   formulaire.onglet.checked = m.onglet;
+  avance.montrer(m);
   organisateurs.montrer(m.organisateurs || []); // absents des premiers modèles
 }
 
@@ -56,6 +59,7 @@ formulaire.addEventListener("submit", (envoi) => {
     titre: f.titre.value,
     description: f.description.value,
     places: f.places.value ? Number(f.places.value) : null,
+    ...avance.valeurs(),
     onglet: f.onglet.checked,
     organisateurs: organisateurs.ids(),
     jour: f.jour.value ? Number(f.jour.value) : null,

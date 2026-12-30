@@ -21,6 +21,7 @@ document.body.insertAdjacentHTML("beforeend", `
         <legend>À qui</legend>
         <label class="case"><input type="checkbox" name="present"> <span></span></label>
         <label class="case"><input type="checkbox" name="attente"> <span></span></label>
+        <label class="case"><input type="checkbox" name="incomplet"> <span></span></label>
       </fieldset>
       <fieldset class="choix-mp">
         <legend>Quoi</legend>
@@ -39,7 +40,7 @@ document.body.insertAdjacentHTML("beforeend", `
 
 const formulaire = $("mp");
 const bouton = formulaire.querySelector("[type=submit]");
-const GROUPES = { present: "Participants", attente: "Liste d'attente" };
+const GROUPES = { present: "Participants", attente: "Liste d'attente", incomplet: "Rôle à choisir" };
 let adresse;
 let evenement;
 let enCours = false;
@@ -80,6 +81,7 @@ function preparer() {
     const n = evenement.inscrits[groupe].length;
     formulaire[groupe].disabled = !n;
     if (!n) formulaire[groupe].checked = false;
+    if (groupe === "incomplet") formulaire[groupe].closest("label").hidden = !n;
     formulaire[groupe].nextElementSibling.textContent = `${nom} (${n})`;
   }
   const rappel = formulaire.querySelector("[value=rappel]");

@@ -9,7 +9,7 @@ const bot = () => getStore({ name: "discord-bot", consistency: "strong" });
 const images = () => getStore({ name: "discord-evenements-images", consistency: "strong" });
 const cle = (serveur, message) => `${serveur}/${message}`;
 
-export const VIDE = { present: [], attente: [], absent: [] };
+export const VIDE = { present: [], attente: [], incomplet: [], absent: [] };
 
 export const getEvenement = (serveur, message) => definitions().get(cle(serveur, message), { type: "json" });
 export const saveEvenement = (e) => definitions().setJSON(cle(e.serveur, e.message), e);

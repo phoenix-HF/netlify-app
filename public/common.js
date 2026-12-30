@@ -37,6 +37,8 @@ const messages = {
   evenement_salon: "Le bot ne peut pas publier dans ce salon. Choisis-en un autre.",
   salon_a_choisir: "Aucun salon utilisable pour les évènements. Un admin doit en choisir un dans « Gérer le serveur ».",
   evenement_places: "Le maximum doit être un nombre entre 1 et 500. Laisse vide pour ne pas limiter.",
+  evenement_questions: "Ce paramétrage avancé n'est pas valable. Recharge la page.",
+  evenement_quotas: "Les places par rôle sont des nombres entre 0 et 500, avec au moins une place en tout.",
   evenement_ordre: "Cet ordre n'est pas valable. Recharge la page.",
   image_invalide: "Ce fichier n'est pas une image que Discord sait afficher (JPEG, PNG, GIF ou WebP).",
   image_trop_lourde: "Cette image dépasse 4 Mo.",
