@@ -17,8 +17,10 @@ export const saveGuildsIfMissing = (user) =>
   store().setJSON(user.id, document(user.guilds || []), { onlyIfNew: true })
     .catch((err) => console.error("Serveurs du membre non enregistrés", err));
 
+export const getGuildIds = async (discordId) => (await store().get(discordId, { type: "json" }))?.guilds || [];
+
 export async function isMember(discordId, guildId) {
-  return !!(await store().get(discordId, { type: "json" }))?.guilds.includes(guildId);
+  return (await getGuildIds(discordId)).includes(guildId);
 }
 
 // Efface la liste de ceux qui n'ont plus de session ni de compte Battle.net : elle ne sert plus à rien.

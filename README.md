@@ -194,6 +194,8 @@ Quand un membre s'inscrit à un évènement dans Discord, le bot demande au site
 
 Les données sont rangées dans Netlify Blobs sous l'ID Discord et visibles seulement par leur propriétaire ; les autres ne voient que les taux d'obtention, sans nom. Le token Battle.net n'est pas conservé : « Actualiser » repasse par Battle.net. Blizzard impose de rafraîchir ou d'effacer les données de joueur sous 30 jours : `battlenet-purge` efface chaque jour les comptes non actualisés depuis 29 jours.
 
+`battlenet-rappels` prévient avant : 5 jours, 3 jours et 1 jour avant l'effacement, le bot écrit en privé au membre avec un bouton **Actualiser Battle.net**. La fonction passe chaque soir à 17 h, 18 h et 19 h UTC ; les deux derniers passages ne servent qu'à rattraper un échec, et le magasin `battlenet-rappels` retient ce qui est déjà envoyé. Le texte se change dans **Gérer le serveur > Messages**. Il faut `DISCORD_BOT_TOKEN`, et que le membre partage un serveur avec le bot.
+
 ## Dev local
 
 ```

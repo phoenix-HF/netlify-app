@@ -15,6 +15,8 @@
     "expediteur": { "nom": "Nom de l'expéditeur", "exemple": "Romain" },
     "message": { "nom": "Message écrit", "exemple": "Pensez à prendre vos potions !" },
     "pseudo": { "nom": "Pseudo du joueur", "exemple": "Romain" },
+    "jours": { "nom": "Jours restants", "exemple": "dans 5 jours" },
+    "effacement": { "nom": "Date d'effacement", "exemple": "lundi 4 janvier 2027" },
     "hauts_faits": { "nom": "Un ou plusieurs hauts faits", "exemple": "ses derniers hauts faits" }
   },
   "messages": [
@@ -101,6 +103,12 @@
       "quand": "À la suite du message d'inscription ou de liste d'attente, une seule fois par personne, si son compte Battle.net n'est pas relié.",
       "variables": [],
       "texte": "👤 Tu as maintenant un compte sur notre site, lié à ton Discord. Relie ton compte Battle.net pour y retrouver tes personnages, tes montures et tes hauts faits."
+    },
+    {
+      "id": "mp_battlenet_rappel", "groupe": "mp", "nom": "Rappel d'actualiser Battle.net", "bouton": "🔄 Actualiser Battle.net",
+      "quand": "5 jours, 3 jours et 1 jour avant l'effacement des données Battle.net d'un membre, s'il ne les a pas actualisées.",
+      "variables": ["jours", "effacement"],
+      "texte": "🔄 Tes données Battle.net seront effacées de notre site **{jours}** ({effacement}). Blizzard ne nous permet pas de les garder plus longtemps sans actualisation.\nPour garder tes personnages, tes montures et tes hauts faits, clique sur le bouton : ça repart pour un mois."
     },
     {
       "id": "mp_desinscrit", "groupe": "mp", "nom": "Désinscription",

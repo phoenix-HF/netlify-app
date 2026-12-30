@@ -5,7 +5,8 @@ const store = () => getStore({ name: "battlenet-accounts", consistency: "strong"
 
 // Blizzard impose de rafraîchir ou supprimer les données de joueur sous 30 jours.
 const MAX_AGE_MS = 29 * 24 * 60 * 60 * 1000;
-const isExpired = (account) => Date.now() - Date.parse(account.updatedAt) > MAX_AGE_MS;
+export const expireLe = (account) => Date.parse(account.updatedAt) + MAX_AGE_MS;
+const isExpired = (account) => Date.now() > expireLe(account);
 
 export async function getAccount(discordId) {
   const account = await store().get(discordId, { type: "json" });
