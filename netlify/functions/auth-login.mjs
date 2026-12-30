@@ -27,7 +27,7 @@ export default async (req) => {
   const guildId = url.searchParams.get("guild_id");
   if (isWebhook && guildId) {
     const { user } = requireLogin(req);
-    if (!canManageGuild(user, guildId)) return new Response(null, { status: 302, headers: { Location: `/serveur.html?serveur=${encodeURIComponent(guildId)}&erreur=serveur_non_gere` } });
+    if (!canManageGuild(user, guildId)) return new Response(null, { status: 302, headers: { Location: `/serveur.html?serveur=${encodeURIComponent(guildId)}&erreur=serveur_non_gere#canaux` } });
     params.set("guild_id", guildId);
   }
   return new Response(null, {
