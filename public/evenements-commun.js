@@ -71,6 +71,8 @@ export function montrerReponses(dl, blocs) {
   }));
 }
 
+// Le début choisi, « 2027-01-15T21:00 », ou "" s'il manque le jour ou l'heure.
+const lireDebut = (f) => (f.jour.value && f.heure.value ? `${f.jour.value}T${f.heure.value}` : "");
 // L'heure de fin choisie : la première fois où il est cette heure après le début, donc le lendemain après minuit.
 function lireFin(debut, heure) {
   const jour = debut.slice(0, 10);
@@ -79,21 +81,35 @@ function lireFin(debut, heure) {
 }
 const DUREE = 3 * 3600; // proposée d'office
 export const heureFin = (e) => pourChamp(e.fin || e.debut + DUREE).slice(11);
+export function proposerDebut(f, debut) {
+  [f.jour.value, f.heure.value] = debut ? debut.split("T") : ["", ""];
+}
 // Tant que l'heure de fin n'a pas été choisie, elle suit le début.
 export function proposerFin(f, fin = "") {
   f.fin.dataset.choisie = fin ? "oui" : "";
-  f.fin.value = fin || (f.debut.value ? heureFin({ debut: versSecondes(f.debut.value) }) : "");
+  const [h, m] = f.heure.value.split(":");
+  f.fin.value = fin || (m ? `${String((Number(h) + DUREE / 3600) % 24).padStart(2, "0")}:${m}` : "");
 }
 export function suivreDebut(f) {
   f.fin.addEventListener("input", () => { f.fin.dataset.choisie = "oui"; });
-  f.debut.addEventListener("input", () => { if (!f.fin.dataset.choisie) proposerFin(f); });
+  f.heure.addEventListener("input", () => { if (!f.fin.dataset.choisie) proposerFin(f); });
+}
+// « Durée totale : 3 h 30, jusqu'au lendemain. », ou "" s'il manque une heure.
+export function ecrireDuree(f) {
+  if (!f.heure.value || !f.fin.value) return "";
+  // Sans jour, celui d'aujourd'hui ne sert qu'au calcul.
+  const debut = lireDebut(f) || `${pourChamp(Date.now() / 1000).slice(0, 10)}T${f.heure.value}`;
+  const minutes = Math.round((lireFin(debut, f.fin.value) - versSecondes(debut)) / 60);
+  const [h, m] = [Math.floor(minutes / 60), minutes % 60];
+  const duree = !h ? `${m} min` : `${h} h${m ? ` ${String(m).padStart(2, "0")}` : ""}`;
+  return `Durée totale : ${duree}${f.fin.value <= f.heure.value ? ", jusqu'au lendemain" : ""}.`;
 }
 
 export const lireFormulaire = (f) => ({
   titre: f.titre.value,
   description: f.description.value,
-  debut: versSecondes(f.debut.value),
-  fin: lireFin(f.debut.value, f.fin.value),
+  debut: versSecondes(lireDebut(f)),
+  fin: lireFin(lireDebut(f), f.fin.value),
   places: f.places.value ? Number(f.places.value) : null,
   onglet: f.onglet.checked,
 });

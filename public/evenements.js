@@ -1,19 +1,16 @@
 // Page « Évènements » : évènements à venir, antérieurs et modèles, en liste, en cartes ou sur un calendrier.
-// L'admin y crée un évènement, puis ouvre sa page de gestion (evenement.js).
+// Créer, dupliquer ou utiliser un modèle ouvre la page d'un nouvel évènement (evenement.js).
 import { $, afficher, api, BOT_INDISPONIBLE, erreur, estAdmin, estProprietaire, gereEvenements, serveur, texteErreur, user } from "/common.js";
-import { installerOrganisateurs } from "/choix-organisateurs.js";
-import { compositionModele } from "/editeur-image.js";
-import { installerAvance, recherche as compositionVoulue } from "/parametrage-avance.js";
-import { montrerReponses, BOT_ANCIEN, dateEtHeures, estBrouillon, etatPublication, ferme, groupes, heureFin, heures, lienDiscord, lienPermission, lireFormulaire, lirePublication, nomMembre, organises, proposerFin, SANS_PERMISSION, suivreDebut, titreComplet } from "/evenements-commun.js";
-import { formatDate, maintenant, murale, pourChamp, versSecondes } from "/fuseau.js";
+import { recherche as compositionVoulue } from "/parametrage-avance.js";
+import { montrerReponses, BOT_ANCIEN, dateEtHeures, estBrouillon, etatPublication, ferme, groupes, heures, lienDiscord, lienPermission, nomMembre, organises, titreComplet } from "/evenements-commun.js";
+import { formatDate, murale, pourChamp } from "/fuseau.js";
 import { actualiserPlanning, formulairePlanning, ouvrirPlanning } from "/planning.js";
-import { adresseModeles, dateSuivante, imagesDuModele, JOURS, momentHabituel, prochaineDate } from "/modeles-commun.js";
+import { adresseCreation, adresseModeles, JOURS, momentHabituel } from "/modeles-commun.js";
 
 const adresse = `/api/evenements/${serveur?.id}`;
 let evenements = [];
 let modeles = [];
 let salon = null; // celui de tous les évènements : { id, nom, prive }
-let ongletPermis = false;
 
 // ---- Filtre (dans l'adresse) et affichage (retenu dans le navigateur) ----
 
@@ -114,6 +111,8 @@ const cloner = (gabarit) => {
 };
 const estModele = (e) => !e.message;
 
+const ouvrirCreation = (depart) => { location.href = adresseCreation(depart); };
+
 // Boutons d'un évènement ou d'un modèle, les mêmes dans la liste (icônes) et sur les cartes (textes).
 function brancherActions(q, e) {
   if (estModele(e)) {
@@ -134,7 +133,7 @@ function brancherActions(q, e) {
   }
   q(".dupliquer").disabled = $("creer").hidden;
   q(".dupliquer").setAttribute("aria-label", `Dupliquer ${e.titre}`);
-  q(".dupliquer").addEventListener("click", () => ouvrirCreation({ copie: e }));
+  q(".dupliquer").addEventListener("click", () => ouvrirCreation({ copie: e.message }));
 }
 
 function ligne(e) {
@@ -255,112 +254,6 @@ function afficherCalendrier(elements) {
   $("jours").replaceChildren(...cases);
   $("mois-vide").hidden = trouves > 0;
 }
-
-// ---- Création ----
-
-const formulaire = $("formulaire");
-const bouton = formulaire.querySelector("[type=submit]");
-
-// L'onglet « Évènements » est visible de tout le serveur : coché d'office, sauf pour un salon privé.
-// Le dernier choix fait pour ce salon est repris.
-const cleOnglet = () => `onglet-evenements-${salon?.id}`;
-const salonPrive = () => !!salon?.prive;
-function aiderOnglet() {
-  const coche = formulaire.onglet.checked;
-  $("onglet-prive").hidden = !coche || !salonPrive();
-  $("onglet-permission").hidden = !coche || ongletPermis;
-  $("onglet-permission").firstElementChild.textContent = SANS_PERMISSION;
-  $("onglet-permission").lastElementChild.hidden = !estAdmin(serveur);
-  $("onglet-permission").lastElementChild.href = lienPermission(serveur.id);
-}
-function proposerOnglet() {
-  const dernier = localStorage.getItem(cleOnglet());
-  formulaire.onglet.checked = dernier ? dernier === "oui" : !salonPrive();
-  aiderOnglet();
-}
-formulaire.onglet.addEventListener("change", aiderOnglet);
-
-const organisateurs = installerOrganisateurs($("organisateurs"));
-const avance = installerAvance($("avance"));
-let copie = null; // l'évènement à dupliquer
-let jourVoulu = null; // le jour cliqué dans le calendrier, « 2027-01-15 »
-// Ce qui remplit le formulaire : un modèle, l'évènement à dupliquer, ou rien.
-const modeleChoisi = () => modeles.find((m) => m.id === formulaire.modele.value) || copie;
-
-// Date de départ, au format du champ. Un jour cliqué garde l'heure habituelle du modèle, ou 20 h.
-function dateDeDepart(modele) {
-  if (jourVoulu) {
-    const voulue = `${jourVoulu}T${modele?.heure || "20:00"}`;
-    // Aujourd'hui, si cette heure est passée : la prochaine heure pleine, ou à choisir s'il est trop tard.
-    if (versSecondes(voulue) * 1000 > Date.now()) return voulue;
-    const prochaine = pourChamp(Math.ceil((Date.now() + 1) / 3600000) * 3600);
-    return prochaine.startsWith(jourVoulu) ? prochaine : "";
-  }
-  const debut = modele && (modele.message ? dateSuivante(modele.debut) : prochaineDate(modele));
-  return debut ? pourChamp(debut) : "";
-}
-
-function remplir() {
-  const modele = modeleChoisi();
-  const id = formulaire.modele.value;
-  formulaire.reset();
-  formulaire.modele.value = id;
-  formulaire.debut.min = maintenant();
-  $("formulaire-erreur").textContent = "";
-  $("aide-image").textContent = modele?.image
-    ? "Son image sera reprise, avec le jour et le titre de cet évènement si elle vient de l'éditeur."
-    : "Tu pourras créer son image juste après.";
-  organisateurs.montrer(modele?.organisateurs?.length ? modele.organisateurs : [{ id: user.id, nom: user.name }]);
-  avance.montrer(modele || {});
-  formulaire.debut.value = dateDeDepart(modele);
-  proposerFin(formulaire, modele && (modele.message ? heureFin(modele) : modele.heureFin));
-  if (!modele) return proposerOnglet();
-  formulaire.titre.value = modele.titre;
-  formulaire.description.value = modele.description;
-  if (!modele.quotas) formulaire.places.value = modele.places || "";
-  formulaire.onglet.checked = !!modele.onglet;
-  aiderOnglet();
-}
-function ouvrirCreation({ modele = "", copie: aCopier = null, jour = null } = {}) {
-  copie = aCopier;
-  jourVoulu = jour;
-  $("dialogue-titre").textContent = copie ? "Dupliquer un évènement" : "Créer un évènement";
-  $("choix-modele").hidden = !modeles.length || !!copie;
-  formulaire.modele.replaceChildren(new Option("Aucun", ""), ...modeles.map((m) => new Option(m.titre, m.id)));
-  formulaire.modele.value = modele;
-  remplir();
-  $("dialogue-evenement").showModal();
-}
-suivreDebut(formulaire);
-formulaire.modele.addEventListener("change", remplir);
-$("creer").addEventListener("click", () => ouvrirCreation());
-
-// Le brouillon est déjà enregistré : un échec est dit sur sa page, où l'image peut être refaite. Renvoie son code, ou null.
-async function ajouterImage(modele, evenement) {
-  try {
-    if (modele.message) modele = { ...modele, composition: compositionModele(modele) };
-    const { body, aVerifier } = await imagesDuModele(modele, evenement);
-    await api(`${adresse}/${evenement.message}/image`, { method: "PUT", body });
-    return aVerifier ? "image_a_verifier" : null;
-  } catch { return "image_modele"; }
-}
-
-formulaire.addEventListener("submit", async (envoi) => {
-  envoi.preventDefault();
-  const body = { ...lireFormulaire(formulaire), ...avance.valeurs(), organisateurs: organisateurs.ids(), publierLe: lirePublication(formulaire) };
-  const modele = modeleChoisi();
-  bouton.disabled = true;
-  $("formulaire-erreur").textContent = "";
-  try {
-    const { evenement } = await api(adresse, { method: "POST", body });
-    if (!modele) localStorage.setItem(cleOnglet(), body.onglet ? "oui" : "non");
-    const refus = modele?.image || modele?.carre ? await ajouterImage(modele, evenement) : null;
-    location.href = `/evenements/${evenement.message}?${refus ? `erreur=${refus}` : "ok=brouillon_cree"}#parametres`;
-  } catch (err) {
-    $("formulaire-erreur").textContent = texteErreur(err.message);
-    bouton.disabled = false;
-  }
-});
 
 // ---- « Publier la semaine » : les brouillons d'une semaine et l'image de son planning, selon les jours choisis dans « Gérer le serveur » ----
 
@@ -528,7 +421,7 @@ function permissionsManquantes({ roles, fils, filsSalon }) {
 
 async function charger() {
   const [data, lus] = await Promise.all([api(adresse), api(adresseModeles).catch(() => null)]);
-  ({ evenements, salon, ongletPermis, semaine } = data);
+  ({ evenements, salon, semaine } = data);
   if (lus) ({ modeles } = lus);
   else erreur("modeles_indisponibles");
   const probleme = data.bot === "ok" ? (salon ? null : "sans_salon") : data.bot;
@@ -545,7 +438,6 @@ async function charger() {
   $("permissions-suivi").lastElementChild.href = lienPermission(serveur.id);
   $("bot-ancien").hidden = !estProprietaire || !!probleme || data.botAJour || !evenements.some((e) => !ferme(e) && !estBrouillon(e));
   $("bot-ancien").textContent = BOT_ANCIEN;
-  if ($("dialogue-evenement").open) aiderOnglet(); // la permission vient peut-être d'être donnée
   proposerOrganisateurs();
   afficherPage();
 }
@@ -571,14 +463,6 @@ else if (!(await gereEvenements)) {
   try {
     await charger();
     $("vue").hidden = false;
-    // Lien « Utiliser ce modèle » de la page d'un modèle.
-    const aUtiliser = modeles.find((m) => location.hash === `#utiliser-${m.id}`);
-    if (aUtiliser) {
-      history.replaceState(null, "", "#modeles");
-      ouvrirAdresse("modeles");
-      afficherPage();
-      if (!$("creer").hidden) ouvrirCreation({ modele: aUtiliser.id });
-    }
   } catch { erreur("evenements_indisponibles"); }
   $("chargement").hidden = true;
 }

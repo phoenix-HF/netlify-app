@@ -6,7 +6,7 @@ import { classer, commence, estId, lireTextes, messageEvenement } from "./_lib/e
 import {
   getEvenement, getInscrits, getOnglet, getVersionBot, listEvenements, saveEvenement, VIDE,
 } from "./_lib/evenements-store.mjs";
-import { effacerImages, recevoirImages, SANS_IMAGES } from "./_lib/images-evenement.mjs";
+import { changerImages, effacerImages } from "./_lib/images-evenement.mjs";
 import { avecOrganisateurs, lireOrganisateurs } from "./_lib/organisateurs.mjs";
 import { lireAvance, SANS_AVANCE } from "./_lib/questions.mjs";
 import { effacerOrganisation } from "./_lib/organisation-store.mjs";
@@ -15,29 +15,32 @@ import { codeDiscord, enPublication, publier } from "./_lib/publication.mjs";
 import { getSalon, retenirSalon } from "./_lib/salon-evenements.mjs";
 import { getSemaine } from "./_lib/semaine-store.mjs";
 import { envoiDuSite } from "./_lib/images.mjs";
-import { reglagesMessages } from "./_lib/textes-store.mjs";
+import { rediger } from "./_lib/textes.mjs";
+import { getTextes, reglagesMessages } from "./_lib/textes-store.mjs";
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
 // Évènements d'un serveur Discord, pour ses admins et les rôles choisis. Un évènement commence en brouillon, invisible dans Discord.
 // Il est publié sur demande, ou à l'heure prévue (publier-evenements.mjs). Le site publie et modifie le message avec le compte du bot ;
 // le bot du NAS le voit passer, prend l'évènement en charge et renvoie les inscrits (voir bot-evenements.mjs).
-// GET    /api/evenements/:serveur                  { bot, botAJour, ongletPermis, suivi, salon, semaine, evenements }
+// GET    /api/evenements/:serveur                  { bot, botAJour, ongletPermis, suivi, salon, semaine, evenements, aide }
+//   aide : la ligne sous un évènement dans Discord, pour l'aperçu
 //   suivi : { roles, fils } : le bot a la permission sur le serveur ; filsSalon : aussi dans le salon des évènements
 //   salon : { id, nom, prive }, celui de tous les évènements du serveur ; null s'il reste à choisir, ou si ce membre ne le voit pas
 // POST   /api/evenements/:serveur                  { titre, description, debut, fin, places, questions, quotas, faction, onglet, organisateurs, publierLe } crée un brouillon
 //   publierLe : heure de publication, en secondes ; null : pas de publication automatique
 //   questions, quotas, faction : le paramétrage avancé, voir lireAvance() dans questions.mjs
 //   organisateurs : [id…] de membres du serveur ; sans ce champ, celui qui crée l'évènement
-// GET    /api/evenements/:serveur/:message         { evenement, botAJour } ; evenement.discord : { id, erreur } dans l'onglet « Évènements »
+// GET    /api/evenements/:serveur/:message         { evenement, botAJour, aide } ; evenement.discord : { id, erreur } dans l'onglet « Évènements »
 //   { publie: ID du message } si c'était un brouillon, publié depuis
 // PATCH  /api/evenements/:serveur/:message         { titre, description, debut, fin, places, questions, quotas, faction } et/ou { ordre: [id…] } et/ou { onglet: true | false } et/ou { organisateurs: [id…] }
 //   brouillon : pas d'ordre, mais { publierLe }
 // DELETE /api/evenements/:serveur/:message         annule, ou efface un brouillon
 // POST   /api/evenements/:serveur/:message/publier publie un brouillon tout de suite ; { evenement }, ou { publie } s'il l'était déjà
-// PUT    /api/evenements/:serveur/:message/image   formulaire { image, couverture, carre, composition }, ou { carre } seul ; DELETE les retire
+// PUT    /api/evenements/:serveur/:message/image   formulaire { image, couverture, carre, composition }, avec seulement les images qui changent
+// DELETE /api/evenements/:serveur/:message/image   retire les trois ; avec ?format=image, couverture ou carre : celle-là seulement
 //   image : celle du message dans le salon. couverture : la même au format des évènements Discord (5:2). carre : celle du planning de la semaine.
-//   composition : ce que l'éditeur du site relit pour modifier l'image plus tard ; absente si l'image a été envoyée toute faite.
+//   composition : ce que l'éditeur du site relit pour modifier l'image plus tard ; { image, couverture, carre }, sans celles envoyées toutes faites.
 const CHAMPS = ["titre", "description", "debut", "fin", "places", ...Object.keys(SANS_AVANCE)];
 const DUREE_MAX = 24 * 3600; // le site demande une heure de fin, pas une date
 const VERSION_BOT = 10; // première version du bot qui connaît toutes les nouveautés du site
@@ -72,13 +75,15 @@ function lirePublication({ publierLe = null }, debut, ancienne = null) {
   return { champs: { publierLe } };
 }
 
+const lireAide = async (serveur) => rediger("evenement_aide", await getTextes(serveur));
+
 const vueBrouillon = ({ enPublication: verrou, ...b }) => ({ ...b, inscrits: classer(b, VIDE), discord: vueOnglet() });
 
 // Ce qui ne touche que le site : rien n'est encore dans Discord.
 async function gererBrouillon(req, { brouillon, etag }, { body, pourImage, pourPublier, version }) {
   const { serveur, message, publie } = brouillon;
   if (publie) return req.method === "GET" || pourPublier ? json({ publie }) : json({ error: "deja_publie" }, 409);
-  const montrer = async (b) => json({ evenement: vueBrouillon((await avecOrganisateurs([b], serveur))[0]), botAJour: version >= VERSION_BOT });
+  const montrer = async (b) => json({ evenement: vueBrouillon((await avecOrganisateurs([b], serveur))[0]), botAJour: version >= VERSION_BOT, ...(req.method === "GET" && { aide: await lireAide(serveur) }) });
   if (req.method === "GET") return montrer(brouillon);
   if (pourPublier) {
     const { error, status, ...fait } = await publier(serveur, message);
@@ -94,7 +99,7 @@ async function gererBrouillon(req, { brouillon, etag }, { body, pourImage, pourP
 
   let champs;
   if (pourImage) {
-    const recu = req.method === "PUT" ? await recevoirImages(req) : { champs: SANS_IMAGES };
+    const recu = await changerImages(req, brouillon);
     if (recu.error) return json({ error: recu.error }, recu.status);
     champs = recu.champs;
   } else {
@@ -133,11 +138,11 @@ export default async (req, context) => {
   const complet = async (e) => ({ ...e, inscrits: classer(e, await getInscrits(serveur, e.message)) });
 
   if (req.method === "GET" && !message) {
-    const [{ bot, salons, onglet = false, suivi = {} }, publies, brouillons, version, idSalon, semaine] = await Promise.all([lireSalons(), listEvenements(serveur), listBrouillons(serveur), getVersionBot(), getSalon(serveur), getSemaine(serveur)]);
+    const [{ bot, salons, onglet = false, suivi = {} }, publies, brouillons, version, idSalon, semaine, aide] = await Promise.all([lireSalons(), listEvenements(serveur), listBrouillons(serveur), getVersionBot(), getSalon(serveur), getSemaine(serveur), lireAide(serveur)]);
     const liste = [...brouillons, ...publies];
     const visibles = acces === "admin" ? liste : liste.filter((e) => salons.some((s) => s.id === e.salon));
     const salon = salons.find((s) => s.id === idSalon) || null;
-    return json({ bot, botAJour: version >= VERSION_BOT, ongletPermis: onglet, suivi: { ...suivi, filsSalon: !!salon?.fils }, salon, semaine, evenements: await avecOrganisateurs(await Promise.all(visibles.map((e) => (e.etat === "brouillon" ? vueBrouillon(e) : complet(e)))), serveur) });
+    return json({ bot, botAJour: version >= VERSION_BOT, ongletPermis: onglet, suivi: { ...suivi, filsSalon: !!salon?.fils }, salon, semaine, aide, evenements: await avecOrganisateurs(await Promise.all(visibles.map((e) => (e.etat === "brouillon" ? vueBrouillon(e) : complet(e)))), serveur) });
   }
 
   // Un autre site ne peut pas envoyer de JSON sans pré-vérification CORS ; envoiDuSite() s'occupe du formulaire.
@@ -176,14 +181,14 @@ export default async (req, context) => {
   if (lu) return gererBrouillon(req, lu, { body, pourImage, pourPublier, version: await getVersionBot() });
   if (pourPublier) return json({ publie: message });
   if (req.method === "GET") {
-    const [[evenement], version, onglet] = await Promise.all([complet(ancien).then((e) => avecOrganisateurs([e], serveur)), getVersionBot(), getOnglet(serveur, message)]);
-    return json({ evenement: { ...evenement, discord: vueOnglet(onglet) }, botAJour: version >= VERSION_BOT });
+    const [[evenement], version, onglet, aide] = await Promise.all([complet(ancien).then((e) => avecOrganisateurs([e], serveur)), getVersionBot(), getOnglet(serveur, message), lireAide(serveur)]);
+    return json({ evenement: { ...evenement, discord: vueOnglet(onglet) }, botAJour: version >= VERSION_BOT, aide });
   }
   if (ancien.etat !== "ouvert" || commence(ancien)) return json({ error: "evenement_ferme" }, 409);
 
   let champs = {};
   if (pourImage) {
-    const recu = req.method === "PUT" ? await recevoirImages(req) : { champs: SANS_IMAGES };
+    const recu = await changerImages(req, ancien);
     if (recu.error) return json({ error: recu.error }, recu.status);
     champs = recu.champs;
   } else if (req.method === "DELETE") {

@@ -59,7 +59,7 @@ const messages = {
   modeles_pleins: "Il y a déjà 50 modèles. Supprimes-en un avant d'en ajouter.",
   modeles_indisponibles: "Les modèles d'évènement sont indisponibles pour le moment.",
   modele_sans_image: "Le modèle n'a pas pu être enregistré avec son image. Réessaie.",
-  image_modele: "Évènement enregistré, mais son image n'a pas pu être ajoutée. Ajoute-la dans la page de l'évènement, à côté des paramètres.",
+  image_modele: "Évènement enregistré, mais son image n'a pas pu être ajoutée. Ajoute-la dans l'onglet « Images ».",
   image_a_verifier: "Une image ou une icône du modèle n'est plus dans la bibliothèque : vérifie le jour et le titre écrits sur l'image.",
   evenement_change: "Cet évènement vient d'être modifié par quelqu'un d'autre. Recharge la page.",
   semaine_reservee: "Seuls les admins du serveur peuvent choisir ces jours.",
@@ -137,7 +137,9 @@ const params = new URLSearchParams(location.search);
 if (params.has("erreur")) erreur(params.get("erreur"), params.get("detail"));
 if (params.has("ok")) afficher("succes", succes[params.get("ok")] || "C'est fait.");
 const serveurDemande = params.get("serveur");
-if (params.size) history.replaceState(null, "", location.pathname + location.hash);
+// Les autres paramètres restent dans l'adresse : la page qui les lit les retrouve si elle est rechargée.
+for (const lu of ["erreur", "detail", "ok", "serveur"]) params.delete(lu);
+if (location.search) history.replaceState(null, "", location.pathname + (params.size ? `?${params}` : "") + location.hash);
 
 export async function api(path, { method = "GET", body } = {}) {
   const res = await fetch(path, {

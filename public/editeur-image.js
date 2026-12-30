@@ -1,5 +1,7 @@
-// Éditeur de l'image d'un évènement : un fond, des textes et des icônes, posés sur les deux formats de Discord et sur l'image carrée du planning.
+// Éditeur des images d'un évènement : un fond, des textes et des icônes, posés sur les deux formats de Discord et sur l'image carrée du planning.
+// Il s'ouvre sur un format, ou sur les trois pour les créer ensemble. Ensuite, chaque image a sa propre composition.
 import { $, erreur, texteErreur } from "/common.js";
+import { compositionsDe } from "/compositions.js";
 import { formatDate } from "/fuseau.js";
 import { adresseImage, adresseLogo, ajouter, exporter, FORMATS, lireBibliotheque, TYPES_IMAGES } from "/images-commun.js";
 
@@ -101,18 +103,18 @@ export function recadrer(image, format) {
 document.body.insertAdjacentHTML("beforeend", `
   <dialog id="editeur" class="dialogue dialogue-editeur" aria-labelledby="editeur-titre">
     <div class="dialogue-entete">
-      <h2 id="editeur-titre">Image de l'évènement</h2>
+      <h2 id="editeur-titre"></h2>
       <button id="editeur-fermer" class="fermer" type="button" aria-label="Fermer">×</button>
     </div>
     <div class="editeur">
       <div class="editeur-toiles">
         ${NOMS_FORMATS.map((f) => `
-        <figure class="format-${f}">
+        <figure id="figure-${f}" class="format-${f}">
           <figcaption>${FORMATS[f].nom}</figcaption>
           <canvas id="toile-${f}" width="${FORMATS[f].largeur}" height="${FORMATS[f].hauteur}" tabindex="0"
             aria-label="${FORMATS[f].nom}. Flèches du clavier pour déplacer l'élément choisi."></canvas>
         </figure>`).join("")}
-        <p class="muted petit">Clique sur un élément pour le choisir, puis glisse-le. Glisse le fond pour le recadrer. Chaque format garde ses propres positions. Le planning écrit lui-même le jour et le titre : son image carrée n'a que le fond, sauf si tu coches un élément pour elle.</p>
+        <p class="muted petit">Clique sur un élément pour le choisir, puis glisse-le. Glisse le fond pour le recadrer. <span id="editeur-aide-formats">Chaque format garde ses propres positions.</span> <span id="editeur-aide-carre">Le planning écrit lui-même le jour et le titre : son image n'a que le fond, sauf si tu coches un élément pour elle.</span></p>
       </div>
       <div class="editeur-panneau">
         <section>
@@ -129,7 +131,7 @@ document.body.insertAdjacentHTML("beforeend", `
     </div>
     <p id="editeur-erreur" class="erreur partage-etat" role="alert"></p>
     <div class="partage-actions">
-      <button id="editeur-enregistrer" class="btn discord" type="button">Enregistrer l'image</button>
+      <button id="editeur-enregistrer" class="btn discord" type="button">Enregistrer</button>
       <button id="editeur-annuler" class="btn secondaire" type="button">Annuler</button>
     </div>
   </dialog>
@@ -155,6 +157,7 @@ const toiles = Object.fromEntries(NOMS_FORMATS.map((f) => [f, $(`toile-${f}`)]))
 const images = new Map(); // adresse → image chargée, ou null si elle n'existe plus
 let bibliotheque;
 let composition;
+let ouverts = NOMS_FORMATS; // les formats en cours de modification
 let choisi = null; // le calque en cours de réglage ; null : le fond
 let cadres = {};
 let guide = null; // format dont l'élément déplacé est aimanté au centre
@@ -180,7 +183,7 @@ async function preparerImages() {
 const aEnregistrer = () => JSON.stringify(composition, (cle, valeur) => (cle === "adresse" ? undefined : valeur));
 
 function dessinerToiles() {
-  for (const format of NOMS_FORMATS) {
+  for (const format of ouverts) {
     const ctx = toiles[format].getContext("2d");
     const { largeur: L, hauteur: H } = FORMATS[format];
     cadres[format] = dessiner(ctx, format, composition, images);
@@ -262,8 +265,8 @@ function reglagesFond() {
   }
   return [
     el("h3", { textContent: "Fond" }), el("p", { className: "muted petit", textContent: nom || "" }), actions,
-    ...(fond.image && !perdu ? NOMS_FORMATS.map((f) =>
-      champ(`Zoom : ${FORMATS[f].nom}`, curseur(fond[f].zoom, 1, 3), (c) => { fond[f].zoom = Number(c.value); })) : []),
+    ...(fond.image && !perdu ? ouverts.map((f) =>
+      champ(ouverts.length > 1 ? `Zoom : ${FORMATS[f].nom}` : "Zoom", curseur(fond[f].zoom, 1, 3), (c) => { fond[f].zoom = Number(c.value); })) : []),
   ];
 }
 
@@ -290,14 +293,14 @@ function reglagesCalque(c) {
       el("a", { href: "/bibliotheque", target: "_blank", textContent: "bibliothèque" }), "."));
   }
   const { min, max } = TAILLES[c.type];
-  blocs.push(el("p", { className: "muted petit", textContent: "Taille dans chaque format. Décoche un format pour ne pas y afficher cet élément." }));
-  for (const f of NOMS_FORMATS) {
+  blocs.push(el("p", { className: "muted petit", textContent: ouverts.length > 1 ? "Taille dans chaque format. Décoche un format pour ne pas y afficher cet élément." : "Règle la taille de cet élément, ou décoche-le pour ne pas l'afficher." }));
+  for (const f of ouverts) {
     const taille = curseur(c[f].taille, min, max);
     taille.disabled = !c[f].visible;
     taille.setAttribute("aria-label", `Taille : ${FORMATS[f].nom}`);
     const visible = champ("", el("input", { type: "checkbox", checked: c[f].visible }), (i) => { c[f].visible = i.checked; taille.disabled = !i.checked; });
     visible.className = "case";
-    visible.append(FORMATS[f].nom);
+    visible.append(ouverts.length > 1 ? FORMATS[f].nom : "Afficher");
     taille.addEventListener("input", () => { c[f].taille = Number(taille.value); dessinerToiles(); });
     blocs.push(el("div", { className: "format-calque" }, visible, taille));
   }
@@ -491,6 +494,7 @@ function compositionDeBase(sujet) {
 }
 
 async function ajouterCalque(calque) {
+  if (ouverts.length === 1) calque[ouverts[0]].visible = true; // même sur l'image carrée
   composition.calques.push(calque);
   await preparerImages();
   choisir(calque);
@@ -518,24 +522,24 @@ $("editeur-enregistrer").addEventListener("click", async ({ currentTarget: bouto
   try {
     await preparerImages();
     retenirMots(composition, sujet);
-    const code = await enregistrer(await formulaireImages());
+    const code = await enregistrer(await formulaireImages(ouverts));
     if (code) throw new Error(code);
     editeur.close();
   } catch (err) { $("editeur-erreur").textContent = texteErreur(err.message); }
   bouton.disabled = false;
 });
 
-async function formulaireImages() {
-  const [salon, couverture, carre] = await Promise.all(NOMS_FORMATS.map((f) => {
-    const toile = nouvelleToile(f);
-    dessiner(toile.getContext("2d"), f, composition, images);
-    return exporter(toile);
-  }));
+function rendre(format) {
+  const toile = nouvelleToile(format);
+  dessiner(toile.getContext("2d"), format, composition, images);
+  return exporter(toile);
+}
+async function formulaireImages(formats) {
   const body = new FormData();
-  body.append("image", salon);
-  body.append("couverture", couverture);
-  body.append("carre", carre);
-  body.append("composition", aEnregistrer());
+  const fichiers = await Promise.all(formats.map(rendre));
+  formats.forEach((f, i) => body.append(FORMATS[f].cle, fichiers[i]));
+  const enregistree = JSON.parse(aEnregistrer());
+  body.append("composition", JSON.stringify(Object.fromEntries(formats.map((f) => [FORMATS[f].cle, enregistree]))));
   return body;
 }
 
@@ -548,35 +552,44 @@ export async function chargerOutils() {
   return bibliotheque;
 }
 
-// La composition d'un évènement, prête à servir de modèle : elle sait quels mots sont son jour et son titre.
+// Les compositions d'un évènement, prêtes à servir de modèle : elles savent quels mots sont son jour et son titre.
 export function compositionModele(evenement) {
-  const copie = structuredClone(evenement.composition);
-  if (copie) retenirMots(copie, evenement);
-  return copie;
+  const copies = structuredClone(compositionsDe(evenement.composition));
+  for (const c of Object.values(copies)) if (c) retenirMots(c, evenement);
+  return copies;
 }
 
-// Redessine la composition d'un modèle avec le jour et le titre d'un évènement, sans ouvrir l'éditeur.
-// Renvoie le formulaire à envoyer, ou null si une de ses images n'est plus dans la bibliothèque.
-export async function imagePour(compositionDuModele, evenement) {
-  await chargerOutils();
+// Redessine une image d'un modèle avec le jour et le titre d'un évènement, sans ouvrir l'éditeur. À faire après chargerOutils().
+// Renvoie { image, composition }, ou null si une de ses images n'est plus dans la bibliothèque.
+export async function imagePour(compositionDuModele, format, evenement) {
   composition = completer(structuredClone(compositionDuModele));
   remplacerMots(composition, evenement);
   await preparerImages();
   const { fond, calques } = composition;
   const attendues = [...(fond.image ? [fond] : []), ...calques.filter((c) => c.type === "icone")];
-  return attendues.every((c) => images.get(c.adresse)) ? formulaireImages() : null;
+  if (!attendues.every((c) => images.get(c.adresse))) return null;
+  return { image: await rendre(format), composition: JSON.parse(aEnregistrer()) };
 }
 
-// envoyer(formulaire) enregistre l'image et renvoie un code d'erreur, ou null.
-export async function ouvrirEditeur(evenement, envoyer) {
+// formats : ceux à modifier. envoyer(formulaire) enregistre leurs images et renvoie un code d'erreur, ou null.
+export async function ouvrirEditeur(evenement, formats, envoyer) {
   try {
     await chargerOutils();
   } catch { return erreur("bibliotheque_indisponible"); }
   enregistrer = envoyer;
   sujet = evenement;
-  composition = evenement.composition ? completer(structuredClone(evenement.composition)) : compositionDeBase(evenement);
+  ouverts = formats;
+  // Une image qui n'a pas de composition commence avec celle d'une autre, s'il y en a une.
+  const compositions = compositionsDe(evenement.composition);
+  const reprise = compositions[FORMATS[formats[0]].cle] || Object.values(compositions).find(Boolean);
+  composition = reprise ? completer(structuredClone(reprise)) : compositionDeBase(evenement);
   depart = aEnregistrer();
   await preparerImages();
+  const seul = formats.length === 1;
+  $("editeur-titre").textContent = seul ? `Image : ${FORMATS[formats[0]].nom}` : "Images de l'évènement";
+  for (const f of NOMS_FORMATS) $(`figure-${f}`).hidden = !formats.includes(f);
+  $("editeur-aide-formats").hidden = seul;
+  $("editeur-aide-carre").hidden = !formats.includes("carre");
   $("ajouter-logo").disabled = !adresseLogo(bibliotheque);
   $("ajouter-logo").title = adresseLogo(bibliotheque) ? "" : "Le serveur Discord n'a pas d'icône. Choisis un logo dans la bibliothèque.";
   $("editeur-erreur").textContent = "";

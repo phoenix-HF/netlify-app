@@ -1,17 +1,22 @@
-// Page d'un évènement (/evenements/:message) : onglets Inscriptions, Organisation, Paramètres (avec les images), Paramétrage avancé, Notes et Feedback.
+// Page d'un évènement (/evenements/:message) : onglets Inscriptions, Organisation, Paramètres, Images, Paramétrage avancé, Notes et Feedback.
+// /evenements/nouveau est la même page, vide ou remplie avec un modèle ou un évènement à dupliquer : l'évènement est créé quand on l'enregistre.
 import { $, afficher, api, erreur, estAdmin, estProprietaire, gereEvenements, serveur, texteErreur, user } from "/common.js";
 import { installerAvance, recherche } from "/parametrage-avance.js";
-import { montrerReponses, BOT_ANCIEN, dateEtHeures, details, estBrouillon, etatPublication, ferme, heureFin, images, lienDiscord, lienOnglet, lienPermission, lireFormulaire, lirePublication, nomMembre, proposerFin, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
-import { pourChamp } from "/fuseau.js";
+import { dessinerEvenement } from "/apercu-discord.js";
+import { montrerReponses, BOT_ANCIEN, dateEtHeures, details, ecrireDuree, estBrouillon, etatPublication, ferme, heureFin, images, lienDiscord, lienOnglet, lienPermission, lireFormulaire, lirePublication, nomMembre, proposerDebut, proposerFin, SANS_PERMISSION, suivreDebut, titreComplet } from "/evenements-commun.js";
+import { maintenant, pourChamp, versSecondes } from "/fuseau.js";
 import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { compositionModele } from "/editeur-image.js";
-import { adresseModeles, copierImages } from "/modeles-commun.js";
+import { adresseModeles, aDesImages, copierImages, dateSuivante, imagesDuModele, prochaineDate } from "/modeles-commun.js";
 import { ouvrirMp } from "/envoi-mp.js";
 import { installerOnglets } from "/onglets.js";
 import { installerOrganisation } from "/organisation.js";
 import { avec, installerImages } from "/panneau-images.js";
 
-const adresse = `/api/evenements/${serveur?.id}/${location.pathname.split("/")[2]}`;
+const id = location.pathname.split("/")[2];
+const nouveau = id === "nouveau";
+const adresseServeur = `/api/evenements/${serveur?.id}`;
+const adresse = `${adresseServeur}/${id}`;
 const adresseMp = adresse.replace("/evenements/", "/messages/");
 const formulaire = $("formulaire");
 const organisateurs = installerOrganisateurs($("organisateurs"));
@@ -21,6 +26,7 @@ let evenement;
 let presents = []; // l'ordre affiché, pas encore enregistré s'il diffère de celui de l'évènement
 let formulaireTouche = false;
 let ouvrirOnglet;
+let aide = ""; // la ligne sous l'évènement dans Discord
 
 const ordreChange = () => presents.some((m, i) => m.id !== evenement.inscrits.present[i]?.id);
 
@@ -190,7 +196,7 @@ function montrer(e, { garderOrdre = false } = {}) {
   $("onglet-permission").href = lienPermission(e.serveur);
   if (!formulaireTouche) {
     formulaire.titre.value = e.titre;
-    formulaire.debut.value = pourChamp(e.debut);
+    proposerDebut(formulaire, pourChamp(e.debut));
     proposerFin(formulaire, heureFin(e));
     formulaire.description.value = e.description;
     formulaire.places.value = e.places || "";
@@ -202,6 +208,17 @@ function montrer(e, { garderOrdre = false } = {}) {
   for (const champ of formulaire.elements) champ.disabled = estFerme;
   avance.bloquer(estFerme);
   afficherInscrits();
+  apercevoir();
+}
+
+// L'aperçu suit ce qui est tapé, avant même d'être enregistré.
+function apercevoir() {
+  const f = formulaire;
+  $("duree").textContent = ecrireDuree(f);
+  $("apercu").replaceChildren(dessinerEvenement({
+    titre: f.titre.value, description: f.description.value, jour: f.jour.value, heure: f.heure.value, fin: f.fin.value,
+    places: Number(f.places.value) || null, ...avance.valeurs(), aide, image: (evenement || depart)?.image, annule: evenement?.etat === "annule",
+  }, evenement && !estBrouillon(evenement) ? evenement : null));
 }
 
 // Envoie un changement, montre le résultat et le dit. Renvoie le code d'erreur, ou null.
@@ -216,9 +233,9 @@ async function envoyer(chemin, options, message, garderOrdre = true) {
 }
 
 const montrerImages = installerImages($("images"), {
-  aide: "Aucune image. Elle s'affiche en grand sous l'évènement dans Discord.",
+  aide: "Aucune image pour le moment. Crée les trois ensemble, puis change celles que tu veux séparément.",
   sujet: () => evenement,
-  envoyer: (options, message) => envoyer("/image", options, message),
+  envoyer,
 });
 
 $("ordre-annuler").addEventListener("click", () => montrer(evenement));
@@ -228,7 +245,8 @@ $("ordre-enregistrer").addEventListener("click", ({ currentTarget }) => avec(cur
 }));
 
 // Le paramétrage avancé est dans un autre onglet, mais fait partie du même formulaire : les deux s'enregistrent ensemble.
-for (const bloc of [formulaire, $("avance")]) bloc.addEventListener("input", () => { formulaireTouche = true; });
+for (const bloc of [formulaire, $("panneau-avance")]) bloc.addEventListener("input", () => { formulaireTouche = true; apercevoir(); });
+suivreDebut(formulaire);
 // Le navigateur ne peut pas montrer un champ à corriger dans un onglet fermé.
 $("vue").addEventListener("invalid", () => {
   const panneau = [...formulaire.elements].find((c) => c.matches(":invalid")).closest("[role=tabpanel]");
@@ -242,9 +260,135 @@ async function enregistrer() {
   if (code) for (const id of ["formulaire-erreur", "avance-erreur"]) $(id).textContent = texteErreur(code);
   return code;
 }
+
+// ---- Nouvel évènement ----
+
+const demande = new URLSearchParams(location.search); // modele, copie ou jour, voir adresseCreation()
+let modeles = [];
+let depart = null; // ce qui remplit la page : un modèle, l'évènement à dupliquer, ou null
+let salon = null; // celui des évènements : { id, nom, prive }
+let ongletPermis = true;
+
+// L'onglet « Évènements » est visible de tout le serveur : coché d'office, sauf pour un salon privé.
+// Le dernier choix fait pour ce salon est repris.
+const cleOnglet = () => `onglet-evenements-${salon?.id}`;
+function aiderOnglet() {
+  const coche = formulaire.onglet.checked;
+  $("onglet-prive").hidden = !coche || !salon?.prive;
+  $("onglet-manque").hidden = !coche || ongletPermis;
+  $("onglet-manque").firstElementChild.textContent = SANS_PERMISSION;
+  $("onglet-manque").lastElementChild.hidden = !estAdmin(serveur);
+  $("onglet-manque").lastElementChild.href = lienPermission(serveur.id);
+}
+
+// Date de départ, « 2027-01-15T20:00 » ou "". Un jour choisi dans le calendrier garde l'heure habituelle du modèle, ou 20 h.
+function dateDeDepart() {
+  const jour = demande.get("jour");
+  if (/^\d{4}-\d{2}-\d{2}$/.test(jour)) {
+    const voulue = `${jour}T${depart?.heure || "20:00"}`;
+    // Aujourd'hui, si cette heure est passée : la prochaine heure pleine, ou à choisir s'il est trop tard.
+    if (versSecondes(voulue) * 1000 > Date.now()) return voulue;
+    const prochaine = pourChamp(Math.ceil((Date.now() + 1) / 3600000) * 3600);
+    return prochaine.startsWith(jour) ? prochaine : "";
+  }
+  const debut = depart && (depart.message ? dateSuivante(depart.debut) : prochaineDate(depart));
+  return debut ? pourChamp(debut) : "";
+}
+
+function remplir() {
+  const f = formulaire;
+  f.titre.value = depart?.titre || "";
+  f.description.value = depart?.description || "";
+  f.places.value = (!depart?.quotas && depart?.places) || "";
+  avance.montrer(depart || {});
+  organisateurs.montrer(depart?.organisateurs?.length ? depart.organisateurs : [{ id: user.id, nom: user.name }]);
+  proposerDebut(f, dateDeDepart());
+  proposerFin(f, depart ? (depart.message ? heureFin(depart) : depart.heureFin || "") : "");
+  const dernier = localStorage.getItem(cleOnglet());
+  f.onglet.checked = depart ? !!depart.onglet : dernier ? dernier === "oui" : !salon?.prive;
+  aiderOnglet();
+  $("images-plus-tard").firstElementChild.textContent = depart && aDesImages(depart)
+    ? "Les images seront reprises quand tu enregistres l'évènement, avec son jour et son titre si elles viennent de l'éditeur."
+    : "Enregistre d'abord l'évènement : ses images reprennent son titre et son jour.";
+  formulaireTouche = false;
+  apercevoir();
+}
+
+async function preparerNouveau() {
+  const copie = demande.get("copie");
+  const lire = (message) => api(`${adresseServeur}/${encodeURIComponent(message)}`);
+  const [data, lus, source] = await Promise.all([
+    api(adresseServeur), api(adresseModeles).catch(() => null),
+    copie && lire(copie).then((r) => (r.publie ? lire(r.publie) : r)).catch(() => null),
+  ]);
+  ({ aide, salon, ongletPermis } = data);
+  if (lus) ({ modeles } = lus);
+  if (!lus) erreur("modeles_indisponibles");
+  if (copie && !source) erreur("evenement_introuvable");
+  document.title = "Nouvel évènement · Dashboard";
+  $("titre").textContent = copie ? "Dupliquer un évènement" : "Nouvel évènement";
+  $("quand").textContent = "Il sera créé quand tu l'enregistres, en brouillon : rien ne part dans Discord avant sa publication.";
+  $("actions").hidden = $("images").hidden = true;
+  $("publication").hidden = $("images-plus-tard").hidden = false;
+  for (const nom of ["inscriptions", "organisation", "notes", "feedback"]) {
+    const onglet = document.querySelector(`[data-onglet="${nom}"]`);
+    onglet.hidden = onglet.disabled = true;
+  }
+  formulaire.jour.min = maintenant().slice(0, 10);
+  const choix = $("choix-modele").querySelector("select");
+  $("choix-modele").hidden = !modeles.length || !!copie;
+  choix.append(new Option("Aucun", ""), ...modeles.map((m) => new Option(m.titre, m.id)));
+  depart = source?.evenement || modeles.find((m) => m.id === demande.get("modele")) || null;
+  let actuel = choix.value = depart && !depart.message ? depart.id : "";
+  choix.addEventListener("change", () => {
+    if (formulaireTouche && !confirm("Remplir la page avec ce choix ? Ce que tu as déjà écrit sera remplacé.")) {
+      choix.value = actuel;
+      return;
+    }
+    actuel = choix.value;
+    depart = modeles.find((m) => m.id === actuel) || null;
+    remplir();
+  });
+  formulaire.onglet.addEventListener("change", aiderOnglet);
+  window.addEventListener("beforeunload", (e) => { if (formulaireTouche) e.preventDefault(); });
+  // La permission vient peut-être d'être donnée dans un autre onglet du navigateur.
+  document.addEventListener("visibilitychange", async () => {
+    if (document.hidden || ongletPermis) return;
+    ({ ongletPermis } = await api(adresseServeur).catch(() => ({ ongletPermis })));
+    aiderOnglet();
+  });
+  remplir();
+}
+
+// L'évènement est déjà enregistré : un échec est dit sur sa page, où l'image peut être refaite. Renvoie son code, ou null.
+async function reprendreImages(cree) {
+  try {
+    const source = depart.message ? { ...depart, composition: compositionModele(depart) } : depart;
+    const { body, aVerifier } = await imagesDuModele(source, cree);
+    await api(`${adresseServeur}/${cree.message}/image`, { method: "PUT", body });
+    return aVerifier ? "image_a_verifier" : null;
+  } catch { return "image_modele"; }
+}
+
+async function creer() {
+  for (const id of ["formulaire-erreur", "avance-erreur"]) $(id).textContent = "";
+  const body = { ...lireFormulaire(formulaire), ...avance.valeurs(), organisateurs: organisateurs.ids(), publierLe: lirePublication(formulaire) };
+  try {
+    const { evenement: cree } = await api(adresseServeur, { method: "POST", body });
+    formulaireTouche = false;
+    if (!depart) localStorage.setItem(cleOnglet(), body.onglet ? "oui" : "non");
+    const refus = depart && aDesImages(depart) ? await reprendreImages(cree) : null;
+    // L'onglet ouvert le reste.
+    location.replace(`/evenements/${cree.message}?${refus ? `erreur=${refus}` : "ok=brouillon_cree"}${location.hash || "#parametres"}`);
+    await new Promise(() => {}); // la page change : pas de deuxième clic
+  } catch (err) {
+    for (const id of ["formulaire-erreur", "avance-erreur"]) $(id).textContent = texteErreur(err.message);
+    if (!$("panneau-images").hidden) erreur(err.message);
+  }
+}
 formulaire.addEventListener("submit", (envoi) => {
   envoi.preventDefault();
-  avec(envoi.submitter || formulaire.querySelector("[type=submit]"), enregistrer);
+  avec(envoi.submitter || formulaire.querySelector("[type=submit]"), nouveau ? creer : enregistrer);
 });
 
 // Un brouillon publié change d'adresse : elle porte l'ID du message Discord.
@@ -293,13 +437,13 @@ $("annuler").addEventListener("click", ({ currentTarget }) => {
 
 // Le modèle reprend l'évènement tel qu'il est enregistré. Son jour de la semaine et son heure deviennent le moment habituel.
 $("en-modele").addEventListener("click", ({ currentTarget }) => avec(currentTarget, async () => {
-  const { titre, description, places, questions, quotas, faction, onglet, debut, image, carre } = evenement;
+  const { titre, description, places, questions, quotas, faction, onglet, debut } = evenement;
   const [date, heure] = pourChamp(debut).split("T");
   let modele;
   try {
     const body = { titre, description, places, questions, quotas, faction, heureFin: heureFin(evenement), onglet: !!onglet, organisateurs: evenement.organisateurs.map((o) => o.id), jour: new Date(`${date}T12:00`).getDay(), heure };
     ({ modele } = await api(adresseModeles, { method: "POST", body }));
-    if (image || carre) {
+    if (aDesImages(evenement)) {
       const images = await copierImages({ ...evenement, composition: compositionModele(evenement) });
       await api(`${adresseModeles}/${modele.id}/image`, { method: "PUT", body: images });
     }
@@ -325,7 +469,7 @@ async function chargerPourOrganisateur() {
   $("voir").href = lienDiscord(evenement);
   presents = [...evenement.inscrits.present];
   for (const element of [$("en-modele"), $("annuler"), $("publier")]) element.hidden = true;
-  for (const nom of ["parametres", "avance"]) {
+  for (const nom of ["parametres", "images", "avance"]) {
     const onglet = document.querySelector(`[data-onglet="${nom}"]`);
     onglet.hidden = onglet.disabled = true;
   }
@@ -338,6 +482,7 @@ async function charger() {
     allerAuPublie(data.publie);
     return new Promise(() => {}); // la page change
   }
+  aide = data.aide || "";
   $("bot-ancien").hidden = !estProprietaire || data.botAJour || ferme(data.evenement);
   $("bot-ancien").textContent = BOT_ANCIEN;
   montrer(data.evenement, { garderOrdre: !!evenement && ordreChange() });
@@ -347,7 +492,7 @@ const recharger = () => Promise.all([gere ? charger() : chargerPourOrganisateur(
 
 // De retour sur l'onglet, les inscriptions ont pu changer.
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && !$("vue").hidden) recharger().catch(() => {});
+  if (!nouveau && !document.hidden && !$("vue").hidden) recharger().catch(() => {});
 });
 
 function refuser(texte) {
@@ -357,7 +502,18 @@ function refuser(texte) {
 const gere = await gereEvenements;
 if (!user) location.href = "/";
 else {
-  if (!gere) {
+  if (nouveau) {
+    if (!gere) refuser(texteErreur("evenements_reserves"));
+    else {
+      try {
+        await preparerNouveau();
+        ouvrirOnglet = installerOnglets(document.querySelector(".onglets"));
+        $("vue").hidden = false;
+        formulaire.titre.focus();
+      } catch { refuser(texteErreur("evenements_indisponibles")); }
+    }
+  }
+  else if (!gere) {
     try {
       await chargerPourOrganisateur();
       ouvrirOnglet = installerOnglets(document.querySelector(".onglets"));
