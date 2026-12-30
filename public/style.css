@@ -245,7 +245,7 @@ a.hf-barre:hover { border-color: #5865f2; }
 #accueil .titre-section h2 { margin: 0; }
 .dialogue-derniers { box-sizing: border-box; width: min(44rem, calc(100% - 2rem)); }
 .derniers-choix { display: grid; gap: .5rem; margin: 1rem 0; padding: 0; border: 0; }
-#partages-joueurs, #droits-evenements, #semaine-publiee { margin-top: 1rem; }
+#partages-joueurs, #droits-evenements, #salon-evenements, #semaine-publiee { margin-top: 1rem; }
 .derniers-apercu { display: block; width: min(100%, 27rem); margin: 0 auto; min-height: 4rem; box-sizing: border-box; padding: .5rem; border-radius: 8px; background: #313338; }
 @media (max-width: 800px) {
   .hf { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
@@ -276,18 +276,23 @@ a.hf-barre:hover { border-color: #5865f2; }
 .barre-evenements { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem; margin: 1rem 0; }
 .evenement .image { margin: -1rem -1rem 0; aspect-ratio: 16 / 9; border-radius: 9px 9px 0 0; overflow: hidden; background: linear-gradient(30deg, #3a1048, #a83a4a, #f2a25c); }
 .evenement .image img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.evenements-liste { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--bord); }
-.ligne-evenement { display: grid; grid-template-columns: 13rem minmax(0, 1fr) minmax(0, 17rem) auto; gap: .5rem 1.25rem; align-items: center; padding: .75rem .25rem; border-bottom: 1px solid var(--bord); overflow-wrap: anywhere; }
-.ligne-evenement h3, .ligne-evenement p { margin: 0; font-size: 1rem; }
-.ligne-evenement .quand { font-size: .9rem; }
-.ligne-evenement p.petit { font-size: .85rem; }
-.ligne-evenement .actions { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; }
-@media (max-width: 1100px) {
-  .ligne-evenement { grid-template-columns: minmax(0, 1fr); }
-  .ligne-evenement .actions { justify-content: flex-start; }
+.evenements-liste { width: 100%; border-collapse: collapse; }
+.evenements-liste th, .evenements-liste td { padding: .6rem .75rem; border-bottom: 1px solid var(--bord); text-align: left; overflow-wrap: anywhere; }
+.evenements-liste :is(th, td):first-child { padding-left: 0; }
+.evenements-liste :is(th, td):last-child { padding-right: 0; }
+.evenements-liste thead th { color: #80848e; font-size: .85rem; font-weight: 600; }
+.evenements-liste :is(.date, .heure) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.presences span { display: block; }
+.evenements-liste .actions { display: flex; align-items: center; gap: .5rem; justify-content: flex-end; }
+@media (max-width: 900px) { /* une fiche par évènement */
+  .evenements-liste, .evenements-liste tbody { display: block; }
+  .evenements-liste thead { display: none; }
+  .evenements-liste tr { display: flex; flex-wrap: wrap; gap: .2rem .75rem; padding: .75rem 0; border-bottom: 1px solid var(--bord); }
+  .evenements-liste tbody :is(th, td) { padding: 0; border: 0; }
+  .evenements-liste :is(.titre, .organisateurs-ligne, .presences, td:last-child) { flex-basis: 100%; }
+  .evenements-liste td:empty { display: none; }
+  .evenements-liste .actions { justify-content: flex-start; margin-top: .4rem; }
 }
-
-.ligne-evenement .actions { flex-wrap: nowrap; }
 .bouton-icone { display: inline-grid; place-items: center; box-sizing: border-box; width: 2.4rem; height: 2.4rem; border: 0; border-radius: 8px; background: #80848e33; color: inherit; cursor: pointer; }
 .bouton-icone:hover { background: #5865f2; color: #fff; }
 .bouton-icone:focus-visible { outline: 2px solid #5865f2; outline-offset: 2px; }

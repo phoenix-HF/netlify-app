@@ -3,13 +3,13 @@
 import { $, afficher, api, erreur, estAdmin, gereEvenements, serveur, texteErreur, user } from "/common.js";
 import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { compositionModele } from "/editeur-image.js";
-import { blocsReponses, BOT_ANCIEN, estBrouillon, etatPublication, ferme, lienDiscord, lienPermission, lireFormulaire, lirePublication, organises, pourChamp, quand, repartir, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
-import { adresseModeles, dateSuivante, imagesDuModele, momentHabituel, prochaineDate } from "/modeles-commun.js";
+import { blocsReponses, BOT_ANCIEN, estBrouillon, etatPublication, ferme, lienDiscord, lienPermission, lireFormulaire, lirePublication, nomMembre, organises, pourChamp, quand, repartir, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
+import { adresseModeles, dateSuivante, imagesDuModele, JOURS, momentHabituel, prochaineDate } from "/modeles-commun.js";
 
 const adresse = `/api/evenements/${serveur?.id}`;
 let evenements = [];
 let modeles = [];
-let salons = [];
+let salon = null; // celui de tous les évènements : { id, nom, prive }
 let ongletPermis = false;
 
 // ---- Filtre (dans l'adresse) et affichage (retenu dans le navigateur) ----
@@ -96,85 +96,106 @@ function afficherPage() {
   $("aucun").textContent = tous.length ? "Rien ne correspond à ta recherche." : VIDES[filtre];
   // Le calendrier reste affiché même vide : on y crée un évènement en cliquant sur un jour.
   for (const v of VUES) $(v).hidden = v !== vueActive || (!elements.length && v !== "calendrier");
-  $("cartes").replaceChildren(...(vueActive === "cartes" ? elements.map((e) => rendu("modele", e)) : []));
-  $("liste").replaceChildren(...(vueActive === "liste" ? elements.map((e) => rendu("ligne", e)) : []));
+  $("cartes").replaceChildren(...(vueActive === "cartes" ? elements.map(carte) : []));
+  $("lignes").replaceChildren(...(vueActive === "liste" ? elements.map(ligne) : []));
   if (vueActive === "calendrier") afficherCalendrier(elements);
 }
 
 // ---- Liste et cartes ----
 
-const nomSalon = (id) => {
-  const salon = salons.find((s) => s.id === id);
-  return salon ? `#${salon.nom}` : "";
+const dateCourte = new Intl.DateTimeFormat("fr-BE", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" }); // jeudi 31/12/2026
+const heureCourte = new Intl.DateTimeFormat("fr-BE", { hour: "2-digit", minute: "2-digit" });
+const cloner = (gabarit) => {
+  const element = $(gabarit).content.firstElementChild.cloneNode(true);
+  return [element, (s) => element.querySelector(s)];
 };
+const estModele = (e) => !e.message;
 
-// Une carte ou une ligne, pour un évènement ou un modèle.
-function rendu(gabarit, e) {
-  const li = $(gabarit).content.firstElementChild.cloneNode(true);
-  const q = (s) => li.querySelector(s);
-  const carte = gabarit === "modele";
-  if (carte) {
-    q("img").hidden = !e.image;
-    if (e.image) q("img").src = e.image;
-    q(".description").textContent = e.description;
-  }
-  q(".salon").textContent = nomSalon(e.salon);
-  q(".organises").textContent = organises(e);
-  if (!e.message) {
-    q("h3").textContent = e.titre;
-    q(".quand").textContent = momentHabituel(e);
-    const places = e.places ? `${e.places} inscrits au maximum` : "Sans limite d'inscrits";
-    if (carte) q(".reponses").replaceWith(Object.assign(document.createElement("p"), { className: "muted petit", textContent: places }));
-    else q(".compte-reponses").textContent = places;
-    const utiliser = document.createElement("button");
-    utiliser.type = "button";
-    utiliser.className = "btn discord petit";
-    utiliser.textContent = "Utiliser";
+// Boutons d'un évènement ou d'un modèle, les mêmes dans la liste (icônes) et sur les cartes (textes).
+function brancherActions(q, e) {
+  if (estModele(e)) {
+    const utiliser = Object.assign(document.createElement("button"), { type: "button", className: "btn discord petit", textContent: "Utiliser" });
     utiliser.setAttribute("aria-label", `Créer un évènement avec le modèle ${e.titre}`);
     utiliser.disabled = $("creer").hidden;
     utiliser.addEventListener("click", () => ouvrirCreation({ modele: e.id }));
-    const modifier = q(".gerer");
-    modifier.href = `/evenements/modeles/${e.id}`;
-    if (carte) Object.assign(modifier, { className: "btn secondaire petit", textContent: "Modifier" });
-    else modifier.setAttribute("aria-label", `Paramètres du modèle ${e.titre}`);
-    modifier.before(utiliser);
+    q(".gerer").href = `/evenements/modeles/${e.id}`;
+    q(".gerer").before(utiliser);
     q(".voir").remove();
     q(".dupliquer").remove();
-    return li;
+    return;
   }
-  q("h3").textContent = titreComplet(e);
-  q(".quand").textContent = quand.format(e.debut * 1000);
-  const brouillon = estBrouillon(e);
-  if (brouillon) {
-    // Pas encore dans Discord : ni réponses, ni lien.
-    if (carte) q(".reponses").replaceWith(Object.assign(document.createElement("p"), { className: "muted petit", textContent: etatPublication(e) }));
-    else q(".compte-reponses").textContent = etatPublication(e);
-    q(".voir").remove();
-  } else {
-    const { retenus, attente, compte } = repartir(e);
-    const { peut_etre: peutEtre, absent } = e.inscrits;
-    const reponses = [
-      ["Présent", compte, retenus],
-      ["Peut-être", peutEtre.length, peutEtre],
-      ["Absent", absent.length, absent],
-      ...(attente.length ? [["Liste d'attente", attente.length, attente]] : []),
-    ];
-    if (carte) q(".reponses").append(...blocsReponses(reponses));
-    else q(".compte-reponses").textContent = reponses.map(([nom, nombre]) => `${nom} : ${nombre}`).join(" · ");
+  if (estBrouillon(e)) q(".voir").remove(); // pas encore dans Discord
+  else {
     q(".voir").href = lienDiscord(e);
     q(".voir").setAttribute("aria-label", `Voir ${e.titre} dans Discord`);
   }
   q(".dupliquer").disabled = $("creer").hidden;
   q(".dupliquer").setAttribute("aria-label", `Dupliquer ${e.titre}`);
   q(".dupliquer").addEventListener("click", () => ouvrirCreation({ copie: e }));
-  if (carte) {
-    const fini = ferme(e) && !brouillon;
-    q(".gerer").href = `/evenements/${e.message}${fini ? "#inscriptions" : ""}`;
-    q(".gerer").textContent = fini ? "Voir les inscrits" : "Gérer";
-  } else {
-    q(".gerer").href = `/evenements/${e.message}#parametres`;
-    q(".gerer").setAttribute("aria-label", `Paramètres de ${e.titre}`);
+}
+
+function ligne(e) {
+  const [tr, q] = cloner("ligne");
+  brancherActions(q, e);
+  q(".organisateurs-ligne").textContent = (e.organisateurs || []).map(nomMembre).join(", ");
+  if (estModele(e)) {
+    q(".titre").textContent = e.titre;
+    q(".date").textContent = e.jour === null ? "" : JOURS[e.jour];
+    q(".heure").textContent = e.heure || "";
+    q(".compte-reponses").textContent = e.places ? `${e.places} au maximum` : "Sans limite";
+    q(".gerer").setAttribute("aria-label", `Paramètres du modèle ${e.titre}`);
+    return tr;
   }
+  q(".titre").textContent = titreComplet(e);
+  q(".date").textContent = dateCourte.format(e.debut * 1000);
+  q(".heure").textContent = heureCourte.format(e.debut * 1000);
+  q(".gerer").href = `/evenements/${e.message}#parametres`;
+  q(".gerer").setAttribute("aria-label", `Paramètres de ${e.titre}`);
+  if (estBrouillon(e)) q(".autres").textContent = etatPublication(e);
+  else {
+    const { retenus: presents, attente, compte } = repartir(e);
+    q(".compte-reponses").textContent = `${compte} présent${presents.length > 1 ? "s" : ""}`;
+    q(".autres").textContent = [
+      attente.length && `${attente.length} en attente`,
+      e.inscrits.peut_etre.length && `${e.inscrits.peut_etre.length} peut-être`,
+      e.inscrits.absent.length && `${e.inscrits.absent.length} absent${e.inscrits.absent.length > 1 ? "s" : ""}`,
+    ].filter(Boolean).join(", ");
+  }
+  return tr;
+}
+
+function carte(e) {
+  const [li, q] = cloner("modele");
+  brancherActions(q, e);
+  q("img").hidden = !e.image;
+  if (e.image) q("img").src = e.image;
+  q(".description").textContent = e.description;
+  q(".organises").textContent = organises(e);
+  const remplacerReponses = (texte) =>
+    q(".reponses").replaceWith(Object.assign(document.createElement("p"), { className: "muted petit", textContent: texte }));
+  if (estModele(e)) {
+    q("h3").textContent = e.titre;
+    q(".quand").textContent = momentHabituel(e);
+    remplacerReponses(e.places ? `${e.places} inscrits au maximum` : "Sans limite d'inscrits");
+    Object.assign(q(".gerer"), { className: "btn secondaire petit", textContent: "Modifier" });
+    return li;
+  }
+  q("h3").textContent = titreComplet(e);
+  q(".quand").textContent = quand.format(e.debut * 1000);
+  if (estBrouillon(e)) remplacerReponses(etatPublication(e));
+  else {
+    const { retenus: presents, attente, compte } = repartir(e);
+    const { peut_etre: peutEtre, absent } = e.inscrits;
+    q(".reponses").append(...blocsReponses([
+      ["Présent", compte, presents],
+      ["Peut-être", peutEtre.length, peutEtre],
+      ["Absent", absent.length, absent],
+      ...(attente.length ? [["Liste d'attente", attente.length, attente]] : []),
+    ]));
+  }
+  const fini = ferme(e) && !estBrouillon(e);
+  q(".gerer").href = `/evenements/${e.message}${fini ? "#inscriptions" : ""}`;
+  q(".gerer").textContent = fini ? "Voir les inscrits" : "Gérer";
   return li;
 }
 
@@ -182,14 +203,13 @@ function rendu(gabarit, e) {
 
 const nomMois = new Intl.DateTimeFormat("fr-BE", { month: "long", year: "numeric" });
 const nomJour = new Intl.DateTimeFormat("fr-BE", { weekday: "long", day: "numeric", month: "long" });
-const heureCourte = new Intl.DateTimeFormat("fr-BE", { hour: "2-digit", minute: "2-digit" });
 const debutMois = (date, decalage = 0) => new Date(date.getFullYear(), date.getMonth() + decalage, 1);
 
 $("jours-semaine").append(...["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."]
   .map((j) => Object.assign(document.createElement("span"), { textContent: j })));
-$("mois-avant").addEventListener("click", () => { mois = debutMois(mois, -1); afficherCalendrier(choisis()); });
-$("mois-apres").addEventListener("click", () => { mois = debutMois(mois, 1); afficherCalendrier(choisis()); });
-$("mois-actuel").addEventListener("click", () => { mois = debutMois(new Date()); afficherCalendrier(choisis()); });
+$("mois-avant").addEventListener("click", () => { mois = debutMois(mois, -1); afficherCalendrier(retenus(choisis())); });
+$("mois-apres").addEventListener("click", () => { mois = debutMois(mois, 1); afficherCalendrier(retenus(choisis())); });
+$("mois-actuel").addEventListener("click", () => { mois = debutMois(new Date()); afficherCalendrier(retenus(choisis())); });
 
 function afficherCalendrier(elements) {
   // S'ouvre sur le mois du prochain évènement, ou du plus récent pour les antérieurs.
@@ -246,8 +266,8 @@ const bouton = formulaire.querySelector("[type=submit]");
 
 // L'onglet « Évènements » est visible de tout le serveur : coché d'office, sauf pour un salon privé.
 // Le dernier choix fait pour ce salon est repris.
-const cleOnglet = () => `onglet-evenements-${formulaire.salon.value}`;
-const salonPrive = () => !!salons.find((s) => s.id === formulaire.salon.value)?.prive;
+const cleOnglet = () => `onglet-evenements-${salon?.id}`;
+const salonPrive = () => !!salon?.prive;
 function aiderOnglet() {
   const coche = formulaire.onglet.checked;
   $("onglet-prive").hidden = !coche || !salonPrive();
@@ -261,7 +281,6 @@ function proposerOnglet() {
   formulaire.onglet.checked = dernier ? dernier === "oui" : !salonPrive();
   aiderOnglet();
 }
-formulaire.salon.addEventListener("change", () => { if (!modeleChoisi()) proposerOnglet(); else aiderOnglet(); });
 formulaire.onglet.addEventListener("change", aiderOnglet);
 
 const organisateurs = installerOrganisateurs($("organisateurs"));
@@ -293,8 +312,6 @@ function remplir() {
   $("aide-image").textContent = modele?.image
     ? "Son image sera reprise, avec le jour et le titre de cet évènement si elle vient de l'éditeur."
     : "Tu pourras créer son image juste après.";
-  const salon = [modele?.salon, localStorage.getItem(`salon-evenements-${serveur.id}`)].find((s) => salons.some((x) => x.id === s));
-  if (salon) formulaire.salon.value = salon;
   organisateurs.montrer(modele?.organisateurs?.length ? modele.organisateurs : [{ id: user.id, nom: user.name }]);
   formulaire.debut.value = dateDeDepart(modele);
   if (!modele) return proposerOnglet();
@@ -329,13 +346,12 @@ async function ajouterImage(modele, evenement) {
 
 formulaire.addEventListener("submit", async (envoi) => {
   envoi.preventDefault();
-  const body = { ...lireFormulaire(formulaire), salon: formulaire.salon.value, organisateurs: organisateurs.ids(), publierLe: lirePublication(formulaire) };
+  const body = { ...lireFormulaire(formulaire), organisateurs: organisateurs.ids(), publierLe: lirePublication(formulaire) };
   const modele = modeleChoisi();
   bouton.disabled = true;
   $("formulaire-erreur").textContent = "";
   try {
     const { evenement } = await api(adresse, { method: "POST", body });
-    localStorage.setItem(`salon-evenements-${serveur.id}`, body.salon);
     if (!modele) localStorage.setItem(cleOnglet(), body.onglet ? "oui" : "non");
     const refus = modele?.image ? await ajouterImage(modele, evenement) : null;
     location.href = `/evenements/${evenement.message}?${refus ? `erreur=${refus}` : "ok=brouillon_cree"}#images`;
@@ -443,24 +459,25 @@ const AIDE_BOT = {
   jeton: "Discord refuse le jeton enregistré sur Netlify. Mets dans DISCORD_BOT_TOKEN le même jeton que dans config.env sur le NAS, puis redéploie le site.",
   absent: "Le bot n'est pas sur ce serveur. Invite-le, puis recharge la page.",
   erreur: "Discord ne répond pas. Recharge la page dans un instant.",
-  sans_salon: "Le bot ne peut publier dans aucun salon. Dans Discord, donne-lui « Voir le salon », « Envoyer des messages » et « Intégrer des liens ».",
+  sans_salon: estAdmin(serveur || {}) ? "Choisis d'abord le salon où publier les évènements. Le bot doit pouvoir y écrire."
+    : "Le salon des évènements n'est pas encore choisi, ou tu ne le vois pas dans Discord. Demande à un admin du serveur.",
 };
 
 async function charger() {
   const [data, lus] = await Promise.all([api(adresse), api(adresseModeles).catch(() => null)]);
-  ({ evenements, salons, ongletPermis, semaine } = data);
+  ({ evenements, salon, ongletPermis, semaine } = data);
   if (lus) ({ modeles } = lus);
   else erreur("modeles_indisponibles");
-  const probleme = data.bot === "ok" ? (salons.length ? null : "sans_salon") : data.bot;
+  const probleme = data.bot === "ok" ? (salon ? null : "sans_salon") : data.bot;
   $("etat-bot").hidden = !probleme;
   $("etat-bot").firstElementChild.textContent = AIDE_BOT[probleme] || "";
   $("inviter-bot").hidden = probleme !== "absent" || !estAdmin(serveur);
+  $("choisir-salon").hidden = probleme !== "sans_salon" || !estAdmin(serveur);
   $("inviter-bot").href = lienPermission(serveur.id);
   $("creer").hidden = $("publier-semaine").hidden = !!probleme;
   $("bot-ancien").hidden = !!probleme || data.botAJour || !evenements.some((e) => !ferme(e) && !estBrouillon(e));
   $("bot-ancien").textContent = BOT_ANCIEN;
   if ($("dialogue-evenement").open) aiderOnglet(); // la permission vient peut-être d'être donnée
-  else formulaire.salon.replaceChildren(...salons.map((s) => new Option(`#${s.nom}`, s.id)));
   proposerOrganisateurs();
   afficherPage();
 }

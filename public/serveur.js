@@ -73,6 +73,28 @@ async function montrerPartagesJoueurs(g, webhooks) {
   $("partages-joueurs").hidden = false;
 }
 
+// Salon où sont publiés tous les évènements.
+async function montrerSalonEvenements(g) {
+  const { salon, salons } = await api(`/api/salon-evenements/${g.id}`);
+  const choix = $("choix-salon-evenements");
+  choix.replaceChildren(...salons.map((s) => new Option(`#${s.nom}${s.prive ? " (privé)" : ""}`, s.id)));
+  if (!salon) choix.prepend(Object.assign(new Option("Choisis un salon", ""), { disabled: true }));
+  choix.value = salon || "";
+  choix.hidden = !salons.length;
+  $("salon-evenements-vide").hidden = salons.length > 0;
+  let enregistre = choix.value;
+  choix.onchange = async () => {
+    choix.disabled = true;
+    try {
+      await api(`/api/salon-evenements/${g.id}`, { method: "PUT", body: { salon: choix.value } });
+      enregistre = choix.value;
+      afficher("succes", "Salon des évènements enregistré.");
+    } catch (err) { choix.value = enregistre; erreur(err.message); }
+    choix.disabled = false;
+  };
+  $("salon-evenements").hidden = false;
+}
+
 // Rôles Discord qui gèrent les évènements, en plus des admins.
 async function montrerRoles(g) {
   const { roles } = await api(`/api/droits/${g.id}/roles`);
@@ -143,13 +165,10 @@ async function ouvrirServeur(g) {
   $("connecter").href = `/api/admin/connect-webhook?guild_id=${g.id}`;
   $("liste").replaceChildren();
   $("vide").hidden = true;
-  $("bot-absent").hidden = $("partages-joueurs").hidden = $("droits-evenements").hidden = $("semaine-publiee").hidden = true;
+  $("bot-absent").hidden = $("partages-joueurs").hidden = $("droits-evenements").hidden = $("salon-evenements").hidden = $("semaine-publiee").hidden = true;
   $("inviter-bot").href = `/api/admin/invite-bot?guild_id=${g.id}`;
   $("vue-serveur").hidden = false;
-  if (admin) {
-    montrerRoles(g).catch((err) => erreur(err.message));
-    montrerSemaine(g).catch((err) => erreur(err.message));
-  }
+  if (admin) for (const bloc of [montrerSalonEvenements, montrerRoles, montrerSemaine]) bloc(g).catch((err) => erreur(err.message));
   try {
     const { webhooks, role, bot } = await api(`/api/webhooks?serveur=${g.id}`);
     $("liste").replaceChildren(...webhooks.map((w) => rendu(w, role === "admin")));
