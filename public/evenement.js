@@ -1,6 +1,8 @@
 // Page d'un évènement (/evenements/:message) : maximum, ordre des inscrits, image et réglages.
 import { $, afficher, api, erreur, estAdmin, serveur, texteErreur, user } from "/common.js";
 import { blocsReponses, BOT_ANCIEN, ferme, lienDiscord, lireFormulaire, nomMembre, pourChamp, quand, repartir, titreComplet } from "/evenements-commun.js";
+import { couvertureDe, ouvrirEditeur } from "/editeur-image.js";
+import { exporter, lireFichier, reduire } from "/images-commun.js";
 
 const adresse = `/api/evenements/${serveur?.id}/${location.pathname.split("/")[2]}`;
 const formulaire = $("formulaire");
@@ -87,11 +89,13 @@ function montrer(e, { garderOrdre = false } = {}) {
   $("annuler").hidden = estFerme;
   $("ferme").hidden = !estFerme;
   $("ferme").textContent = e.etat === "annule" ? "Cet évènement est annulé." : "Cet évènement a commencé, il ne peut plus être modifié.";
-  $("image").hidden = !e.image;
+  $("images").hidden = !e.image;
   if (e.image) $("image").src = e.image;
+  $("bloc-couverture").hidden = !e.couverture;
+  if (e.couverture) $("couverture").src = $("telecharger").href = e.couverture;
   $("sans-image").hidden = !!e.image;
   $("image-actions").hidden = estFerme;
-  $("image-libelle").textContent = e.image ? "Changer l'image" : "Ajouter une image";
+  $("image-editer").textContent = e.composition ? "Modifier l'image" : "Créer l'image";
   $("image-retirer").hidden = !e.image;
   if (!formulaireTouche) {
     formulaire.titre.value = e.titre;
@@ -145,38 +149,35 @@ $("annuler").addEventListener("click", ({ currentTarget }) => {
   });
 });
 
-// Réduit l'image avant l'envoi. Un GIF part tel quel, pour rester animé.
+$("image-editer").addEventListener("click", ({ currentTarget }) => avec(currentTarget, () =>
+  ouvrirEditeur(evenement, (body) => envoyer("/image", { method: "PUT", body }, "Image enregistrée."))));
+
+// Image toute faite, sans passer par l'éditeur. Un GIF part tel quel, pour rester animé.
 async function preparer(fichier) {
-  if (fichier.type === "image/gif") {
-    if (fichier.size > IMAGE_MAX) throw new Error("image_trop_lourde");
-    return fichier;
-  }
-  const source = await createImageBitmap(fichier).catch(() => { throw new Error("image_invalide"); });
-  const echelle = Math.min(1, 1600 / Math.max(source.width, source.height));
-  const toile = document.createElement("canvas");
-  toile.width = Math.max(1, Math.round(source.width * echelle));
-  toile.height = Math.max(1, Math.round(source.height * echelle));
-  const dessin = toile.getContext("2d");
-  dessin.fillStyle = "#2b2d31"; // fond des messages Discord, derrière une image transparente
-  dessin.fillRect(0, 0, toile.width, toile.height);
-  dessin.drawImage(source, 0, 0, toile.width, toile.height);
-  const image = await new Promise((fini) => toile.toBlob(fini, "image/jpeg", 0.88));
-  if (!image) throw new Error("image_invalide");
-  return image;
+  if (fichier.type === "image/gif" && fichier.size > IMAGE_MAX) throw new Error("image_trop_lourde");
+  const source = await lireFichier(fichier);
+  const reduite = reduire(source, 1600, "#2b2d31"); // fond des messages Discord, derrière une image transparente
+  const body = new FormData();
+  body.append("image", fichier.type === "image/gif" ? fichier : await exporter(reduite));
+  body.append("couverture", await couvertureDe(reduite));
+  return body;
 }
 
 $("fichier").addEventListener("change", async ({ currentTarget: champ }) => {
   const [fichier] = champ.files;
   if (!fichier) return;
+  if (evenement.composition && !confirm("Remplacer l'image créée dans l'éditeur ? Ses textes et ses icônes seront perdus.")) {
+    champ.value = "";
+    return;
+  }
+  const texte = $("image-libelle").textContent;
   $("image-libelle").textContent = "Envoi…";
   await avec(champ, async () => {
     const code = await preparer(fichier)
       .then((body) => envoyer("/image", { method: "PUT", body }, "Image ajoutée."), (err) => err.message);
-    if (code) {
-      erreur(code);
-      $("image-libelle").textContent = evenement.image ? "Changer l'image" : "Ajouter une image";
-    }
+    if (code) erreur(code);
   });
+  $("image-libelle").textContent = texte;
   champ.value = "";
 });
 $("image-retirer").addEventListener("click", ({ currentTarget }) => avec(currentTarget, async () => {

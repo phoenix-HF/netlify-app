@@ -5,6 +5,7 @@ import { classer, commence, estId, MAX, messageEvenement } from "./_lib/evenemen
 import {
   deleteImage, getEvenement, getInscrits, getVersionBot, listEvenements, saveEvenement, saveImage, VIDE,
 } from "./_lib/evenements-store.mjs";
+import { envoiDuSite, lireFormulaire } from "./_lib/images.mjs";
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -15,9 +16,10 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { "C
 // GET    /api/evenements/:serveur/:message         { evenement, botAJour }
 // PATCH  /api/evenements/:serveur/:message         { titre, description, debut, places } et/ou { ordre: [id…] }
 // DELETE /api/evenements/:serveur/:message         annule
-// PUT    /api/evenements/:serveur/:message/image   l'image elle-même ; DELETE la retire
+// PUT    /api/evenements/:serveur/:message/image   formulaire { image, couverture, composition } ; DELETE les retire
+//   image : celle du message dans le salon. couverture : la même au format des évènements Discord (5:2).
+//   composition : ce que l'éditeur du site relit pour modifier l'image plus tard ; absente si l'image a été envoyée toute faite.
 const CHAMPS = ["titre", "description", "debut", "places"];
-const IMAGE_MAX = 4 * 1024 * 1024; // Netlify refuse les envois de plus de 6 Mo, encodage compris
 const VERSION_BOT = 2; // première version du bot qui connaît le maximum, les numéros et l'image
 
 function lireChamps(body) {
@@ -38,16 +40,16 @@ function lireOrdre(ids, ancien) {
   return { champs: { ordre: { numero: Math.max(Date.now(), (ancien.ordre?.numero || 0) + 1), ids: [...new Set(ids)] } } };
 }
 
-// Type d'une image, d'après ses premiers octets.
-function typeImage(octets) {
-  const debut = octets.subarray(0, 12).toString("latin1");
-  if (debut.startsWith("\xff\xd8\xff")) return "image/jpeg";
-  if (debut.startsWith("\x89PNG\r\n\x1a\n")) return "image/png";
-  if (/^GIF8[79]a/.test(debut)) return "image/gif";
-  if (/^RIFF[^]{4}WEBP/.test(debut)) return "image/webp";
-  return null;
+// La composition n'est relue que par l'éditeur : on vérifie seulement que c'est un petit objet JSON.
+function lireComposition(texte) {
+  if (typeof texte !== "string" || texte.length > 20000) return null;
+  try {
+    const c = JSON.parse(texte);
+    return c && typeof c === "object" && Array.isArray(c.calques) ? c : null;
+  } catch { return null; }
 }
-const nomImage = (url) => url?.split("/").pop();
+const effacerImages = ({ image, couverture }) =>
+  Promise.all([image, couverture].filter(Boolean).map((url) => deleteImage(url.split("/").pop())));
 
 async function erreurDiscord(res) {
   console.error("Échec évènement Discord", res.status, await res.text());
@@ -70,9 +72,9 @@ export default async (req, context) => {
     return json({ bot, botAJour: version >= VERSION_BOT, salons, evenements: await Promise.all(liste.map(complet)) });
   }
 
-  // Un autre site ne peut envoyer ni JSON ni image sans pré-vérification CORS.
+  // Un autre site ne peut pas envoyer de JSON sans pré-vérification CORS ; envoiDuSite() s'occupe du formulaire.
   const type = req.headers.get("content-type") || "";
-  if (!["GET", "DELETE"].includes(req.method) && !(pourImage ? type.startsWith("image/") : type.includes("application/json"))) {
+  if (!["GET", "DELETE"].includes(req.method) && !(pourImage ? envoiDuSite(req) : type.includes("application/json"))) {
     return json({ error: "json_attendu" }, 415);
   }
   const body = ["POST", "PATCH"].includes(req.method) ? (await req.json().catch(() => null)) || {} : {};
@@ -108,15 +110,17 @@ export default async (req, context) => {
 
   let champs = {};
   if (pourImage) {
-    champs.image = null;
+    champs = { image: null, couverture: null, composition: null };
     if (req.method === "PUT") {
-      const contenu = Buffer.from(await req.arrayBuffer());
-      if (contenu.length > IMAGE_MAX) return json({ error: "image_trop_lourde" }, 413);
-      const typeLu = typeImage(contenu);
-      if (!typeLu) return json({ error: "image_invalide" }, 400);
-      const nom = crypto.randomUUID();
-      await saveImage(nom, contenu, typeLu);
-      champs.image = `${origin}/api/images-evenements/${nom}`; // Discord vient la chercher à cette adresse
+      const { champs: envoi, images, error, status } = await lireFormulaire(req, ["image", "couverture"]);
+      if (error) return json({ error }, status);
+      if (!images.image) return json({ error: "image_invalide" }, 400);
+      champs.composition = lireComposition(envoi.get("composition"));
+      for (const [cle, { contenu, type: typeLu }] of Object.entries(images)) {
+        const nom = crypto.randomUUID();
+        await saveImage(nom, contenu, typeLu);
+        champs[cle] = `${origin}/api/images-evenements/${nom}`; // Discord vient la chercher à cette adresse
+      }
     }
   } else if (req.method === "DELETE") {
     champs.etat = "annule";
@@ -141,10 +145,10 @@ export default async (req, context) => {
     if (req.method !== "DELETE" || pourImage) return json({ error: "evenement_supprime" }, 410);
   } else if (!res.ok) {
     await saveEvenement(ancien);
-    if (champs.image) await deleteImage(nomImage(champs.image));
+    await effacerImages(champs);
     return erreurDiscord(res);
   }
-  if (pourImage && ancien.image) await deleteImage(nomImage(ancien.image));
+  if (pourImage) await effacerImages(ancien);
   return json({ evenement: { ...evenement, inscrits } });
 };
 

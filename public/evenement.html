@@ -55,10 +55,21 @@
         <div class="reglages">
           <section aria-labelledby="titre-image">
             <h2 id="titre-image">Image</h2>
-            <img id="image" class="image-evenement" alt="Image de l'évènement" hidden>
+            <div id="images" class="images-evenement" hidden>
+              <figure>
+                <figcaption>Message dans le salon</figcaption>
+                <img id="image" alt="Image du message dans le salon">
+              </figure>
+              <figure id="bloc-couverture">
+                <figcaption>Évènement Discord</figcaption>
+                <img id="couverture" alt="Image au format des évènements Discord">
+                <p class="muted petit">Le site ne crée pas encore l'évènement dans l'onglet « Évènements » de Discord. En attendant, tu peux <a id="telecharger" download="couverture.jpg">télécharger cette image</a>.</p>
+              </figure>
+            </div>
             <p id="sans-image" class="muted petit">Aucune image. Elle s'affiche en grand sous l'évènement dans Discord.</p>
             <div id="image-actions" class="actions-evenement">
-              <label class="btn secondaire petit choisir-image"><span id="image-libelle"></span>
+              <button id="image-editer" class="btn discord petit" type="button"></button>
+              <label class="btn secondaire petit choisir-image"><span id="image-libelle">Envoyer une image toute faite</span>
                 <input id="fichier" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/gif,image/webp">
               </label>
               <button id="image-retirer" class="btn secondaire petit" type="button">Retirer l'image</button>
