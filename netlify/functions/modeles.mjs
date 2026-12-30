@@ -19,7 +19,7 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { "C
 // GET    /api/modeles/:serveur/:id         { modele }
 // PATCH  /api/modeles/:serveur/:id         les mêmes champs, tous
 // DELETE /api/modeles/:serveur/:id
-// PUT    /api/modeles/:serveur/:id/image   formulaire { image, couverture, composition } ; DELETE les retire
+// PUT    /api/modeles/:serveur/:id/image   formulaire { image, couverture, carre, composition }, ou { carre } seul ; DELETE les retire
 const MAX_MODELES = 50;
 
 function lireModele(body) {
@@ -86,7 +86,7 @@ export default async (req, context) => {
   }
   const modele = { ...ancien, ...champs };
   await saveModele(serveur, modele);
-  if (pourImage) await effacerImages(ancien);
+  if (pourImage) await effacerImages(ancien, modele);
   return json({ modele });
 };
 

@@ -293,13 +293,13 @@ $("annuler").addEventListener("click", ({ currentTarget }) => {
 
 // Le modèle reprend l'évènement tel qu'il est enregistré. Son jour de la semaine et son heure deviennent le moment habituel.
 $("en-modele").addEventListener("click", ({ currentTarget }) => avec(currentTarget, async () => {
-  const { titre, description, places, questions, quotas, faction, onglet, debut, image } = evenement;
+  const { titre, description, places, questions, quotas, faction, onglet, debut, image, carre } = evenement;
   const [date, heure] = pourChamp(debut).split("T");
   let modele;
   try {
     const body = { titre, description, places, questions, quotas, faction, heureFin: heureFin(evenement), onglet: !!onglet, organisateurs: evenement.organisateurs.map((o) => o.id), jour: new Date(`${date}T12:00`).getDay(), heure };
     ({ modele } = await api(adresseModeles, { method: "POST", body }));
-    if (image) {
+    if (image || carre) {
       const images = await copierImages({ ...evenement, composition: compositionModele(evenement) });
       await api(`${adresseModeles}/${modele.id}/image`, { method: "PUT", body: images });
     }

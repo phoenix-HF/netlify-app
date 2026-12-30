@@ -1,4 +1,4 @@
-// Éditeur de l'image d'un évènement : un fond, des textes et des icônes, posés sur les deux formats de Discord.
+// Éditeur de l'image d'un évènement : un fond, des textes et des icônes, posés sur les deux formats de Discord et sur l'image carrée du planning.
 import { $, erreur, texteErreur } from "/common.js";
 import { formatDate } from "/fuseau.js";
 import { adresseImage, adresseLogo, ajouter, exporter, FORMATS, lireBibliotheque, TYPES_IMAGES } from "/images-commun.js";
@@ -16,7 +16,7 @@ const borner = (n, min, max) => Math.min(max, Math.max(min, n));
 
 // ---- Dessin. Positions et tailles sont des parts de la largeur et de la hauteur, donc valables à toute résolution. ----
 
-function couperLignes(ctx, texte, max) {
+export function couperLignes(ctx, texte, max) {
   return texte.split("\n").flatMap((ligne) => {
     const lignes = [""];
     for (const mot of ligne.split(/\s+/)) {
@@ -28,7 +28,7 @@ function couperLignes(ctx, texte, max) {
   });
 }
 
-const policeCss = (nom, taille) => (POLICES[nom] || POLICES.lexend).css.replace("100px", `${taille}px`);
+export const policeCss = (nom, taille) => (POLICES[nom] || POLICES.lexend).css.replace("100px", `${taille}px`);
 
 function dessinerTexte(ctx, calque, { x, y, taille }, L, H) {
   const px = taille * H;
@@ -87,11 +87,12 @@ function nouvelleToile(format) {
 }
 
 const cadrage = () => ({ x: 0.5, y: 0.5, zoom: 1 });
+const fondVide = (image = null) => ({ image, ...Object.fromEntries(NOMS_FORMATS.map((f) => [f, cadrage()])) });
 
-// Couverture d'une image envoyée toute faite : la même, recadrée au centre.
-export function couvertureDe(image) {
-  const toile = nouvelleToile("couverture");
-  dessiner(toile.getContext("2d"), "couverture", { fond: { adresse: "fond", couverture: cadrage() }, calques: [] }, new Map([["fond", image]]));
+// Une image envoyée toute faite, recadrée au centre pour un autre format.
+export function recadrer(image, format) {
+  const toile = nouvelleToile(format);
+  dessiner(toile.getContext("2d"), format, { fond: { ...fondVide(), adresse: "fond" }, calques: [] }, new Map([["fond", image]]));
   return exporter(toile);
 }
 
@@ -106,12 +107,12 @@ document.body.insertAdjacentHTML("beforeend", `
     <div class="editeur">
       <div class="editeur-toiles">
         ${NOMS_FORMATS.map((f) => `
-        <figure>
+        <figure class="format-${f}">
           <figcaption>${FORMATS[f].nom}</figcaption>
           <canvas id="toile-${f}" width="${FORMATS[f].largeur}" height="${FORMATS[f].hauteur}" tabindex="0"
             aria-label="${FORMATS[f].nom}. Flèches du clavier pour déplacer l'élément choisi."></canvas>
         </figure>`).join("")}
-        <p class="muted petit">Clique sur un élément pour le choisir, puis glisse-le. Glisse le fond pour le recadrer. Chaque format garde ses propres positions.</p>
+        <p class="muted petit">Clique sur un élément pour le choisir, puis glisse-le. Glisse le fond pour le recadrer. Chaque format garde ses propres positions. Le planning écrit lui-même le jour et le titre : son image carrée n'a que le fond, sauf si tu coches un élément pour elle.</p>
       </div>
       <div class="editeur-panneau">
         <section>
@@ -246,7 +247,7 @@ function reglagesFond() {
   const nom = fond.image ? (perdu ? "Cette image n'est plus dans la bibliothèque." : bibliotheque.fonds.find((f) => f.id === fond.image)?.nom) : "Dégradé aux couleurs du Phoenix.";
   const choix = el("button", { type: "button", className: "btn discord petit", textContent: fond.image ? "Changer le fond" : "Choisir ou envoyer un fond" });
   choix.addEventListener("click", () => ouvrirChoix("fonds", async (id) => {
-    composition.fond = { image: id, salon: cadrage(), couverture: cadrage() };
+    composition.fond = fondVide(id);
     await preparerImages();
     choisir(null);
   }));
@@ -254,7 +255,7 @@ function reglagesFond() {
   if (fond.image) {
     const retirer = el("button", { type: "button", className: "btn secondaire petit", textContent: "Retirer" });
     retirer.addEventListener("click", () => {
-      composition.fond = { image: null, salon: cadrage(), couverture: cadrage() };
+      composition.fond = fondVide();
       choisir(null);
     });
     actions.append(retirer);
@@ -394,7 +395,7 @@ function retenir(id) {
   $("choix-image").close();
   choix.choisie(id);
 }
-function ouvrirChoix(genre, choisie) {
+export function ouvrirChoix(genre, choisie) {
   choix = { genre, choisie };
   $("choix-titre").textContent = TEXTES[genre].titre;
   $("choix-recherche").value = "";
@@ -424,7 +425,14 @@ $("choix-fichier").addEventListener("change", async ({ currentTarget: entree }) 
 
 const poser = (x, y, taille, yCouverture = y, tailleCouverture = taille) => ({
   salon: { x, y, taille, visible: true }, couverture: { x, y: yCouverture, taille: tailleCouverture, visible: true },
+  carre: { x, y, taille, visible: false },
 });
+// Une composition d'avant l'image carrée : son fond seul, au centre.
+function completer(c) {
+  c.fond.carre ??= cadrage();
+  for (const calque of c.calques) calque.carre ??= { ...calque.salon, visible: false };
+  return c;
+}
 const calqueTexte = (texte, pose) => ({ type: "texte", texte, police: "lexend", couleur: "#fde3c8", contour: "#000000", ...pose });
 
 // Réduit un texte trop long pour qu'il tienne sur deux lignes.
@@ -473,7 +481,7 @@ function compositionDeBase(sujet) {
   const { titre, jour } = motsDe(sujet);
   return {
     titre, jour,
-    fond: { image: null, salon: cadrage(), couverture: cadrage() },
+    fond: fondVide(),
     calques: [
       ...(adresseLogo(bibliotheque) ? [{ type: "icone", image: "logo", ...poser(0.1, 0.17, 0.24) }] : []),
       ajuster(calqueTexte(jour, poser(0.5, 0.14, 0.13))),
@@ -518,7 +526,7 @@ $("editeur-enregistrer").addEventListener("click", async ({ currentTarget: bouto
 });
 
 async function formulaireImages() {
-  const [salon, couverture] = await Promise.all(NOMS_FORMATS.map((f) => {
+  const [salon, couverture, carre] = await Promise.all(NOMS_FORMATS.map((f) => {
     const toile = nouvelleToile(f);
     dessiner(toile.getContext("2d"), f, composition, images);
     return exporter(toile);
@@ -526,15 +534,18 @@ async function formulaireImages() {
   const body = new FormData();
   body.append("image", salon);
   body.append("couverture", couverture);
+  body.append("carre", carre);
   body.append("composition", aEnregistrer());
   return body;
 }
 
-async function chargerOutils() {
+// Lit la bibliothèque et les polices. À faire avant ouvrirChoix().
+export async function chargerOutils() {
   [bibliotheque] = await Promise.all([
     lireBibliotheque(), ...Object.values(POLICES).map((p) => document.fonts.load(p.css).catch(() => {})),
   ]);
   images.clear();
+  return bibliotheque;
 }
 
 // La composition d'un évènement, prête à servir de modèle : elle sait quels mots sont son jour et son titre.
@@ -548,7 +559,7 @@ export function compositionModele(evenement) {
 // Renvoie le formulaire à envoyer, ou null si une de ses images n'est plus dans la bibliothèque.
 export async function imagePour(compositionDuModele, evenement) {
   await chargerOutils();
-  composition = structuredClone(compositionDuModele);
+  composition = completer(structuredClone(compositionDuModele));
   remplacerMots(composition, evenement);
   await preparerImages();
   const { fond, calques } = composition;
@@ -563,7 +574,7 @@ export async function ouvrirEditeur(evenement, envoyer) {
   } catch { return erreur("bibliotheque_indisponible"); }
   enregistrer = envoyer;
   sujet = evenement;
-  composition = evenement.composition ? structuredClone(evenement.composition) : compositionDeBase(evenement);
+  composition = evenement.composition ? completer(structuredClone(evenement.composition)) : compositionDeBase(evenement);
   depart = aEnregistrer();
   await preparerImages();
   $("ajouter-logo").disabled = !adresseLogo(bibliotheque);

@@ -92,9 +92,10 @@ async function montrerPartagesJoueurs(g, webhooks) {
   $("partages-joueurs").hidden = false;
 }
 
-// Salon où sont publiés tous les évènements.
+// Salon où sont publiés tous les évènements, et salon de l'image du planning.
 async function montrerSalonEvenements(g) {
-  const { salon, salons } = await api(`/api/salon-evenements/${g.id}`);
+  const { salon, planning, salons } = await api(`/api/salon-evenements/${g.id}`);
+  montrerSalonPlanning(g, planning, salons);
   const choix = $("choix-salon-evenements");
   choix.replaceChildren(...salons.map((s) => new Option(`#${s.nom}${s.prive ? " (privé)" : ""}`, s.id)));
   if (!salon) choix.prepend(Object.assign(new Option("Choisis un salon", ""), { disabled: true }));
@@ -112,6 +113,25 @@ async function montrerSalonEvenements(g) {
     choix.disabled = false;
   };
   $("salon-evenements").hidden = false;
+}
+
+function montrerSalonPlanning(g, planning, salons) {
+  const choix = $("choix-salon-planning");
+  choix.replaceChildren(new Option("Aucun salon (image pas envoyée)", ""),
+    ...salons.map((s) => Object.assign(new Option(`#${s.nom}${s.prive ? " (privé)" : ""}`, s.id), { disabled: !s.fichiers })));
+  choix.value = planning || "";
+  $("salon-planning-permission").hidden = salons.every((s) => s.fichiers);
+  let enregistre = choix.value;
+  choix.onchange = async () => {
+    choix.disabled = true;
+    try {
+      await api(`/api/salon-evenements/${g.id}`, { method: "PUT", body: { planning: choix.value || null } });
+      enregistre = choix.value;
+      afficher("succes", choix.value ? "Salon du planning enregistré." : "L'image du planning ne sera plus envoyée.");
+    } catch (err) { choix.value = enregistre; erreur(err.message); }
+    choix.disabled = false;
+  };
+  $("salon-planning").hidden = false;
 }
 
 // Fuseau horaire des évènements.
@@ -201,7 +221,7 @@ async function ouvrirServeur(g) {
   $("connecter").href = `/api/admin/connect-webhook?guild_id=${g.id}`;
   $("liste").replaceChildren();
   $("vide").hidden = true;
-  $("bot-absent").hidden = $("partages-joueurs").hidden = $("droits-evenements").hidden = $("salon-evenements").hidden = $("semaine-publiee").hidden = $("fuseau").hidden = true;
+  $("bot-absent").hidden = $("partages-joueurs").hidden = $("droits-evenements").hidden = $("salon-evenements").hidden = $("salon-planning").hidden = $("semaine-publiee").hidden = $("fuseau").hidden = true;
   $("inviter-bot").href = `/api/admin/invite-bot?guild_id=${g.id}`;
   $("vue-serveur").hidden = false;
   $("onglets").hidden = !admin;

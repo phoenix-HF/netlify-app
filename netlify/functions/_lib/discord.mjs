@@ -36,15 +36,20 @@ export async function userGet(accessToken, path) {
   return res.json();
 }
 
+// Un message et son fichier joint, en formulaire. fetch pose lui-même le Content-Type.
+function avecFichier(body, { nom, type, contenu }) {
+  const envoi = new FormData();
+  envoi.append("payload_json", JSON.stringify(body));
+  envoi.append("files[0]", new Blob([contenu], { type }), nom);
+  return envoi;
+}
+
 // Envoie un message via un webhook, avec un fichier joint si besoin : { nom, type, contenu }. Renvoie la réponse fetch.
 export function executeWebhook(webhook, body, fichier) {
   const headers = { "User-Agent": UA };
   let envoi = JSON.stringify(body);
-  if (fichier) {
-    envoi = new FormData(); // fetch pose lui-même le Content-Type
-    envoi.append("payload_json", JSON.stringify(body));
-    envoi.append("files[0]", new Blob([fichier.contenu], { type: fichier.type }), fichier.nom);
-  } else headers["Content-Type"] = "application/json";
+  if (fichier) envoi = avecFichier(body, fichier);
+  else headers["Content-Type"] = "application/json";
   return fetch(`${API}/webhooks/${webhook.id}/${webhook.token}?wait=true`, { method: "POST", headers, body: envoi });
 }
 
@@ -103,18 +108,18 @@ export async function botSurServeur(guildId) {
   return null;
 }
 
-// Appel à l'API Discord avec le compte du bot. Renvoie la réponse fetch.
+// Appel à l'API Discord avec le compte du bot, avec un fichier joint si besoin : { nom, type, contenu }. Renvoie la réponse fetch.
 // Si Discord demande d'attendre quelques secondes (429), l'appel est refait une fois.
 const ATTENTE_MAX = 5;
-export async function botApi(method, path, body) {
+export async function botApi(method, path, body, fichier) {
   const envoyer = () => fetch(`${API}${path}`, {
     method,
     headers: {
       Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN?.trim()}`,
       "User-Agent": UA,
-      ...(body && { "Content-Type": "application/json" }),
+      ...(body && !fichier && { "Content-Type": "application/json" }),
     },
-    body: body && JSON.stringify(body),
+    body: fichier ? avecFichier(body, fichier) : body && JSON.stringify(body),
   });
   const res = await envoyer();
   const attente = res.status === 429 ? Number(res.headers.get("retry-after")) || 1 : Infinity;
@@ -124,10 +129,12 @@ export async function botApi(method, path, body) {
 }
 
 // Salons textuels où le bot peut publier : voir le salon, envoyer des messages, intégrer des liens.
-// Renvoie { bot: "ok" | "non_configure" | "jeton" | "absent" | "erreur", salons: [{ id, nom, prive, fils }], onglet, suivi }.
+// Renvoie { bot: "ok" | "non_configure" | "jeton" | "absent" | "erreur", salons: [{ id, nom, prive, fils, fichiers }], onglet, suivi }.
 // prive : @everyone ne voit pas ce salon. onglet : le bot peut créer des évènements dans l'onglet « Évènements ».
 // suivi : { roles, fils }, permissions du bot sur le serveur ; salon.fils : dans ce salon.
+// salon.fichiers : le bot peut y joindre une image.
 const VOIR = 1n << 10n;
+const JOINDRE = 1n << 15n;
 const CREER_EVENEMENTS = 1n << 44n;
 const GERER_ROLES = 1n << 28n;
 const FILS = (1n << 35n) | (1n << 38n); // créer des fils publics, y écrire
@@ -153,7 +160,7 @@ export async function salonsDuBot(guildId, pour = null) {
     .filter((c) => (c.type === 0 || c.type === 5) && (droits(guild, membre, c) & PUBLIER) === PUBLIER)
     .filter((c) => !lecteur || droits(guild, lecteur, c) & VOIR)
     .sort((a, b) => a.position - b.position)
-    .map((c) => ({ id: c.id, nom: c.name, prive: !(droits(guild, TOUT_LE_MONDE, c) & VOIR), fils: (droits(guild, membre, c) & FILS) === FILS }));
+    .map((c) => ({ id: c.id, nom: c.name, prive: !(droits(guild, TOUT_LE_MONDE, c) & VOIR), fils: (droits(guild, membre, c) & FILS) === FILS, fichiers: !!(droits(guild, membre, c) & JOINDRE) }));
   const partout = droits(guild, membre, {});
   return { bot: "ok", salons, onglet: !!(partout & CREER_EVENEMENTS), suivi: { roles: !!(partout & GERER_ROLES), fils: (partout & FILS) === FILS } };
 }

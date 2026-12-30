@@ -246,7 +246,7 @@ a.hf-barre:hover { border-color: #5865f2; }
 #accueil .titre-section h2 { margin: 0; }
 .dialogue-derniers { box-sizing: border-box; width: min(44rem, calc(100% - 2rem)); }
 .derniers-choix { display: grid; gap: .5rem; margin: 1rem 0; padding: 0; border: 0; }
-#partages-joueurs, #droits-evenements, #salon-evenements, #semaine-publiee { margin-top: 1rem; }
+#partages-joueurs, #droits-evenements, #salon-evenements, #salon-planning, #semaine-publiee { margin-top: 1rem; }
 .derniers-apercu { display: block; width: min(100%, 27rem); margin: 0 auto; min-height: 4rem; box-sizing: border-box; padding: .5rem; border-radius: 8px; background: #313338; }
 @media (max-width: 800px) {
   .hf { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
@@ -421,6 +421,12 @@ button.organisateur:hover { background: #5865f233; }
 @media (max-width: 800px) { .editeur { grid-template-columns: minmax(0, 1fr); } }
 
 /* Brouillons d'évènement et « Publier la semaine ». */
+.editeur .format-carre { width: 50%; }
+.planning { margin: .75rem 0; }
+.planning-cases { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .3rem; }
+.planning-cases .calque { text-align: left; }
+.planning .actions-evenement { margin-top: .3rem; }
+#semaine h3 { margin: 0; font-size: 1rem; }
 .jours a.brouillon { border-left-style: dashed; background: none; }
 .semaine-choix { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
 .semaine-liste { list-style: none; margin: .75rem 0 1rem; padding: 0; max-height: 50vh; overflow: auto; }

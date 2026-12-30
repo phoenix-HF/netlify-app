@@ -6,6 +6,7 @@ import { compositionModele } from "/editeur-image.js";
 import { installerAvance, recherche as compositionVoulue } from "/parametrage-avance.js";
 import { montrerReponses, BOT_ANCIEN, dateEtHeures, estBrouillon, etatPublication, ferme, groupes, heureFin, heures, lienDiscord, lienPermission, lireFormulaire, lirePublication, nomMembre, organises, proposerFin, SANS_PERMISSION, suivreDebut, titreComplet } from "/evenements-commun.js";
 import { formatDate, maintenant, murale, pourChamp, versSecondes } from "/fuseau.js";
+import { actualiserPlanning, formulairePlanning, ouvrirPlanning } from "/planning.js";
 import { adresseModeles, dateSuivante, imagesDuModele, JOURS, momentHabituel, prochaineDate } from "/modeles-commun.js";
 
 const adresse = `/api/evenements/${serveur?.id}`;
@@ -353,7 +354,7 @@ formulaire.addEventListener("submit", async (envoi) => {
   try {
     const { evenement } = await api(adresse, { method: "POST", body });
     if (!modele) localStorage.setItem(cleOnglet(), body.onglet ? "oui" : "non");
-    const refus = modele?.image ? await ajouterImage(modele, evenement) : null;
+    const refus = modele?.image || modele?.carre ? await ajouterImage(modele, evenement) : null;
     location.href = `/evenements/${evenement.message}?${refus ? `erreur=${refus}` : "ok=brouillon_cree"}#parametres`;
   } catch (err) {
     $("formulaire-erreur").textContent = texteErreur(err.message);
@@ -361,29 +362,68 @@ formulaire.addEventListener("submit", async (envoi) => {
   }
 });
 
-// ---- « Publier la semaine » : les brouillons d'une semaine, selon les jours choisis dans « Gérer le serveur » ----
+// ---- « Publier la semaine » : les brouillons d'une semaine et l'image de son planning, selon les jours choisis dans « Gérer le serveur » ----
 
 const jourSemaine = formatDate({ weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const jourMois = new Intl.DateTimeFormat("fr-BE", { day: "numeric", month: "long" });
 let semaine = { premier: 1, dernier: 0 }; // jours, 0 pour dimanche
 let depart; // premier jour de la semaine affichée
 let publicationEnCours = false;
+let planning = null; // réponse de /api/planning pour la semaine affichée ; null : pas encore lue, ou illisible
 
 const departDe = (date, decalage = 0) => new Date(date.getFullYear(), date.getMonth(), date.getDate() - ((date.getDay() - semaine.premier + 7) % 7) + decalage * 7);
 // Le dernier jour, compris. Le même jour deux fois : jusqu'à la semaine suivante.
 const finDe = (debut) => new Date(debut.getFullYear(), debut.getMonth(), debut.getDate() + ((semaine.dernier - semaine.premier + 7) % 7 || 7));
-const deLaSemaine = (debut) => {
+const dansSemaine = (liste, debut) => {
   const fin = finDe(debut);
   const lendemain = new Date(fin.getFullYear(), fin.getMonth(), fin.getDate() + 1);
-  return aPublier().filter((e) => murale(e.debut) >= debut && murale(e.debut) < lendemain);
+  return liste.filter((e) => murale(e.debut) >= debut && murale(e.debut) < lendemain);
 };
+const deLaSemaine = (debut) => dansSemaine(aPublier(), debut);
 const aPublier = () => evenements.filter((e) => estBrouillon(e) && !ferme(e)).sort((a, b) => a.debut - b.debut);
 const cochees = () => [...$("semaine-liste").querySelectorAll("input:checked:enabled")];
 
+const envoiPlanning = () => $("planning-envoyer").checked && !$("planning-envoyer").disabled;
+
 function compterCochees() {
   const n = cochees().length;
-  $("semaine-publier").disabled = !n || publicationEnCours;
-  $("semaine-publier").textContent = publicationEnCours ? "Publication…" : n > 1 ? `Publier ${n} évènements maintenant` : n ? "Publier 1 évènement maintenant" : "Publier maintenant";
+  const quoi = [n && `${n} évènement${n > 1 ? "s" : ""}`, envoiPlanning() && "l'image du planning"].filter(Boolean);
+  $("semaine-publier").disabled = !quoi.length || publicationEnCours;
+  $("semaine-publier").textContent = publicationEnCours ? "Publication…" : `Publier ${quoi.join(" et ")}${quoi.length ? " " : ""}maintenant`;
+}
+// Le planning montre les évènements déjà publiés et les brouillons cochés.
+const pourPlanning = () => {
+  const choisis = new Set([...$("semaine-liste").querySelectorAll("input:checked")].map((c) => c.value));
+  return dansSemaine(evenements, depart).filter((e) => (estBrouillon(e) ? choisis.has(e.message) : e.etat !== "annule"))
+    .sort((a, b) => a.debut - b.debut);
+};
+function etatPlanning(lu) {
+  planning = lu;
+  const salon = lu?.salon;
+  const possible = !!salon?.fichiers;
+  $("planning-envoyer").disabled = !possible;
+  $("planning-envoyer").checked = possible;
+  $("planning-envoyer-texte").textContent = salon ? `Envoyer l'image du planning dans #${salon.nom}` : "Envoyer l'image du planning";
+  $("planning-etat").replaceChildren(...(!lu ? ["Lecture du salon du planning…"]
+    : !salon ? (estAdmin(serveur) ? ["Choisis d'abord son salon dans ", Object.assign(document.createElement("a"), { href: "/serveur.html#canaux", textContent: "Gérer le serveur > Canaux" }), "."]
+      : ["Un admin doit d'abord choisir son salon dans « Gérer le serveur »."])
+    : !possible ? [texteErreur("planning_permission")]
+    : lu.envoye ? ["L'image déjà envoyée pour cette semaine sera remplacée."] : []));
+  compterCochees();
+}
+async function lirePlanning() {
+  const semaineLue = depart;
+  etatPlanning(null);
+  const voulu = () => ({ depart, fin: finDe(depart), evenements: pourPlanning() });
+  ouvrirPlanning(voulu(), null);
+  try {
+    const lu = await api(`/api/planning/${serveur.id}/${depart.toLocaleDateString("sv-SE")}`);
+    if (depart !== semaineLue) return;
+    etatPlanning(lu);
+    ouvrirPlanning(voulu(), lu);
+  } catch (err) {
+    if (depart === semaineLue) $("planning-etat").textContent = texteErreur(err.message);
+  }
 }
 function afficherSemaine() {
   $("semaine-nom").textContent = `Du ${jourMois.format(depart)} au ${jourMois.format(finDe(depart))}`;
@@ -391,7 +431,6 @@ function afficherSemaine() {
   $("semaine-apres").disabled = publicationEnCours;
   const choix = deLaSemaine(depart);
   $("semaine-vide").hidden = choix.length > 0;
-  $("semaine-publier").hidden = !choix.length;
   $("semaine-liste").replaceChildren(...choix.map((e) => {
     const li = document.createElement("li");
     const label = Object.assign(document.createElement("label"), { className: "case" });
@@ -405,7 +444,7 @@ function afficherSemaine() {
     li.append(label);
     return li;
   }));
-  compterCochees();
+  lirePlanning();
 }
 $("publier-semaine").addEventListener("click", () => {
   // La première semaine qui a un brouillon ; une semaine plus courte que 7 jours peut en laisser de côté.
@@ -416,15 +455,19 @@ $("publier-semaine").addEventListener("click", () => {
 });
 $("semaine-avant").addEventListener("click", () => { depart = departDe(depart, -1); afficherSemaine(); });
 $("semaine-apres").addEventListener("click", () => { depart = departDe(depart, 1); afficherSemaine(); });
-$("semaine-liste").addEventListener("change", compterCochees);
+$("semaine-liste").addEventListener("change", () => { compterCochees(); actualiserPlanning(pourPlanning()); });
+$("planning-envoyer").addEventListener("change", compterCochees);
 
 // Un par un, dans l'ordre des dates : les messages se suivent dans le salon, et un refus n'arrête pas les autres.
+// L'image part en dernier, seulement si tout est publié : elle n'annonce pas un évènement refusé.
 $("semaine").addEventListener("submit", async (envoi) => {
   envoi.preventDefault();
   if (publicationEnCours) return;
   const choisies = cochees();
-  if (!choisies.length) return;
+  const avecPlanning = envoiPlanning();
+  if (!choisies.length && !avecPlanning) return;
   publicationEnCours = true;
+  $("planning-envoyer").disabled = true;
   for (const c of $("semaine-liste").querySelectorAll("input")) c.disabled = true;
   $("semaine-avant").disabled = $("semaine-apres").disabled = true;
   compterCochees();
@@ -443,10 +486,20 @@ $("semaine").addEventListener("submit", async (envoi) => {
       refuses.push(c);
     }
   }
+  let planningRefuse = null;
+  if (avecPlanning && !refuses.length) {
+    $("planning-etat").textContent = "Envoi de l'image…";
+    try {
+      await api(`/api/planning/${serveur.id}/${depart.toLocaleDateString("sv-SE")}`, { method: "PUT", body: await formulairePlanning() });
+      afficher("succes", `Planning envoyé dans #${planning.salon.nom}.`);
+    } catch (err) { planningRefuse = texteErreur(err.message); }
+  }
   publicationEnCours = false;
   await charger().catch(() => {});
   if (publies) afficher("succes", publies > 1 ? `${publies} évènements publiés dans Discord.` : "Évènement publié dans Discord.");
-  if (!refuses.length) return $("dialogue-semaine").close();
+  if (!refuses.length && !planningRefuse) return $("dialogue-semaine").close();
+  $("planning-envoyer").disabled = !planning?.salon?.fichiers;
+  if (avecPlanning) $("planning-etat").textContent = planningRefuse || "L'image partira quand tous les évènements cochés seront publiés. Décoche ceux que Discord refuse pour l'envoyer sans eux.";
   // Les refusés restent cochés, avec leur raison, pour un nouvel essai. Les publiés restent bloqués.
   for (const c of $("semaine-liste").querySelectorAll("input")) c.disabled = choisies.includes(c) && !refuses.includes(c);
   $("semaine-avant").disabled = depart <= departDe(murale());

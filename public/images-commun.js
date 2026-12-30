@@ -2,9 +2,11 @@
 import { api, serveur } from "/common.js";
 
 // salon : l'image du message dans un salon. couverture : celle d'un évènement Discord, que Discord coupe en 5:2.
+// carre : le fond d'une case du planning de la semaine, qui y écrit lui-même le jour et le titre.
 export const FORMATS = {
   salon: { nom: "Message dans le salon", largeur: 1280, hauteur: 720 },
   couverture: { nom: "Évènement Discord", largeur: 1600, hauteur: 640 },
+  carre: { nom: "Planning de la semaine", largeur: 1080, hauteur: 1080 },
 };
 export const TYPES_IMAGES = "image/jpeg,image/png,image/gif,image/webp";
 
