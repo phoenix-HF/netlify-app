@@ -1,6 +1,6 @@
 // Page « Évènements » : évènements à venir, antérieurs et modèles, en liste, en cartes ou sur un calendrier.
 // L'admin y crée un évènement, puis ouvre sa page de gestion (evenement.js).
-import { $, afficher, api, erreur, estAdmin, gereEvenements, serveur, texteErreur, user } from "/common.js";
+import { $, afficher, api, BOT_INDISPONIBLE, erreur, estAdmin, estProprietaire, gereEvenements, serveur, texteErreur, user } from "/common.js";
 import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { compositionModele } from "/editeur-image.js";
 import { blocsReponses, BOT_ANCIEN, dateEtHeures, estBrouillon, etatPublication, ferme, heureFin, heures, lienDiscord, lienPermission, lireFormulaire, lirePublication, nomMembre, organises, pourChamp, proposerFin, repartir, SANS_PERMISSION, suivreDebut, titreComplet } from "/evenements-commun.js";
@@ -480,7 +480,7 @@ async function charger() {
   else erreur("modeles_indisponibles");
   const probleme = data.bot === "ok" ? (salon ? null : "sans_salon") : data.bot;
   $("etat-bot").hidden = !probleme;
-  $("etat-bot").firstElementChild.textContent = AIDE_BOT[probleme] || "";
+  $("etat-bot").firstElementChild.textContent = !estProprietaire && ["non_configure", "jeton"].includes(probleme) ? BOT_INDISPONIBLE : AIDE_BOT[probleme] || "";
   $("inviter-bot").hidden = probleme !== "absent" || !estAdmin(serveur);
   $("choisir-salon").hidden = probleme !== "sans_salon" || !estAdmin(serveur);
   $("inviter-bot").href = lienPermission(serveur.id);
@@ -490,7 +490,7 @@ async function charger() {
   $("permissions-suivi").firstElementChild.textContent = manque;
   $("permissions-suivi").lastElementChild.hidden = !estAdmin(serveur) || (data.suivi.roles && data.suivi.fils);
   $("permissions-suivi").lastElementChild.href = lienPermission(serveur.id);
-  $("bot-ancien").hidden = !!probleme || data.botAJour || !evenements.some((e) => !ferme(e) && !estBrouillon(e));
+  $("bot-ancien").hidden = !estProprietaire || !!probleme || data.botAJour || !evenements.some((e) => !ferme(e) && !estBrouillon(e));
   $("bot-ancien").textContent = BOT_ANCIEN;
   if ($("dialogue-evenement").open) aiderOnglet(); // la permission vient peut-être d'être donnée
   proposerOrganisateurs();

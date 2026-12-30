@@ -1,5 +1,5 @@
 // Page d'un évènement (/evenements/:message) : onglets Paramètres, Inscriptions et Images.
-import { $, afficher, api, erreur, estAdmin, gereEvenements, serveur, texteErreur, user } from "/common.js";
+import { $, afficher, api, erreur, estAdmin, estProprietaire, gereEvenements, serveur, texteErreur, user } from "/common.js";
 import { blocsReponses, BOT_ANCIEN, dateEtHeures, estBrouillon, etatPublication, ferme, heureFin, lienDiscord, lienOnglet, lienPermission, lireFormulaire, lirePublication, nomMembre, pourChamp, proposerFin, repartir, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
 import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { compositionModele } from "/editeur-image.js";
@@ -267,7 +267,7 @@ async function charger() {
     allerAuPublie(data.publie);
     return new Promise(() => {}); // la page change
   }
-  $("bot-ancien").hidden = data.botAJour || ferme(data.evenement);
+  $("bot-ancien").hidden = !estProprietaire || data.botAJour || ferme(data.evenement);
   $("bot-ancien").textContent = BOT_ANCIEN;
   montrer(data.evenement, { garderOrdre: !!evenement && ordreChange() });
 }

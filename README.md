@@ -63,7 +63,7 @@ Dans Netlify > **Site configuration > Environment variables** :
 | `DISCORD_CLIENT_SECRET` | le Client Secret Discord |
 | `SESSION_SECRET` | une chaîne aléatoire d'au moins 32 caractères (`openssl rand -hex 32`) |
 | `DISCORD_BOT_TOKEN` | le token du bot de l'appli (portail Discord > **Bot** > **Reset Token**), le même que dans `config.env` sur le NAS : évènements et nom des salons |
-| `OWNER_DISCORD_ID` | l'ID Discord du propriétaire du site (affiché en bas de l'accueil), le seul qui peut modifier les fiches |
+| `OWNER_DISCORD_ID` | l'ID Discord du propriétaire du site (affiché en bas de l'accueil), le seul qui peut modifier les fiches et qui voit les messages techniques (NAS, Netlify, jeton du bot) |
 | `BATTLENET_CLIENT_ID` | le Client ID Battle.net (voir plus bas) |
 | `BATTLENET_CLIENT_SECRET` | le Client Secret Battle.net |
 | `BATTLENET_REGION` | optionnel : `eu` (par défaut), `us`, `kr` ou `tw` |
