@@ -92,10 +92,11 @@ async function montrerPartagesJoueurs(g, webhooks) {
   $("partages-joueurs").hidden = false;
 }
 
-// Salon où sont publiés tous les évènements, et salon de l'image du planning.
+// Salon où sont publiés tous les évènements, salon de l'image du planning et salon des anniversaires.
 async function montrerSalonEvenements(g) {
-  const { salon, planning, salons } = await api(`/api/salon-evenements/${g.id}`);
+  const { salon, planning, anniversaires, salons } = await api(`/api/salon-evenements/${g.id}`);
   montrerSalonPlanning(g, planning, salons);
+  montrerSalonAnniversaires(g, anniversaires, salons);
   const choix = $("choix-salon-evenements");
   choix.replaceChildren(...salons.map((s) => new Option(`#${s.nom}${s.prive ? " (privé)" : ""}`, s.id)));
   if (!salon) choix.prepend(Object.assign(new Option("Choisis un salon", ""), { disabled: true }));
@@ -132,6 +133,24 @@ function montrerSalonPlanning(g, planning, salons) {
     choix.disabled = false;
   };
   $("salon-planning").hidden = false;
+}
+
+function montrerSalonAnniversaires(g, anniversaires, salons) {
+  const choix = $("choix-salon-anniversaires");
+  choix.replaceChildren(new Option("Aucun salon (anniversaires pas souhaités)", ""),
+    ...salons.map((s) => new Option(`#${s.nom}${s.prive ? " (privé)" : ""}`, s.id)));
+  choix.value = anniversaires || "";
+  let enregistre = choix.value;
+  choix.onchange = async () => {
+    choix.disabled = true;
+    try {
+      await api(`/api/salon-evenements/${g.id}`, { method: "PUT", body: { anniversaires: choix.value || null } });
+      enregistre = choix.value;
+      afficher("succes", choix.value ? "Salon des anniversaires enregistré." : "Les anniversaires ne seront plus souhaités.");
+    } catch (err) { choix.value = enregistre; erreur(err.message); }
+    choix.disabled = false;
+  };
+  $("salon-anniversaires").hidden = false;
 }
 
 // Fuseau horaire des évènements.
@@ -221,7 +240,7 @@ async function ouvrirServeur(g) {
   $("connecter").href = `/api/admin/connect-webhook?guild_id=${g.id}`;
   $("liste").replaceChildren();
   $("vide").hidden = true;
-  $("bot-absent").hidden = $("partages-joueurs").hidden = $("droits-evenements").hidden = $("salon-evenements").hidden = $("salon-planning").hidden = $("semaine-publiee").hidden = $("fuseau").hidden = true;
+  $("bot-absent").hidden = $("partages-joueurs").hidden = $("droits-evenements").hidden = $("salon-evenements").hidden = $("salon-planning").hidden = $("salon-anniversaires").hidden = $("semaine-publiee").hidden = $("fuseau").hidden = true;
   $("inviter-bot").href = `/api/admin/invite-bot?guild_id=${g.id}`;
   $("vue-serveur").hidden = false;
   $("onglets").hidden = !admin;

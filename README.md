@@ -17,6 +17,7 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
   - `/api/battlenet/connect` et `/api/battlenet/callback` : relient le compte Battle.net de l'utilisateur connecté
   - `/api/battlenet` : son compte et ses totaux (GET), ou délier (DELETE)
   - `/api/battlenet/data/:type` : liste complète (`mounts`, `toys`, `pets`, `decor` ou `achievements`)
+  - `/api/anniversaire` : date d'anniversaire de l'utilisateur connecté : la lire, l'enregistrer, l'effacer
   - `/api/taux/:serveur/:type` : combien de membres d'un serveur Discord possèdent chaque élément
   - `/api/hauts-faits/image` et `/api/hauts-faits/partage/:serveur` : image des derniers hauts faits d'un joueur, et son envoi dans le salon choisi par les admins
   - `/api/evenements/:serveur` : évènements d'un serveur, pour ses admins : créer, modifier, annuler, limiter et classer les inscrits, ajouter une image, montrer dans l'onglet « Évènements » de Discord
@@ -138,6 +139,12 @@ Le bouton × à côté d'un inscrit le retire (`netlify/functions/retraits.mjs`)
 ### Messages du bot
 
 Dans **Gérer le serveur > Messages**, les admins changent le texte de chaque message envoyé dans les salons, dans le fil d'un évènement ou en privé, avec des variables (`{titre}`, `{date}`…), un aperçu et un retour au modèle d'origine. Les textes d'origine et leurs variables sont dans `bot/messages.json`, lu par le site et par le bot : pour ajouter un message, on commence là. Le magasin `discord-textes` ne garde que les textes changés, par serveur ; le bot les reçoit avec chaque évènement et en garde une copie. Une ligne dont une variable est vide n'est pas envoyée (`public/textes-commun.js`, même règle dans `bot/textes.py`). Les mentions, les boutons et les courtes réponses visibles d'une seule personne ne se changent pas.
+
+### Anniversaires
+
+Chacun peut donner son jour et son mois de naissance sur l'accueil, l'année en option (`netlify/functions/anniversaire.mjs`, magasin `anniversaires`). Lui seul voit cette date sur le site, et il peut l'effacer. Le bot la souhaite, avec une mention, dans le salon choisi par les admins dans **Gérer le serveur > Canaux** (magasin `discord-salon-anniversaires`) ; sans salon, rien n'est envoyé. Le texte se change dans **Gérer le serveur > Messages** ; la ligne de l'âge disparaît si l'année n'est pas donnée.
+
+`souhaiter-anniversaires` envoie le message à 00 h 05 dans le fuseau du serveur, avec le compte du bot : le NAS n'intervient pas. Elle repasse tous les quarts d'heure jusqu'à la fin de la journée, pour rattraper un échec ou une date donnée le jour même. Elle vérifie que la personne est encore sur le serveur, et ne la fête pas deux fois en 30 jours. Un 29 février est fêté le 28 les années sans 29. `battlenet-purge` efface la date de ceux qui n'ont plus de compte sur le site et que le bot n'a pas fêtés depuis 400 jours.
 
 ### Partager un élément
 

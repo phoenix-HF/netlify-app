@@ -1,4 +1,5 @@
 import { canManageGuild, requireLogin } from "./_lib/admin.mjs";
+import { getSalonAnniversaires, saveSalonAnniversaires } from "./_lib/anniversaires-store.mjs";
 import { salonsDuBot } from "./_lib/discord.mjs";
 import { estId } from "./_lib/evenements.mjs";
 import { getSalonPlanning, saveSalonPlanning } from "./_lib/planning-store.mjs";
@@ -6,9 +7,9 @@ import { getSalon, saveSalon } from "./_lib/salon-evenements.mjs";
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
-// Salon où sont publiés les évènements, et celui de l'image du planning de la semaine, pour les admins du serveur.
-// GET /api/salon-evenements/:serveur   { bot, salon, planning, salons: [{ id, nom, prive, fichiers }] } ; salon ou planning null si aucun n'est choisi ou s'il n'est plus utilisable
-// PUT /api/salon-evenements/:serveur   { salon } ne change rien aux évènements déjà publiés ; { planning } : null pour ne plus envoyer cette image
+// Salon où sont publiés les évènements, celui de l'image du planning de la semaine et celui des anniversaires, pour les admins du serveur.
+// GET /api/salon-evenements/:serveur   { bot, salon, planning, anniversaires, salons: [{ id, nom, prive, fichiers }] } ; salon, planning ou anniversaires null si aucun n'est choisi ou s'il n'est plus utilisable
+// PUT /api/salon-evenements/:serveur   { salon } ne change rien aux évènements déjà publiés ; { planning } ou { anniversaires } : null pour ne plus rien y envoyer
 export default async (req, context) => {
   const { user, response } = requireLogin(req);
   if (response) return response;
@@ -21,13 +22,17 @@ export default async (req, context) => {
   const { bot, salons } = await salonsDuBot(serveur);
   const utilisable = (id) => salons.some((s) => s.id === id);
   if (req.method === "GET") {
-    const [salon, planning] = await Promise.all([getSalon(serveur), getSalonPlanning(serveur)]);
-    return json({ bot, salon: utilisable(salon) ? salon : null, planning: utilisable(planning) ? planning : null, salons });
+    const [salon, planning, anniversaires] = await Promise.all([getSalon(serveur), getSalonPlanning(serveur), getSalonAnniversaires(serveur)]);
+    return json({ bot, salon: utilisable(salon) ? salon : null, planning: utilisable(planning) ? planning : null, anniversaires: utilisable(anniversaires) ? anniversaires : null, salons });
   }
   const body = (await req.json().catch(() => null)) || {};
   if ("planning" in body && !body.planning) {
     await saveSalonPlanning(serveur, null);
     return json({ planning: null });
+  }
+  if ("anniversaires" in body && !body.anniversaires) {
+    await saveSalonAnniversaires(serveur, null);
+    return json({ anniversaires: null });
   }
   if (bot !== "ok") return json({ error: `bot_${bot}` }, 502);
   if ("planning" in body) {
@@ -35,6 +40,11 @@ export default async (req, context) => {
     if (!salons.find((s) => s.id === body.planning).fichiers) return json({ error: "planning_permission" }, 400);
     await saveSalonPlanning(serveur, body.planning);
     return json({ planning: body.planning });
+  }
+  if ("anniversaires" in body) {
+    if (!utilisable(body.anniversaires)) return json({ error: "evenement_salon" }, 400);
+    await saveSalonAnniversaires(serveur, body.anniversaires);
+    return json({ anniversaires: body.anniversaires });
   }
   const { salon } = body;
   if (!utilisable(salon)) return json({ error: "evenement_salon" }, 400);
