@@ -23,24 +23,26 @@ async def dire(interaction, texte, **suite):
 def choix(question, perso):
     """[(valeur, nom, émoji)] d'un menu, selon ce qui est déjà répondu pour ce personnage."""
     if question == "classe":
-        return [(c["id"], c["nom"], None) for c in q.CLASSES.values()]
+        return [(c["id"], c["nom"], q.emoji(c["icone"])) for c in q.CLASSES.values()]
     if question == "specialisation":
-        return [(s["id"], s["nom"], q.ROLES[s["role"]]["emoji"]) for s in q.specialisations(perso).values()]
+        return [(s["id"], f"{s['nom']} ({q.ROLES[s['role']]['nom']})", q.emoji(s["icone"]) or q.ROLES[s["role"]]["emoji"]) for s in q.specialisations(perso).values()]
     if question == "role":
         return [(i, q.ROLES[i]["nom"], q.ROLES[i]["emoji"]) for i in q.roles_possibles(perso)]
-    return [(f["id"], f["nom"], None) for f in q.FACTIONS.values()]
+    return [(f["id"], f["nom"], q.emoji(f["icone"])) for f in q.FACTIONS.values()]
 
 
 def menu(cle, invite, options, choisi=None):
     """options : [(valeur, nom, émoji)]. Vide, le menu est grisé."""
     return Question(discord.ui.Select(
         custom_id=cle, placeholder=invite, disabled=not options,
-        options=[discord.SelectOption(label=nom[:100], value=valeur, emoji=emoji, default=valeur == choisi)
+        options=[discord.SelectOption(label=nom[:100], value=valeur, emoji=emoji or None, default=valeur == choisi)
                  for valeur, nom, emoji in options] or [discord.SelectOption(label="Choisis d'abord la classe", value="-")]))
 
 
 def nommer(numero, perso):
-    return f"Personnage {numero + 1} : {q.decrire(perso) or 'à compléter'}"
+    """Dans un menu, Discord ne montre pas les emojis du bot écrits dans le texte : l'icône est à part."""
+    texte = q.decrire(perso).replace(q.icone(perso) or "\0", "").replace("  ", " ").strip()
+    return f"Personnage {numero + 1} : {texte or 'à compléter'}"
 
 
 def situation(perso, questions, quotas):
@@ -64,7 +66,7 @@ def formulaire(evenement, reglages, persos, numero):
                           str(len(persos))))
     if plusieurs and par_perso:
         vue.add_item(menu(f"question:personnage:{message_id}:{numero}", "Quel personnage remplir ?",
-                          [(str(n), nommer(n, p), None) for n, p in enumerate(persos)], str(numero)))
+                          [(str(n), nommer(n, p), q.icone(p)) for n, p in enumerate(persos)], str(numero)))
     perso = persos[numero]
     for question in par_perso:
         if question == "role" and len(q.roles_possibles(perso)) == 1:

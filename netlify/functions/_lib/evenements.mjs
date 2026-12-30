@@ -63,9 +63,11 @@ function trier(e, inscrits) {
   return { ...inscrits, present: [...inscrits.present].sort((a, b) => rang(a) - rang(b)) };
 }
 
+const reglagesDe = (e) => ({ ...SANS_AVANCE, ...e, questions: e.questions || [] });
+
 // Ajoute les réponses aux questions, et « tableau » : ce que montrent les cartes (voir questions.mjs).
 function completer(e, inscrits) {
-  const reglages = { ...SANS_AVANCE, ...e, questions: e.questions || [] };
+  const reglages = reglagesDe(e);
   const avecPersonnages = (membres, place) => membres.map((m) => ({
     ...m, personnages: (m.personnages || [{ place }]).map((p) => lire(reglages.questions, p)), // un ancien bot n'en envoie pas
   }));
@@ -84,11 +86,11 @@ const REPONSES = [
 const numero = (n) => (n === 10 ? "🔟" : [...String(n)].map((chiffre) => `${chiffre}\ufe0f\u20e3`).join(""));
 const longueur = (texte) => [...texte].length; // en caractères, comme Python
 
-// Les textes courts servent quand les complets (detail) ne tiennent pas tous.
+// Si les textes complets (detail) ne tiennent pas tous, les courts servent, puis les noms seuls.
 function listeMembres(lignes, limite = 1000, numeros = false) {
   if (!lignes.length) return "Personne";
   let coupee;
-  for (const version of ["detail", "court"]) {
+  for (const version of ["detail", "court", ""]) {
     let texte = "";
     coupee = null;
     for (const [i, l] of lignes.entries()) {
@@ -102,13 +104,16 @@ function listeMembres(lignes, limite = 1000, numeros = false) {
   return coupee;
 }
 
-function champsReponses({ titre, description, questions, faction }, { tableau: t, incomplet, absent }, aide) {
+function champsReponses(e, inscrits, aide) {
+  const { titre, description, questions, faction, emojis } = e;
+  const { incomplet, absent } = inscrits;
+  const t = tableau(reglagesDe(e), inscrits, emojis);
   const avecQuestions = !!questions?.length;
   // Un message entier ne peut pas dépasser 6000 caractères : la liste d'attente est plus courte, et les absents aussi quand il y a des questions.
   const reste = 3600 - longueur(titre) - longueur(description || "") - longueur(aide);
   const parRole = (g) => Math.min(950, Math.floor(reste * (g.nom.includes("DPS") ? 0.4 : 0.2)));
   return [
-    ...(faction ? [{ name: "Faction", value: `${nomFaction(faction)} uniquement`, inline: false }] : []),
+    ...(faction ? [{ name: "Faction", value: `${nomFaction(faction, emojis)} uniquement`, inline: false }] : []),
     ...(t.roles
       ? [{ name: `✅ Présent (${t.compte})`, value: t.bilan, inline: false },
         ...t.roles.map((g) => ({ name: `${g.nom} (${g.compte})`, value: listeMembres(g.lignes, parRole(g), true), inline: true }))]

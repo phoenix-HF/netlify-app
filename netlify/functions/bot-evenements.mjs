@@ -1,22 +1,26 @@
 import { estId, estLeBot, MAX } from "./_lib/evenements.mjs";
-import { nettoyer } from "./_lib/questions.mjs";
+import { nettoyer, nettoyerEmojis } from "./_lib/questions.mjs";
 import { getFuseau } from "./_lib/fuseaux.mjs";
 import { reglagesMessages } from "./_lib/textes-store.mjs";
 import { salonsDuBot } from "./_lib/discord.mjs";
 import { suivreOnglet } from "./_lib/onglet-discord.mjs";
-import { getEvenement, listEvenements, saveEvenement, saveInscrits, saveVersionBot, VIDE } from "./_lib/evenements-store.mjs";
+import { getEvenement, listEvenements, saveEmojis, saveEvenement, saveInscrits, saveVersionBot, VIDE } from "./_lib/evenements-store.mjs";
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
 // Réservé au bot du NAS (voir estLeBot).
 // GET /api/bot/evenements                     évènements ouverts, lus au démarrage du bot
+// PUT /api/bot/evenements                     { emojis: { icône: ID } }, les emojis du bot pour les icônes du jeu
 // GET /api/bot/evenements/:serveur            { fuseau }, pour lire les heures tapées dans une commande
 // GET /api/bot/evenements/:serveur/:message   { evenement }
 // PUT /api/bot/evenements/:serveur/:message   { evenement, prioritaire, inscrits, ordre } enregistre les inscrits, et renvoie
 //     l'évènement du site. Celui du bot ne le remplace que s'il est prioritaire (changé dans Discord) ou inconnu ici.
 //     Le maximum, l'image, le paramétrage avancé, le classement et l'affichage dans l'onglet « Évènements » ne viennent que du site : le bot ne les change jamais.
 // Chaque évènement renvoyé porte aussi le fuseau et les textes changés de son serveur.
-const avecReglages = async (e) => ({ ...e, ...(await reglagesMessages(e.serveur)) });
+const avecReglages = async (e) => {
+  const { fuseau, textes } = await reglagesMessages(e.serveur);
+  return { ...e, fuseau, textes };
+};
 
 export default async (req, context) => {
   if (!estLeBot(req)) return json({ error: "bot_inconnu" }, 401);
@@ -24,6 +28,10 @@ export default async (req, context) => {
   await saveVersionBot(Number(req.headers.get("x-bot-version")) || 1);
 
   if (!serveur) {
+    if (req.method === "PUT") {
+      await saveEmojis(nettoyerEmojis((await req.json().catch(() => null))?.emojis));
+      return json({ ok: true });
+    }
     if (req.method !== "GET") return json({ error: "methode" }, 405);
     return json({ evenements: await Promise.all((await listEvenements()).filter((e) => e.etat === "ouvert").map(avecReglages)) });
   }

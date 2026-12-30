@@ -1,7 +1,7 @@
 // Page d'un évènement (/evenements/:message) : onglets Paramètres, Inscriptions et Images.
 import { $, afficher, api, erreur, estAdmin, estProprietaire, gereEvenements, serveur, texteErreur, user } from "/common.js";
 import { installerAvance, recherche } from "/parametrage-avance.js";
-import { blocsReponses, BOT_ANCIEN, dateEtHeures, estBrouillon, etatPublication, ferme, groupes, heureFin, lienDiscord, lienOnglet, lienPermission, lireFormulaire, lirePublication, nomMembre, proposerFin, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
+import { blocsReponses, BOT_ANCIEN, dateEtHeures, details, estBrouillon, etatPublication, ferme, groupes, heureFin, lienDiscord, lienOnglet, lienPermission, lireFormulaire, lirePublication, nomMembre, proposerFin, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
 import { pourChamp } from "/fuseau.js";
 import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { compositionModele } from "/editeur-image.js";
@@ -35,7 +35,7 @@ function ligne(m, i) {
   const modifiable = !ferme(evenement);
   q(".rang").textContent = i + 1;
   q(".nom").textContent = nomMembre(m);
-  q(".detail").textContent = evenement.inscrits.tableau.present.find((l) => l.id === m.id)?.detail || "";
+  q(".detail").append(...details(evenement.inscrits.tableau.present.find((l) => l.id === m.id) || {}));
   for (const [classe, vers, sens] of [[".monter", i - 1, "Monter"], [".descendre", i + 1, "Descendre"]]) {
     const b = q(classe);
     b.hidden = !modifiable;
@@ -73,7 +73,7 @@ function ligneAttente(m, i) {
   li.classList.add("en-attente");
   li.querySelector(".rang").textContent = i + 1;
   li.querySelector(".nom").textContent = nomMembre(m);
-  li.querySelector(".detail").textContent = m.detail;
+  li.querySelector(".detail").append(...details(m));
   for (const b of li.querySelectorAll("button")) b.remove();
   return li;
 }

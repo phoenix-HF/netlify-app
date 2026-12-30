@@ -55,6 +55,24 @@ class Site:
         log.warning("Le site n'est pas à jour, nouvel essai plus tard : %s", probleme)
         return None
 
+    async def image(self, icone):
+        """Le contenu d'une icône du jeu, ou None. Une icône manquante n'arrête pas les autres échanges avec le site."""
+        if not self.adresse or not self.session:
+            return None
+        try:
+            async with self.session.get(f"{self.adresse}/icones-jeu/{icone}.png", allow_redirects=False) as reponse:
+                if reponse.status == 200 and reponse.content_type == "image/png":
+                    return await reponse.read()
+                probleme = f"code {reponse.status}"
+        except (aiohttp.ClientError, TimeoutError) as erreur:
+            probleme = repr(erreur)
+        log.warning("Icône %s non lue, nouvel essai plus tard : %s", icone, probleme)
+        return None
+
+    async def envoyer_emojis(self, emojis):
+        """Donne au site les ID des emojis du bot. Renvoie True si le site les a reçus."""
+        return await self.appeler("PUT", corps={"emojis": {nom: str(i) for nom, i in emojis.items()}}) is not None
+
     async def lister(self):
         """Évènements ouverts sur le site, ou None s'il ne répond pas."""
         return (await self.appeler("GET") or {}).get("evenements")
