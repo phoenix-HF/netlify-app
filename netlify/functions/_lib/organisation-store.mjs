@@ -1,7 +1,7 @@
 import { getStore } from "@netlify/blobs";
 
 // Ce que les organisateurs préparent sur le site pour un évènement, rangé sous serveur/message/partie. Discord et le bot ne le voient jamais.
-// groupes : { groupes: [{ taille, membres: ["<id>:<rang du personnage>"…] }] }. notes et feedback : { texte, par, le }.
+// groupes : { groupes: [{ taille, membres: ["<id>:<rang du personnage>"…], chef }] }, chef : un des membres, ou null. notes et feedback : { texte, par, le }.
 // Chaque partie est à part, avec son etag : deux personnes ne s'effacent pas l'une l'autre.
 export const PARTIES = ["groupes", "notes", "feedback"];
 const organisations = () => getStore({ name: "discord-evenements-organisation", consistency: "strong" });

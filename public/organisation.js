@@ -4,7 +4,7 @@ import { $, afficher, api, erreur, texteErreur } from "/common.js";
 import { estBrouillon, images, nomMembre, quand } from "/evenements-commun.js";
 import { avec } from "/panneau-images.js";
 
-const TAILLES = [4, 5, 10, 15, 20];
+const TAILLES = [5, 10, 15, 20, 40];
 const element = (nom, proprietes = {}, ...enfants) => {
   const e = Object.assign(document.createElement(nom), proprietes);
   e.append(...enfants);
@@ -27,7 +27,7 @@ function placesDe(e) {
 
 function installerGroupes(panneau, adresse) {
   panneau.innerHTML = `
-    <p class="muted petit">Glisse les noms dans un groupe. Tu peux aussi cliquer sur un ou plusieurs noms, puis sur « Placer ici ». Seuls ceux qui gèrent l'évènement voient ces groupes.</p>
+    <p class="muted petit">Glisse les noms dans un groupe. Tu peux aussi cliquer sur un ou plusieurs noms, puis sur « Placer ici ». La couronne choisit le chef du groupe. Seuls ceux qui gèrent l'évènement voient ces groupes.</p>
     <div class="organisation">
       <section id="a-placer" class="zone" tabindex="-1"></section>
       <div>
@@ -49,10 +49,15 @@ function installerGroupes(panneau, adresse) {
   let envoi = false;
   let change = false; // pas encore enregistré
 
+  // Un chef qui quitte son groupe n'en est plus le chef.
+  const garder = (g, reste) => {
+    const membres = g.membres.filter(reste);
+    return { ...g, membres, chef: membres.includes(g.chef) ? g.chef : null };
+  };
   // Ceux qui ne sont plus inscrits libèrent leur place.
   const actuels = () => {
     const inscrits = new Set(places.map((p) => p.cle));
-    return groupes.map((g) => ({ ...g, membres: g.membres.filter((m) => inscrits.has(m)) }));
+    return groupes.map((g) => garder(g, (m) => inscrits.has(m)));
   };
 
   // Enregistré après chaque changement. Ceux faits pendant un envoi partent ensuite, ensemble.
@@ -91,7 +96,7 @@ function installerGroupes(panneau, adresse) {
     const venus = cles.filter((c) => connues.has(c) && !(vers !== null && groupes[vers].membres.includes(c)));
     choisis = new Set();
     if (!venus.length) return afficherGroupes();
-    const suivants = actuels().map((g) => ({ ...g, membres: g.membres.filter((m) => !venus.includes(m)) }));
+    const suivants = actuels().map((g) => garder(g, (m) => !venus.includes(m)));
     if (vers !== null) {
       const libres = suivants[vers].taille - suivants[vers].membres.length;
       if (venus.length > libres) {
@@ -137,6 +142,20 @@ function installerGroupes(panneau, adresse) {
     return element("li", {}, b);
   }
 
+  // Un seul chef par groupe. Cliquer sur la couronne du chef la lui retire.
+  function couronne(p, i, estChef) {
+    const b = element("button", { className: "couronne", type: "button", textContent: "👑", title: estChef ? "Chef de groupe" : "Nommer chef de groupe" });
+    b.setAttribute("aria-label", `${p.nom}, chef du groupe ${i + 1}`);
+    b.setAttribute("aria-pressed", estChef);
+    b.addEventListener("click", () => {
+      groupes = actuels().map((g, j) => (j === i ? { ...g, chef: estChef ? null : p.cle } : g));
+      afficherGroupes();
+      $("groupes").querySelector(`[data-cle="${p.cle}"] + .couronne`)?.focus();
+      sauver();
+    });
+    return b;
+  }
+
   function boutonPlacer(texte, vers) {
     const b = element("button", { className: "btn discord petit placer-ici", type: "button", textContent: texte, hidden: true });
     b.addEventListener("click", () => {
@@ -164,8 +183,9 @@ function installerGroupes(panneau, adresse) {
   }
   accepter($("a-placer"), null);
 
-  function carteGroupe({ taille, membres }, i) {
-    const siens = places.filter((p) => membres.includes(p.cle));
+  function carteGroupe({ taille, membres, chef }, i) {
+    // Le chef en premier, puis l'ordre des inscrits.
+    const siens = places.filter((p) => membres.includes(p.cle)).sort((a, b) => (b.cle === chef) - (a.cle === chef));
     const roles = [...new Set(siens.map((p) => p.role).filter(Boolean))].map((r) => `${r} ${siens.filter((p) => p.role === r).length}`).join("  ");
     const titre = element("h3", { id: `groupe-${i}` }, `Groupe ${i + 1} `, element("span", { className: "muted", textContent: `${siens.length}/${taille}` }));
     const retirer = element("button", { className: "retirer", type: "button", textContent: "×", title: "Supprimer ce groupe" });
@@ -178,7 +198,12 @@ function installerGroupes(panneau, adresse) {
     });
     const zone = element("section", { className: "zone groupe", tabIndex: -1 },
       element("div", { className: "groupe-entete" }, titre, element("span", { className: "petit", textContent: roles }), retirer),
-      element("ul", { className: "places" }, ...siens.map(etiquette)));
+      element("ul", { className: "places" }, ...siens.map((p) => {
+        const li = etiquette(p);
+        li.append(couronne(p, i, p.cle === chef));
+        return li;
+      })));
+    zone.classList.toggle("grand", taille > 20);
     zone.classList.toggle("complet", siens.length >= taille);
     zone.setAttribute("aria-labelledby", `groupe-${i}`);
     if (!siens.length) zone.append(element("p", { className: "muted petit", textContent: "Glisse des noms ici." }));
@@ -210,7 +235,7 @@ function installerGroupes(panneau, adresse) {
     b.addEventListener("click", () => {
       if (!groupes) return;
       if (groupes.length >= 50) return afficher("erreur", "Il y a déjà 50 groupes.");
-      groupes = [...actuels(), { taille: Number(b.dataset.taille), membres: [] }];
+      groupes = [...actuels(), { taille: Number(b.dataset.taille), membres: [], chef: null }];
       afficherGroupes();
       sauver();
     });
