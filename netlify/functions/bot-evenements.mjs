@@ -29,6 +29,7 @@ export default async (req, context) => {
   const body = (await req.json().catch(() => null)) || {};
   const inscrits = {};
   for (const statut of Object.keys(VIDE)) {
+    if (statut === "attente" && !body.inscrits?.attente) continue; // ancien bot : voir classer()
     inscrits[statut] = (Array.isArray(body.inscrits?.[statut]) ? body.inscrits[statut] : [])
       .filter((m) => estId(m?.id)).map(({ id, nom }) => ({ id, nom: String(nom || "").slice(0, 100) }));
   }
@@ -36,12 +37,14 @@ export default async (req, context) => {
   inscrits.ordre = Number(body.ordre) || 0; // dernier classement du site que le bot a appliqué
 
   if (!evenement || body.prioritaire) {
-    const { salon, createur, titre, description, debut, etat } = body.evenement || {};
+    const { salon, createur, titre, description, debut, fin, etat } = body.evenement || {};
     if (!estId(salon) || !estId(createur) || !titre || !Number.isInteger(debut)) return json({ error: "evenement_invalide" }, 400);
     // Créé avec une commande Discord : montré dans l'onglet « Évènements », sauf si son salon est privé.
     const onglet = evenement ? evenement.onglet : (await salonsDuBot(serveur)).salons.some((s) => s.id === salon && !s.prive);
     evenement = {
       ...evenement, serveur, message, salon, createur, debut, onglet,
+      // Un ancien bot ne connaît pas l'heure de fin : la durée est gardée.
+      fin: Number.isInteger(fin) && fin > debut ? fin : evenement?.fin ? evenement.fin + debut - evenement.debut : null,
       titre: String(titre).slice(0, MAX.titre),
       description: String(description || "").slice(0, MAX.description),
       etat: etat === "annule" ? "annule" : "ouvert",

@@ -13,16 +13,16 @@ import discord
 from discord import app_commands
 from discord.ext import tasks
 
-from base import ABSENT, PEUT_ETRE, PRESENT, Base
-from dates import lire_moment
+from base import ABSENT, ATTENTE, PRESENT, Base
+from dates import lire_fin, lire_moment
 from site_web import Site
+from suivi import Suivi, moment
 
 log = logging.getLogger("bot")
 ADRESSE_SITE = "https://phoenix-managment-app.netlify.app"
 
 REPONSES = {
     PRESENT: ("✅", "Présent", discord.ButtonStyle.success),
-    PEUT_ETRE: ("❔", "Peut-être", discord.ButtonStyle.secondary),
     ABSENT: ("❌", "Absent", discord.ButtonStyle.danger),
 }
 
@@ -30,6 +30,7 @@ REPONSES = {
 PERMISSIONS = discord.Permissions(
     view_channel=True, send_messages=True, embed_links=True, read_message_history=True,
     create_events=True,  # utilisée par le site, pour l'onglet « Évènements » du serveur
+    create_public_threads=True, send_messages_in_threads=True, manage_roles=True,  # voir suivi.py
 )
 NOMS_PERMISSIONS = {
     "view_channel": "Voir le salon", "send_messages": "Envoyer des messages",
@@ -65,19 +66,14 @@ def fabriquer_embed(evenement, inscrits):
         title=prefixe + evenement["titre"], description=evenement["description"] or None, color=couleur
     )
     debut = evenement["debut"]
-    embed.add_field(name="Quand", value=f"<t:{debut}:F> (<t:{debut}:R>)", inline=False)
-    for statut, (emoji, nom, _) in REPONSES.items():
-        ids = [membre_id for membre_id, _ in inscrits[statut]]
-        if statut != PRESENT:
-            embed.add_field(name=f"{emoji} {nom} ({len(ids)})", value=liste_membres(ids))
-            continue
-        places = evenement["places"]
-        retenus, attente = (ids[:places], ids[places:]) if places else (ids, [])
-        compte = f"{len(retenus)}/{places}" if places else len(ids)
-        embed.add_field(name=f"{emoji} {nom} ({compte})", value=liste_membres(retenus, numeros=True))
-        if attente:
-            # Plus court : un message entier ne peut pas dépasser 6000 caractères.
-            embed.add_field(name=f"⏳ Liste d'attente ({len(attente)})", value=liste_membres(attente, 400, True))
+    embed.add_field(name="Quand", value=f"{moment(evenement)} (<t:{debut}:R>)", inline=False)
+    ids = {statut: [membre_id for membre_id, _ in membres] for statut, membres in inscrits.items()}
+    compte = f"{len(ids[PRESENT])}/{evenement['places']}" if evenement["places"] else len(ids[PRESENT])
+    embed.add_field(name=f"✅ Présent ({compte})", value=liste_membres(ids[PRESENT], numeros=True))
+    if ids[ATTENTE]:
+        # Plus court : un message entier ne peut pas dépasser 6000 caractères.
+        embed.add_field(name=f"⏳ Liste d'attente ({len(ids[ATTENTE])})", value=liste_membres(ids[ATTENTE], 400, True))
+    embed.add_field(name=f"❌ Absent ({len(ids[ABSENT])})", value=liste_membres(ids[ABSENT]))
     if evenement["image"]:
         embed.set_image(url=evenement["image"])
     embed.set_footer(text={
@@ -106,25 +102,46 @@ class Inscription(discord.ui.View):
     @staticmethod
     def repondre(statut):
         async def callback(interaction):
-            bot = interaction.client
-            message_id = interaction.message.id
-            await interaction.response.defer()
-            if not bot.base.par_message(message_id):
-                await bot.importer(interaction.guild_id, message_id)
-            evenement = bot.base.par_message(message_id)
-            if not evenement:
-                await dire(interaction, "Je ne retrouve pas cet évènement. Réessaie dans quelques minutes.")
-            elif not bot.accepte(evenement):
-                await dire(interaction, "Les inscriptions sont fermées.")
-            else:
-                bot.base.basculer(evenement["id"], interaction.user.id, statut, interaction.user.display_name)
-                await bot.rafraichir(evenement["id"])
-                place = bot.attente(evenement["id"], interaction.user.id)
-                if place and statut == PRESENT:
-                    await dire(interaction, f"C'est complet : tu es en liste d'attente, à la place {place}."
-                                            " Tu passeras dans les présents si une place se libère.")
+            await enregistrer(interaction, interaction.message.id, statut)
 
         return callback
+
+
+class Invitation(discord.ui.View):
+    """Bouton du message qui annonce une place libre, dans le fil de l'évènement."""
+
+    def __init__(self):
+        super().__init__(timeout=None)
+
+    @discord.ui.button(label="Prendre la place", emoji="✅", style=discord.ButtonStyle.success, custom_id="inscription:place")
+    async def prendre(self, interaction, _bouton):
+        # Le fil d'un message a le même ID que ce message.
+        await enregistrer(interaction, interaction.channel_id, PRESENT, garder=True)
+
+
+async def enregistrer(interaction, message_id, statut, garder=False):
+    """Enregistre un clic. garder : cliquer « présent » quand on l'est déjà ne désinscrit pas."""
+    bot = interaction.client
+    await interaction.response.defer()
+    if not bot.base.par_message(message_id):
+        await bot.importer(interaction.guild_id, message_id)
+    evenement = bot.base.par_message(message_id)
+    if not evenement:
+        return await dire(interaction, "Je ne retrouve pas cet évènement. Réessaie dans quelques minutes.")
+    if not bot.accepte(evenement):
+        return await dire(interaction, "Les inscriptions sont fermées.")
+    numero, membre = evenement["id"], interaction.user
+    avant = bot.base.statut(numero, membre.id)
+    bot.base.repondre(numero, membre.id, statut, membre.display_name, garder)
+    apres, place = bot.base.statut(numero, membre.id), bot.attente(numero, membre.id)
+    bot.suivi.confirmer(interaction, numero, avant)
+    await bot.rafraichir(numero)
+    if apres == ATTENTE:
+        await dire(interaction, f"C'est {'toujours ' if avant == ATTENTE else ''}complet : tu es en liste d'attente, à la place {place}."
+                                " Si une place se libère, je préviens la liste d'attente dans le fil de l'évènement."
+                                " Pour quitter la liste, réponds « Absent ».")
+    elif garder:
+        await dire(interaction, "Tu es déjà inscrit." if avant == PRESENT else "C'est bon, la place est à toi.")
 
 
 class Bot(discord.Client):
@@ -135,6 +152,7 @@ class Bot(discord.Client):
         self.base = base
         self.fuseau = fuseau
         self.site = site
+        self.suivi = Suivi(self, Invitation)
         self.tree = app_commands.CommandTree(self)
         self.tree.add_command(Evenement(self))
         self.a_rafraichir = set()
@@ -143,6 +161,7 @@ class Bot(discord.Client):
 
     async def setup_hook(self):
         self.add_view(Inscription())
+        self.add_view(Invitation())
         await self.tree.sync()
         self.chaque_minute.start()
 
@@ -168,9 +187,8 @@ class Bot(discord.Client):
 
     def attente(self, evenement_id, membre_id):
         """Place du membre dans la liste d'attente, ou 0 s'il n'y est pas."""
-        places = self.base.evenement(evenement_id)["places"]
-        ids = [i for i, _ in self.base.inscrits(evenement_id)[PRESENT]]
-        return ids.index(membre_id) + 1 - places if places and membre_id in ids[places:] else 0
+        ids = [i for i, _ in self.base.inscrits(evenement_id)[ATTENTE]]
+        return ids.index(membre_id) + 1 if membre_id in ids else 0
 
     def message(self, evenement):
         salon = self.get_channel(evenement["salon_id"])
@@ -201,6 +219,8 @@ class Bot(discord.Client):
                     self.a_rafraichir.add(evenement_id)
         finally:
             self.en_cours.discard(evenement_id)
+        await self.suivi.accompagner(evenement_id)
+        self.suivi.annoncer_places(evenement_id)
 
     async def synchroniser(self, evenement_id):
         """Envoie l'évènement et ses inscrits au site. Renvoie True si le site avait des changements."""
@@ -229,6 +249,8 @@ class Bot(discord.Client):
             if self.base.par_message(message.id):
                 return
             await self.importer(message.guild.id, message.id)
+            if evenement := self.base.par_message(message.id):
+                return await self.suivi.accompagner(evenement["id"])
 
     async def on_raw_message_edit(self, payload):
         """Le site modifie aussi le message : le bot reprend alors les changements."""
@@ -265,6 +287,7 @@ class Bot(discord.Client):
         for evenement_id in self.base.en_attente():
             if evenement_id not in self.en_cours and await self.synchroniser(evenement_id):
                 await self.rafraichir(evenement_id)
+        await self.suivi.chaque_minute()
 
     @chaque_minute.before_loop
     async def attendre(self):
@@ -280,6 +303,9 @@ class Evenement(app_commands.Group):
 
     def moment(self, date, heure):
         return int(lire_moment(date, heure, datetime.now(self.bot.fuseau)).timestamp())
+
+    def fin(self, heure, debut):
+        return int(lire_fin(heure, datetime.fromtimestamp(debut, self.bot.fuseau)).timestamp())
 
     def choisi(self, interaction, valeur):
         """L'évènement choisi dans la liste, seulement s'il est ouvert et sur ce serveur."""
@@ -299,12 +325,12 @@ class Evenement(app_commands.Group):
 
     @app_commands.command(name="creer", description="Publier un évènement avec inscriptions")
     @app_commands.describe(
-        titre="Nom de l'évènement", date="Par exemple 05/01", heure="Par exemple 20h30",
+        titre="Nom de l'évènement", date="Par exemple 05/01", heure="Par exemple 20h30", fin="Heure de fin, par exemple 23h",
         description="Détails, point de rendez-vous…", salon="Où publier (ce salon par défaut)",
     )
     async def creer(
         self, interaction: discord.Interaction,
-        titre: app_commands.Range[str, 1, 200], date: str, heure: str,
+        titre: app_commands.Range[str, 1, 200], date: str, heure: str, fin: str,
         description: app_commands.Range[str, 0, 2000] = "", salon: discord.TextChannel | None = None,
     ):
         salon = salon or interaction.channel
@@ -321,12 +347,13 @@ class Evenement(app_commands.Group):
             return await dire(interaction, "Donne un titre à l'évènement.")
         try:
             debut = self.moment(date, heure)
+            fin = self.fin(fin, debut)
         except ValueError as erreur:
             return await dire(interaction, str(erreur))
 
         await interaction.response.defer(ephemeral=True)
         base = self.bot.base
-        numero = base.creer(interaction.guild_id, salon.id, interaction.user.id, titre, description, debut)
+        numero = base.creer(interaction.guild_id, salon.id, interaction.user.id, titre, description, debut, fin)
         try:
             message = await salon.send(
                 embed=fabriquer_embed(base.evenement(numero), base.inscrits(numero)), view=Inscription()
@@ -336,28 +363,38 @@ class Evenement(app_commands.Group):
             raise
         base.lier_message(numero, message.id)
         await self.bot.synchroniser(numero)
+        await self.bot.suivi.accompagner(numero)
         await dire(interaction, f"C'est publié : {message.jump_url}")
 
     @app_commands.command(name="modifier", description="Changer un évènement, les inscriptions sont gardées")
-    @app_commands.describe(evenement="L'évènement à changer", date="Par exemple 05/01", heure="Par exemple 20h30")
+    @app_commands.describe(evenement="L'évènement à changer", date="Par exemple 05/01", heure="Par exemple 20h30",
+                           fin="Heure de fin, par exemple 23h")
     async def modifier(
         self, interaction: discord.Interaction, evenement: str,
         titre: app_commands.Range[str, 1, 200] | None = None, date: str | None = None, heure: str | None = None,
+        fin: str | None = None,
         description: app_commands.Range[str, 0, 2000] | None = None,
     ):
         actuel = self.choisi(interaction, evenement)
         if not actuel:
             return await dire(interaction, "Choisis un évènement dans la liste.")
-        debut = actuel["debut"]
+        debut, nouvelle_fin = actuel["debut"], actuel["fin"]
         if date or heure:
             avant = datetime.fromtimestamp(debut, self.bot.fuseau)
             try:
                 debut = self.moment(date or avant.strftime("%d/%m/%Y"), heure or avant.strftime("%H:%M"))
             except ValueError as erreur:
                 return await dire(interaction, str(erreur))
+            if nouvelle_fin:  # sans nouvelle heure de fin, la durée est gardée
+                nouvelle_fin += debut - actuel["debut"]
+        if fin:
+            try:
+                nouvelle_fin = self.fin(fin, debut)
+            except ValueError as erreur:
+                return await dire(interaction, str(erreur))
         self.bot.base.modifier(
             actuel["id"], (titre or "").strip() or actuel["titre"],
-            actuel["description"] if description is None else description.strip(), debut,
+            actuel["description"] if description is None else description.strip(), debut, nouvelle_fin,
         )
         await interaction.response.defer(ephemeral=True)
         await self.bot.rafraichir(actuel["id"])

@@ -16,6 +16,7 @@ async function lireRoles(serveur) {
   }
   return (await res.json())
     .filter((r) => r.id !== serveur && !r.tags?.bot_id) // ni @everyone, ni le rôle propre à un bot
+    .filter((r) => !(r.mentionable && r.permissions === "0" && /^\d\d\/\d\d /.test(r.name))) // ni les rôles temporaires des évènements (bot/suivi.py)
     .sort((a, b) => b.position - a.position)
     .map((r) => ({ id: r.id, nom: r.name, couleur: r.color ? `#${r.color.toString(16).padStart(6, "0")}` : null }));
 }

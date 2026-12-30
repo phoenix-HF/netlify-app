@@ -1,12 +1,11 @@
 import { botApi } from "./discord.mjs";
-import { commence } from "./evenements.mjs";
+import { commence, finDe } from "./evenements.mjs";
 import { getImage, getOnglet, saveOnglet } from "./evenements-store.mjs";
 
 // L'évènement dans l'onglet « Évènements » du serveur Discord. Le site s'en occupe seul : tout changement passe par lui,
 // même fait par une commande du bot. e.onglet dit si l'admin veut l'y voir ; le magasin garde ce que Discord montre :
 // { id, contenu, image, erreur }.
 
-const DUREE = 3 * 3600; // Discord exige une heure de fin, que le site ne demande pas
 const NOM_MAX = 100;
 const DESCRIPTION_MAX = 1000;
 
@@ -23,7 +22,7 @@ export function contenuOnglet(e) {
     name: couper(e.titre, NOM_MAX),
     description: e.description ? `${couper(e.description, place)}\n\n${inscription}` : inscription,
     scheduled_start_time: new Date(e.debut * 1000).toISOString(),
-    scheduled_end_time: new Date((e.debut + DUREE) * 1000).toISOString(),
+    scheduled_end_time: new Date(finDe(e) * 1000).toISOString(),
     entity_type: 3, // ailleurs que dans un salon vocal
     entity_metadata: { location: lien(e) },
     privacy_level: 2,

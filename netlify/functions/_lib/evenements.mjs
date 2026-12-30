@@ -3,6 +3,8 @@ import crypto from "node:crypto";
 export const MAX = { titre: 200, description: 2000, places: 500 };
 export const estId = (v) => typeof v === "string" && /^\d{15,20}$/.test(v);
 export const commence = (e) => e.debut * 1000 <= Date.now();
+// Les évènements d'avant l'heure de fin n'en ont pas : 3 heures, comme DUREE dans bot/base.py.
+export const finDe = (e) => e.fin || e.debut + 3 * 3600;
 
 // Titre, description et maximum d'un évènement ou d'un modèle. places null : sans limite. Renvoie { champs } ou { error }.
 export function lireTextes(body) {
@@ -24,8 +26,11 @@ export function estLeBot(req) {
   return attendu.length === recu.length && crypto.timingSafeEqual(attendu, recu);
 }
 
-// Les présents dans l'ordre choisi sur le site, tant que le bot ne l'a pas encore appliqué. Les autres suivent.
-export function classer(e, inscrits) {
+// Les inscrits, avec les présents dans l'ordre choisi sur le site tant que le bot ne l'a pas encore appliqué.
+export function classer(e, recus) {
+  // Avant la version 3 du bot, la liste d'attente était faite des présents au-delà du maximum.
+  const inscrits = recus.attente ? recus
+    : { ...recus, present: recus.present.slice(0, e.places || undefined), attente: e.places ? recus.present.slice(e.places) : [] };
   if (!e.ordre || (inscrits.ordre || 0) >= e.ordre.numero) return inscrits;
   const position = new Map(e.ordre.ids.map((id, i) => [id, i]));
   const rang = ({ id }) => position.get(id) ?? position.size;
@@ -34,7 +39,6 @@ export function classer(e, inscrits) {
 
 const REPONSES = [
   ["present", "✅", "Présent", 3],
-  ["peut_etre", "❔", "Peut-être", 2],
   ["absent", "❌", "Absent", 4],
 ];
 
@@ -53,19 +57,14 @@ function listeMembres(membres, limite = 1000, numeros = false) {
   return texte.trimEnd();
 }
 
-function champsReponses({ places }, inscrits) {
-  return REPONSES.flatMap(([statut, emoji, nom]) => {
-    const membres = inscrits[statut];
-    if (statut !== "present") return [{ name: `${emoji} ${nom} (${membres.length})`, value: listeMembres(membres), inline: true }];
-    const retenus = places ? membres.slice(0, places) : membres;
-    const attente = membres.slice(retenus.length);
-    const compte = places ? `${retenus.length}/${places}` : membres.length;
-    return [
-      { name: `${emoji} ${nom} (${compte})`, value: listeMembres(retenus, 1000, true), inline: true },
-      // Plus court : un message entier ne peut pas dépasser 6000 caractères.
-      ...(attente.length ? [{ name: `⏳ Liste d'attente (${attente.length})`, value: listeMembres(attente, 400, true), inline: true }] : []),
-    ];
-  });
+function champsReponses({ places }, { present, attente, absent }) {
+  const compte = places ? `${present.length}/${places}` : present.length;
+  return [
+    { name: `✅ Présent (${compte})`, value: listeMembres(present, 1000, true), inline: true },
+    // Plus court : un message entier ne peut pas dépasser 6000 caractères.
+    ...(attente.length ? [{ name: `⏳ Liste d'attente (${attente.length})`, value: listeMembres(attente, 400, true), inline: true }] : []),
+    { name: `❌ Absent (${absent.length})`, value: listeMembres(absent), inline: true },
+  ];
 }
 
 // Le message Discord d'un évènement. Même contenu que fabriquer_embed() dans bot/bot.py, qui le met ensuite à jour,
@@ -79,7 +78,7 @@ export function messageEvenement(e, inscrits) {
       ...(e.description && { description: e.description }),
       color: annule ? 0x607d8b : 0xf0803c,
       fields: [
-        { name: "Quand", value: `<t:${e.debut}:F> (<t:${e.debut}:R>)`, inline: false },
+        { name: "Quand", value: `<t:${e.debut}:F>${e.fin ? ` – <t:${e.fin}:t>` : ""} (<t:${e.debut}:R>)`, inline: false },
         ...champsReponses(e, inscrits),
       ],
       ...(e.image && { image: { url: e.image } }),

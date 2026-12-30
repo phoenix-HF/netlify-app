@@ -1,8 +1,12 @@
 """Stockage des évènements et des inscriptions, dans un fichier SQLite."""
 import sqlite3
+import time
 
-PRESENT, PEUT_ETRE, ABSENT = "present", "peut_etre", "absent"
-STATUTS = (PRESENT, PEUT_ETRE, ABSENT)
+# « peut_etre » a existé : ces réponses restent dans la base mais ne comptent plus.
+PRESENT, ATTENTE, ABSENT = "present", "attente", "absent"
+STATUTS = (PRESENT, ATTENTE, ABSENT)
+DUREE = 3 * 3600  # pour les évènements d'avant l'heure de fin
+AVANCE_RAPPEL = 3600
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS evenements (
@@ -19,7 +23,13 @@ CREATE TABLE IF NOT EXISTS evenements (
   a_synchroniser INTEGER NOT NULL DEFAULT 1,
   places INTEGER,
   image TEXT,
-  ordre INTEGER NOT NULL DEFAULT 0
+  ordre INTEGER NOT NULL DEFAULT 0,
+  fin INTEGER,
+  fil TEXT,
+  role_id INTEGER,
+  rappel INTEGER,
+  annoncees INTEGER NOT NULL DEFAULT 0,
+  annule_le INTEGER
 );
 -- Une seule ligne par personne et par évènement.
 CREATE TABLE IF NOT EXISTS inscriptions (
@@ -28,6 +38,13 @@ CREATE TABLE IF NOT EXISTS inscriptions (
   statut TEXT NOT NULL CHECK (statut IN ('present', 'peut_etre', 'absent')),
   nom TEXT NOT NULL DEFAULT '',
   rang INTEGER,
+  attente INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (evenement_id, membre_id)
+);
+-- Qui a reçu le rôle de l'évènement dans Discord.
+CREATE TABLE IF NOT EXISTS roles_donnes (
+  evenement_id INTEGER NOT NULL REFERENCES evenements(id) ON DELETE CASCADE,
+  membre_id INTEGER NOT NULL,
   PRIMARY KEY (evenement_id, membre_id)
 );
 """
@@ -36,13 +53,29 @@ CREATE TABLE IF NOT EXISTS inscriptions (
 # a_synchroniser : il y a quelque chose à envoyer au site, inscriptions comprises.
 # places (vide : sans limite), image et ordre viennent du site, seul endroit où ils se règlent.
 # ordre : numéro du dernier classement du site appliqué ici. rang : place d'un membre dans l'ordre d'inscription.
+# fin : vide pour les évènements d'avant l'heure de fin. fil : nom du fil une fois créé, son ID est celui du message.
+# rappel : début pour lequel le rappel est déjà parti ; si la date change, un nouveau rappel part.
+# annoncees : places libres déjà annoncées à la liste d'attente.
+# attente : 1 pour un « présent » en liste d'attente.
 AJOUTS = {
     "evenements": {
         "a_envoyer": "INTEGER NOT NULL DEFAULT 1", "a_synchroniser": "INTEGER NOT NULL DEFAULT 1",
         "places": "INTEGER", "image": "TEXT", "ordre": "INTEGER NOT NULL DEFAULT 0",
+        "fin": "INTEGER", "fil": "TEXT", "role_id": "INTEGER", "rappel": "INTEGER",
+        "annoncees": "INTEGER NOT NULL DEFAULT 0",
+        "annule_le": "INTEGER",
     },
-    "inscriptions": {"nom": "TEXT NOT NULL DEFAULT ''", "rang": "INTEGER"},
+    "inscriptions": {"nom": "TEXT NOT NULL DEFAULT ''", "rang": "INTEGER", "attente": "INTEGER NOT NULL DEFAULT 0"},
 }
+
+
+def fin_de(evenement):
+    return evenement["fin"] or evenement["debut"] + DUREE
+
+
+def rappel_inutile(debut):
+    """Publié moins d'une heure avant : pas de rappel, la date est déjà sous les yeux de ceux qui s'inscrivent."""
+    return debut if debut - time.time() <= AVANCE_RAPPEL else None
 
 
 class Base:
@@ -56,13 +89,24 @@ class Base:
             for nom, definition in colonnes.items():
                 if nom not in presentes:
                     self.db.execute(f"ALTER TABLE {table} ADD COLUMN {nom} {definition}")
+                    if nom == "attente":
+                        self.reprendre_attente()
         self.db.execute("UPDATE inscriptions SET rang = rowid WHERE rang IS NULL")
 
-    def creer(self, serveur_id, salon_id, createur_id, titre, description, debut):
+    def reprendre_attente(self):
+        """Avant cette colonne, les présents au-delà du maximum étaient en liste d'attente."""
+        self.db.execute("UPDATE inscriptions SET rang = rowid WHERE rang IS NULL")
+        self.db.execute("""
+            UPDATE inscriptions SET attente = 1 WHERE statut = 'present' AND (
+              SELECT COUNT(*) FROM inscriptions a WHERE a.evenement_id = inscriptions.evenement_id
+              AND a.statut = 'present' AND a.rang < inscriptions.rang
+            ) >= (SELECT places FROM evenements WHERE id = inscriptions.evenement_id)""")
+
+    def creer(self, serveur_id, salon_id, createur_id, titre, description, debut, fin=None):
         return self.db.execute(
-            "INSERT INTO evenements (serveur_id, salon_id, createur_id, titre, description, debut)"
-            " VALUES (?, ?, ?, ?, ?, ?)",
-            (serveur_id, salon_id, createur_id, titre, description, debut),
+            "INSERT INTO evenements (serveur_id, salon_id, createur_id, titre, description, debut, fin, rappel)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (serveur_id, salon_id, createur_id, titre, description, debut, fin, rappel_inutile(debut)),
         ).lastrowid
 
     def lier_message(self, evenement_id, message_id):
@@ -71,11 +115,11 @@ class Base:
     def supprimer(self, evenement_id):
         self.db.execute("DELETE FROM evenements WHERE id = ?", (evenement_id,))
 
-    def modifier(self, evenement_id, titre, description, debut):
+    def modifier(self, evenement_id, titre, description, debut, fin=None):
         self.db.execute(
-            "UPDATE evenements SET titre = ?, description = ?, debut = ?, a_envoyer = 1, a_synchroniser = 1"
+            "UPDATE evenements SET titre = ?, description = ?, debut = ?, fin = ?, a_envoyer = 1, a_synchroniser = 1"
             " WHERE id = ?",
-            (titre, description, debut, evenement_id),
+            (titre, description, debut, fin, evenement_id),
         )
 
     def changer_etat(self, evenement_id, etat):
@@ -89,9 +133,9 @@ class Base:
         if not actuel:
             self.db.execute(
                 "INSERT INTO evenements (serveur_id, salon_id, message_id, createur_id, titre, description, debut,"
-                " etat, a_envoyer, a_synchroniser) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0)",
+                " etat, fin, rappel, a_envoyer, a_synchroniser) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)",
                 (int(d["serveur"]), int(d["salon"]), int(d["message"]), int(d["createur"]),
-                 d["titre"], d["description"], d["debut"], d["etat"]),
+                 d["titre"], d["description"], d["debut"], d["etat"], d.get("fin"), rappel_inutile(d["debut"])),
             )
             self.reprendre_reglages(self.par_message(int(d["message"])), d)
             return True
@@ -99,12 +143,12 @@ class Base:
         # Un changement fait ici et pas encore envoyé passe avant ; un évènement fermé ne rouvre pas.
         if actuel["a_envoyer"] or actuel["etat"] != "ouvert":
             return change
-        champs = ("titre", "description", "debut", "etat")
-        if all(actuel[c] == d[c] for c in champs):
+        champs = ("titre", "description", "debut", "etat", "fin")
+        if all(actuel[c] == d.get(c) for c in champs):
             return change
         self.db.execute(
-            "UPDATE evenements SET titre = ?, description = ?, debut = ?, etat = ? WHERE id = ?",
-            (*(d[c] for c in champs), actuel["id"]),
+            "UPDATE evenements SET titre = ?, description = ?, debut = ?, etat = ?, fin = ? WHERE id = ?",
+            (*(d.get(c) for c in champs), actuel["id"]),
         )
         return True
 
@@ -156,26 +200,65 @@ class Base:
             (serveur_id, serveur_id),
         ).fetchall()
 
-    def basculer(self, evenement_id, membre_id, statut, nom=""):
-        """Enregistre la réponse d'un membre. Choisir deux fois la même réponse la retire, en changer met à la suite."""
-        retire = self.db.execute(
-            "DELETE FROM inscriptions WHERE evenement_id = ? AND membre_id = ? AND statut = ?",
-            (evenement_id, membre_id, statut),
-        ).rowcount
-        if not retire:
+    def repondre(self, evenement_id, membre_id, statut, nom="", garder=False):
+        """Enregistre la réponse d'un membre. Choisir deux fois la même la retire (sauf garder), en changer met à la suite.
+
+        Complet : « présent » met en liste d'attente. Personne n'en sort seul : il faut répondre « présent »
+        de nouveau quand il y a une place.
+        """
+        avant = self.statut(evenement_id, membre_id)
+        attente = 0
+        if statut == PRESENT and avant != PRESENT:
+            places = self.evenement(evenement_id)["places"]
+            attente = int(bool(places) and len(self.inscrits(evenement_id)[PRESENT]) >= places)
+        if avant == statut and not garder:
+            self.db.execute("DELETE FROM inscriptions WHERE evenement_id = ? AND membre_id = ?", (evenement_id, membre_id))
+        elif avant != statut and not (avant == ATTENTE and attente):  # toujours complet : il garde sa place dans la file
             self.db.execute(
-                "INSERT INTO inscriptions (evenement_id, membre_id, statut, nom, rang) VALUES (?, ?, ?, ?, ?)"
+                "INSERT INTO inscriptions (evenement_id, membre_id, statut, nom, rang, attente) VALUES (?, ?, ?, ?, ?, ?)"
                 " ON CONFLICT (evenement_id, membre_id) DO UPDATE SET statut = excluded.statut, nom = excluded.nom,"
-                " rang = excluded.rang",
-                (evenement_id, membre_id, statut, nom, self.rang_suivant()),
+                " rang = excluded.rang, attente = excluded.attente",
+                (evenement_id, membre_id, statut, nom, self.rang_suivant(), attente),
             )
         self.db.execute("UPDATE evenements SET a_synchroniser = 1 WHERE id = ?", (evenement_id,))
+
+    def statut(self, evenement_id, membre_id):
+        for statut, membres in self.inscrits(evenement_id).items():
+            if any(i == membre_id for i, _ in membres):
+                return statut
+        return None
+
+    def a_suivre(self):
+        """Évènements dont le fil et le rôle sont à créer, à tenir à jour ou à nettoyer."""
+        return [ligne["id"] for ligne in self.db.execute(
+            "SELECT id FROM evenements WHERE message_id IS NOT NULL AND (etat = 'ouvert' OR role_id IS NOT NULL)")]
+
+    def a_rappeler(self):
+        maintenant = time.time()
+        return [ligne["id"] for ligne in self.db.execute(
+            "SELECT id FROM evenements WHERE etat = 'ouvert' AND message_id IS NOT NULL AND debut > ? AND debut <= ?"
+            " AND rappel IS NOT debut", (maintenant, maintenant + AVANCE_RAPPEL))]
+
+    def noter(self, evenement_id, **valeurs):
+        """Retient ce que le bot a fait pour un évènement : fil, role_id, rappel, annoncees, annule_le."""
+        for colonne, valeur in valeurs.items():
+            self.db.execute(f"UPDATE evenements SET {colonne} = ? WHERE id = ?", (valeur, evenement_id))
+
+    def roles_donnes(self, evenement_id):
+        return {ligne["membre_id"] for ligne in self.db.execute(
+            "SELECT membre_id FROM roles_donnes WHERE evenement_id = ?", (evenement_id,))}
+
+    def noter_role(self, evenement_id, membre_id, donne):
+        self.db.execute("INSERT OR IGNORE INTO roles_donnes (evenement_id, membre_id) VALUES (?, ?)" if donne
+                        else "DELETE FROM roles_donnes WHERE evenement_id = ? AND membre_id = ?", (evenement_id, membre_id))
 
     def inscrits(self, evenement_id):
         """{statut: [(id, nom), …]}, dans l'ordre d'inscription."""
         resultat = {s: [] for s in STATUTS}
         for ligne in self.db.execute(
-            "SELECT membre_id, statut, nom FROM inscriptions WHERE evenement_id = ? ORDER BY rang", (evenement_id,)
+            "SELECT membre_id, IIF(statut = 'present' AND attente, 'attente', statut) AS statut, nom"
+            " FROM inscriptions WHERE evenement_id = ? ORDER BY rang", (evenement_id,)
         ):
-            resultat[ligne["statut"]].append((ligne["membre_id"], ligne["nom"]))
+            if ligne["statut"] in resultat:
+                resultat[ligne["statut"]].append((ligne["membre_id"], ligne["nom"]))
         return resultat

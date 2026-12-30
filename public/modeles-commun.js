@@ -24,8 +24,8 @@ export function dateSuivante(debut) {
 }
 
 // « Le mercredi à 21:00 » : le moment habituel d'un modèle, ou "".
-export function momentHabituel({ jour, heure }) {
-  const quand = [jour !== null && `le ${JOURS[jour]}`, heure && `à ${heure}`].filter(Boolean).join(" ");
+export function momentHabituel({ jour, heure, heureFin }) {
+  const quand = [jour !== null && `le ${JOURS[jour]}`, heure && `à ${heure}${heureFin ? ` – ${heureFin}` : ""}`].filter(Boolean).join(" ");
   return quand && quand[0].toUpperCase() + quand.slice(1);
 }
 

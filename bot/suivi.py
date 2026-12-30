@@ -1,0 +1,296 @@
+"""Ce qui entoure un évènement publié : son fil, son rôle temporaire, l'annonce des places libres, le rappel et les messages privés."""
+import asyncio
+import logging
+import time
+from datetime import datetime
+
+import discord
+
+from base import ATTENTE, PRESENT, fin_de
+
+log = logging.getLogger("bot.suivi")
+
+GARDE_ROLE = 48 * 3600  # le rôle est supprimé 48 h après la fin
+DELAI_CONFIRMATION = 5  # secondes : plusieurs clics de suite ne donnent qu'un message privé
+ENTRE_DEUX_MP = 1  # secondes : Discord bloque un bot qui écrit à trop de personnes d'un coup
+PAUSE_APRES_REFUS = 600
+PAR_MESSAGE = 70  # mentions, pour rester sous 2000 caractères
+NOMS = {"present": "Présent", "attente": "Présent, en liste d'attente", "absent": "Absent"}
+
+
+def moment(evenement):
+    return f"<t:{evenement['debut']}:F>" + (f" – <t:{evenement['fin']}:t>" if evenement["fin"] else "")
+
+
+def presenter(evenement):
+    """Deux lignes communes à tous les messages privés : quand, et le lien vers l'évènement."""
+    lien = f"https://discord.com/channels/{evenement['serveur_id']}/{evenement['salon_id']}/{evenement['message_id']}"
+    return f"{moment(evenement)}\n{lien}"
+
+
+def titre_de(evenement):
+    return f"**{discord.utils.escape_markdown(evenement['titre'])}**"
+
+
+def citer(ids):
+    """Les membres mentionnés, en autant de messages qu'il faut."""
+    return [" ".join(f"<@{i}>" for i in ids[n:n + PAR_MESSAGE]) for n in range(0, len(ids), PAR_MESSAGE)]
+
+
+class Suivi:
+    def __init__(self, bot, bouton_place):
+        self.bot = bot
+        self.bouton_place = bouton_place
+        self.base = bot.base
+        self.verrous = {}
+        self.confirmations = set()  # (évènement, membre) dont le message privé va partir
+        self.annonces = set()  # évènements dont une place libre va être annoncée
+        self.taches = set()
+        self.pauses = {}  # évènement → heure du prochain essai, après un refus de Discord
+        self.signales = set()
+
+    def lancer(self, coroutine):
+        tache = asyncio.create_task(coroutine)
+        self.taches.add(tache)
+        tache.add_done_callback(self.finir)
+
+    def finir(self, tache):
+        self.taches.discard(tache)
+        if not tache.cancelled() and tache.exception():
+            log.error("Tâche en erreur", exc_info=tache.exception())
+
+    def signaler(self, texte):
+        """Une seule fois par démarrage : le même manque revient à chaque minute."""
+        if texte not in self.signales:
+            self.signales.add(texte)
+            log.warning(texte)
+
+    def presents(self, evenement):
+        """Ceux qui ont une place, sans la liste d'attente."""
+        return [membre_id for membre_id, _ in self.base.inscrits(evenement["id"])[PRESENT]]
+
+    # ---- Fil et rôle ----
+
+    async def accompagner(self, evenement_id):
+        """Crée ce qui manque, met le rôle à jour et le supprime à la fin. Sans changement, n'appelle pas Discord."""
+        async with self.verrous.setdefault(evenement_id, asyncio.Lock()):
+            if self.pauses.get(evenement_id, 0) > time.time():
+                return
+            evenement = self.base.evenement(evenement_id)
+            serveur = self.bot.get_guild(evenement["serveur_id"])
+            if not serveur or serveur.unavailable or not evenement["message_id"]:
+                return
+            for etape in (self.suivre_fil, self.suivre_role):
+                try:
+                    await etape(evenement, serveur)
+                except discord.HTTPException:
+                    log.exception("Fil ou rôle de l'évènement %s : Discord a refusé, nouvel essai plus tard", evenement_id)
+                    self.pauses[evenement_id] = time.time() + PAUSE_APRES_REFUS
+
+    def nom(self, evenement):
+        """« 05/01 Titre », pour le fil et pour le rôle. Discord accepte 100 caractères."""
+        return f"{datetime.fromtimestamp(evenement['debut'], self.bot.fuseau):%d/%m} {evenement['titre']}"[:100].strip()
+
+    async def suivre_fil(self, evenement, serveur):
+        if evenement["etat"] != "ouvert":
+            return
+        nom = self.nom(evenement)
+        if evenement["fil"]:
+            if evenement["fil"] != nom:
+                # Discord n'accepte que deux changements de nom par dix minutes : l'attente ne doit rien bloquer.
+                self.base.noter(evenement["id"], fil=nom)
+                self.lancer(self.renommer_fil(evenement["message_id"], nom))
+            return
+        salon = self.bot.get_channel(evenement["salon_id"])
+        if not salon:
+            return
+        droits = salon.permissions_for(serveur.me)
+        if not (droits.create_public_threads and droits.send_messages_in_threads):
+            self.signaler(f"Pas de fil dans #{salon.name} ({serveur.name}) : il me manque « Créer des fils publics »"
+                          " ou « Envoyer des messages dans les fils ».")
+            return
+        try:
+            await salon.get_partial_message(evenement["message_id"]).create_thread(
+                name=nom, auto_archive_duration=10080)
+        except discord.HTTPException as erreur:
+            if erreur.code != 160004:  # ce message a déjà un fil
+                raise
+        self.base.noter(evenement["id"], fil=nom)
+
+    async def renommer_fil(self, fil_id, nom):
+        try:
+            await self.bot.http.edit_channel(fil_id, name=nom)
+        except discord.HTTPException as erreur:
+            log.warning("Fil %s non renommé : %s", fil_id, erreur)
+
+    async def suivre_role(self, evenement, serveur):
+        numero = evenement["id"]
+        if evenement["etat"] == "annule" and not evenement["annule_le"]:
+            self.base.noter(numero, annule_le=int(time.time()))
+            evenement = self.base.evenement(numero)
+        fin = min(fin_de(evenement), evenement["annule_le"] or float("inf"))
+        role_id = evenement["role_id"]
+        if role_id is None and evenement["etat"] != "ouvert":
+            return
+        if not serveur.me.guild_permissions.manage_roles:
+            self.signaler(f"Pas de rôle d'évènement sur {serveur.name} : il me manque « Gérer les rôles ».")
+            return
+        if role_id and fin + GARDE_ROLE <= time.time():
+            try:
+                await self.bot.http.delete_role(serveur.id, role_id, reason="Évènement terminé depuis 48 h")
+            except discord.NotFound:
+                pass  # déjà supprimé à la main
+            self.base.noter(numero, role_id=None)
+            return
+        if role_id is None:
+            # « mentionable » : sans cela, il faudrait donner au bot le droit de mentionner @everyone.
+            role = await serveur.create_role(name=self.nom(evenement), mentionable=True,
+                                             permissions=discord.Permissions.none(), reason="Rôle temporaire d'un évènement")
+            role_id = role.id
+            self.base.noter(numero, role_id=role_id)
+        elif (role := serveur.get_role(role_id)) and role.name != self.nom(evenement) and evenement["etat"] == "ouvert":
+            await role.edit(name=self.nom(evenement))
+        if evenement["etat"] == "annule":
+            return
+        voulus, donnes = set(self.presents(evenement)), self.base.roles_donnes(numero)
+        for membre_id in voulus ^ donnes:
+            donner = membre_id in voulus
+            appel = self.bot.http.add_role if donner else self.bot.http.remove_role
+            try:
+                await appel(serveur.id, membre_id, role_id, reason="Inscription à l'évènement")
+            except discord.NotFound:
+                pass  # le membre est parti, ou le rôle a été supprimé à la main
+            self.base.noter_role(numero, membre_id, donner)
+
+    # ---- Messages privés ----
+
+    async def mp(self, membre_id, texte):
+        """Renvoie False si le message n'est pas arrivé, le plus souvent parce que le membre bloque les MP."""
+        try:
+            salon = await self.bot.create_dm(discord.Object(membre_id))
+            await salon.send(texte, suppress_embeds=True)
+            return True
+        except discord.HTTPException as erreur:
+            log.info("MP non reçu par %s : %s", membre_id, erreur)
+            return False
+
+    def confirmer(self, interaction, evenement_id, avant):
+        """Confirme bientôt la réponse d'un membre. avant : sa réponse d'avant ce clic."""
+        cle = (evenement_id, interaction.user.id)
+        if cle not in self.confirmations:
+            self.confirmations.add(cle)
+            self.lancer(self.envoyer_confirmation(interaction, evenement_id, avant))
+
+    async def envoyer_confirmation(self, interaction, evenement_id, avant):
+        membre_id = interaction.user.id
+        try:
+            await asyncio.sleep(DELAI_CONFIRMATION)
+        finally:
+            self.confirmations.discard((evenement_id, membre_id))
+        apres = self.base.statut(evenement_id, membre_id)
+        if apres == avant:
+            return
+        evenement = self.base.evenement(evenement_id)
+        titre = titre_de(evenement)
+        if apres is None:
+            texte = f"Ta réponse « {NOMS[avant]} » à {titre} est retirée."
+        elif apres == ATTENTE:
+            texte = (f"⏳ {titre} est complet : tu es en liste d'attente, à la place {self.bot.attente(evenement_id, membre_id)}."
+                     " Si une place se libère, je te mentionne dans le fil de l'évènement.")
+        elif apres == PRESENT:
+            texte = f"✅ Tu es inscrit à {titre}."
+        elif avant in (PRESENT, ATTENTE):
+            texte = f"❌ Tu es désinscrit de {titre}. Ta réponse est maintenant « Absent »."
+        else:
+            texte = f"❌ Ta réponse à {titre} est enregistrée : « Absent »."
+        texte += f"\n{presenter(evenement)}"
+        if not await self.mp(membre_id, texte):
+            # Les MP sont bloqués : la même confirmation, visible de lui seul dans le salon.
+            await interaction.followup.send(texte, ephemeral=True, suppress_embeds=True)
+
+    # ---- Places libérées ----
+
+    def annoncer_places(self, evenement_id):
+        """Prévient bientôt la liste d'attente s'il y a une place : quelqu'un qui se trompe de bouton a le temps de revenir."""
+        if evenement_id not in self.annonces and self.places_libres(evenement_id):
+            self.annonces.add(evenement_id)
+            self.lancer(self.inviter(evenement_id))
+
+    def places_libres(self, evenement_id):
+        """Places libres pas encore annoncées, s'il y a des personnes en attente. Sans maximum, il y en a pour tous."""
+        evenement = self.base.evenement(evenement_id)
+        inscrits = self.base.inscrits(evenement_id)
+        attente = len(inscrits[ATTENTE])
+        libres = max(0, evenement["places"] - len(inscrits[PRESENT])) if evenement["places"] else attente
+        if libres < evenement["annoncees"]:
+            self.base.noter(evenement_id, annoncees=libres)
+        return libres if attente and libres > evenement["annoncees"] and self.bot.accepte(evenement) else 0
+
+    async def inviter(self, evenement_id):
+        try:
+            await asyncio.sleep(DELAI_CONFIRMATION)
+        finally:
+            self.annonces.discard(evenement_id)
+        libres = self.places_libres(evenement_id)
+        evenement = self.base.evenement(evenement_id)
+        if not libres or not evenement["fil"]:
+            return  # sans fil, réessayé chaque minute : la permission peut arriver
+        self.base.noter(evenement_id, annoncees=libres)
+        attente = [membre_id for membre_id, _ in self.base.inscrits(evenement_id)[ATTENTE]]
+        texte = (f"🎟️ {'Une place se libère' if libres == 1 else f'{libres} places se libèrent'} pour {titre_de(evenement)} !"
+                 " Les premiers qui cliquent sont inscrits, les autres restent en liste d'attente.")
+        await self.ecrire_dans_le_fil(evenement, texte, citer(attente), self.bouton_place())
+
+    # ---- Rappel, une heure avant ----
+
+    async def rappeler(self, evenement_id):
+        if await self.bot.synchroniser(evenement_id):  # la date a pu changer sur le site
+            await self.bot.rafraichir(evenement_id)
+        if evenement_id not in self.base.a_rappeler():
+            return
+        evenement = self.base.evenement(evenement_id)
+        # Noté avant l'envoi : mieux vaut un rappel perdu dans une panne que deux rappels.
+        self.base.noter(evenement_id, rappel=evenement["debut"])
+        presents = self.presents(evenement)
+        if not presents:
+            return
+        await self.accompagner(evenement_id)
+        self.lancer(self.rappeler_en_prive(evenement, presents))
+        await self.rappeler_dans_le_fil(self.base.evenement(evenement_id), presents)
+
+    async def rappeler_dans_le_fil(self, evenement, presents):
+        if not evenement["fil"]:
+            return
+        serveur = self.bot.get_guild(evenement["serveur_id"])
+        role = serveur and evenement["role_id"] and serveur.get_role(evenement["role_id"])
+        # Le rôle ne suffit que si tous les présents l'ont reçu.
+        complet = role and set(presents) <= self.base.roles_donnes(evenement["id"])
+        await self.ecrire_dans_le_fil(
+            evenement, f"⏰ {titre_de(evenement)} commence <t:{evenement['debut']}:R>, à <t:{evenement['debut']}:t>.",
+            [role.mention] if complet else citer(presents))
+
+    async def ecrire_dans_le_fil(self, evenement, texte, mentions, vue=None):
+        fil = self.bot.get_partial_messageable(evenement["message_id"], guild_id=evenement["serveur_id"])
+        try:
+            for i, mention in enumerate(mentions):
+                await fil.send(f"{texte}\n{mention}" if i == 0 else mention, **({"view": vue} if vue and i == 0 else {}),
+                               allowed_mentions=discord.AllowedMentions(everyone=False, users=True, roles=True))
+        except discord.HTTPException:
+            log.exception("Message non envoyé dans le fil de l'évènement %s", evenement["id"])
+
+    async def rappeler_en_prive(self, evenement, presents):
+        texte = f"⏰ {titre_de(evenement)} commence <t:{evenement['debut']}:R>.\n{presenter(evenement)}"
+        for membre_id in presents:
+            await self.mp(membre_id, texte)
+            await asyncio.sleep(ENTRE_DEUX_MP)
+
+    async def chaque_minute(self):
+        # Une erreur imprévue ici ne doit pas arrêter la boucle du bot.
+        for evenement in self.base.ouverts():
+            self.annoncer_places(evenement["id"])
+        for liste, etape in ((self.base.a_suivre, self.accompagner), (self.base.a_rappeler, self.rappeler)):
+            for evenement_id in liste():
+                try:
+                    await etape(evenement_id)
+                except Exception:
+                    log.exception("Suivi de l'évènement %s", evenement_id)

@@ -1,6 +1,23 @@
 """Lecture des dates et heures tapées en français."""
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
+
+
+def lire_heure(texte):
+    h = re.fullmatch(r"(\d{1,2})(?:\s*[h:]\s*(\d{2})?)?", texte.strip().lower())
+    if not h:
+        raise ValueError("Je ne comprends pas l'heure. Écris-la comme `20h30` ou `20:30`.")
+    return int(h[1]), int(h[2] or 0)
+
+
+def lire_fin(heure, debut):
+    """La première fois où il est cette heure après le début, donc le lendemain pour un évènement qui passe minuit."""
+    h, m = lire_heure(heure)
+    try:
+        fin = debut.replace(hour=h, minute=m, second=0)
+    except ValueError:
+        raise ValueError("Cette heure de fin n'existe pas.") from None
+    return fin if fin > debut else fin + timedelta(days=1)
 
 
 def lire_moment(date, heure, maintenant):
@@ -12,15 +29,13 @@ def lire_moment(date, heure, maintenant):
     d = re.fullmatch(r"(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{4}))?", date.strip())
     if not d:
         raise ValueError("Je ne comprends pas la date. Écris-la comme `05/01` ou `05/01/2027`.")
-    h = re.fullmatch(r"(\d{1,2})(?:\s*[h:]\s*(\d{2})?)?", heure.strip().lower())
-    if not h:
-        raise ValueError("Je ne comprends pas l'heure. Écris-la comme `20h30` ou `20:30`.")
+    h, m = lire_heure(heure)
     jour, mois = int(d[1]), int(d[2])
     annees = [int(d[3])] if d[3] else [maintenant.year, maintenant.year + 1]
     valide = False
     for annee in annees:
         try:
-            moment = datetime(annee, mois, jour, int(h[1]), int(h[2] or 0), tzinfo=maintenant.tzinfo)
+            moment = datetime(annee, mois, jour, h, m, tzinfo=maintenant.tzinfo)
         except ValueError:
             continue
         valide = True

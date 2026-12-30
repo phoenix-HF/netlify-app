@@ -17,8 +17,9 @@ import pytest
 RACINE = Path(__file__).parents[2]
 sys.path.insert(0, str(RACINE / "bot"))
 import bot as module  # noqa: E402
-from base import ABSENT, PRESENT, Base  # noqa: E402
-from dates import lire_moment  # noqa: E402
+import suivi  # noqa: E402
+from base import ABSENT, ATTENTE, PRESENT, Base  # noqa: E402
+from dates import lire_fin, lire_moment  # noqa: E402
 
 FUSEAU = ZoneInfo("Europe/Brussels")
 MAINTENANT = datetime(2026, 12, 30, 12, 0, tzinfo=FUSEAU)
@@ -55,7 +56,7 @@ class FauxSite:
             return None
         self.recu.append(({c: evenement[c] for c in evenement.keys()}, inscrits))
         if evenement["a_envoyer"] or not self.definition:
-            du_bot = {c: evenement[c] for c in ("titre", "debut", "etat")}
+            du_bot = {c: evenement[c] for c in ("titre", "debut", "fin", "etat")}
             self.definition = {**(self.definition or definition()), **du_bot}
         return self.definition
 
@@ -65,7 +66,7 @@ class FauxSite:
 
 def definition(titre="Raid du site", debut=None, etat="ouvert"):
     return {"serveur": "1", "salon": "2", "message": "50", "createur": "3", "titre": titre, "description": "",
-            "debut": debut or int(time.time()) + 3600, "etat": etat, "places": None, "image": None}
+            "debut": debut or int(time.time()) + 3600, "etat": etat, "places": None, "image": None, "fin": None}
 
 
 @pytest.fixture
@@ -79,7 +80,48 @@ def client(tmp_path, monkeypatch):
     salon = MagicMock()
     salon.get_partial_message.return_value = client.publie
     monkeypatch.setattr(client, "get_channel", lambda _id: salon)
+    monkeypatch.setattr(suivi, "DELAI_CONFIRMATION", 0)
+    monkeypatch.setattr(suivi, "ENTRE_DEUX_MP", 0)
+
+    # Un serveur où le bot a toutes les permissions, ses fils et les messages privés.
+    client.publie.create_thread = AsyncMock()
+    client.role = MagicMock(id=77, mention="<@&77>")
+    serveur = MagicMock(id=1, unavailable=False, create_role=AsyncMock(return_value=client.role))
+    serveur.get_role.return_value = client.role
+    client.role.edit = AsyncMock(side_effect=lambda name: setattr(client.role, "name", name))
+    client.serveur = serveur
+    monkeypatch.setattr(client, "get_guild", lambda _id: serveur)
+    for nom in ("add_role", "remove_role", "delete_role", "edit_channel"):
+        monkeypatch.setattr(client.http, nom, AsyncMock())
+    client.fil = MagicMock(send=AsyncMock())
+    monkeypatch.setattr(client, "get_partial_messageable", lambda _id, guild_id=None: client.fil)
+    client.mp = []
+    client.bloques = set()
+
+    async def create_dm(membre):
+        async def send(texte, **_):
+            if membre.id in client.bloques:
+                raise refus(403, 50007)
+            client.mp.append((membre.id, texte))
+        return SimpleNamespace(send=send)
+    monkeypatch.setattr(client, "create_dm", create_dm)
     return client
+
+
+def refus(statut, code):
+    classe = {403: module.discord.Forbidden, 404: module.discord.NotFound}[statut]
+    return classe(MagicMock(status=statut), {"code": code, "message": ""})
+
+
+async def finir(client):
+    """Attend les messages privés et les annonces en cours."""
+    while client.suivi.taches:
+        await asyncio.gather(*client.suivi.taches)
+        await asyncio.sleep(0)
+
+
+def appels(client, nom):
+    return [a.args[1] for a in getattr(client.http, nom).await_args_list]
 
 
 def evenement(client, debut=None):
@@ -164,7 +206,7 @@ def test_modification_du_site_reprise_sans_boucle(client):
         await cliquer(client, 7, PRESENT)
         client.site.definition = definition("Nouveau titre")
         # Le message tel que le site l'a changé, sans l'inscription qu'il ne connaissait pas encore.
-        vide = {PRESENT: [], "peut_etre": [], ABSENT: []}
+        vide = {PRESENT: [], ATTENTE: [], ABSENT: []}
         embed = module.fabriquer_embed({**client.site.definition}, vide)
         payload = SimpleNamespace(message_id=50, message=SimpleNamespace(embeds=[embed]))
         await client.on_raw_message_edit(payload)
@@ -222,7 +264,7 @@ def test_base_de_la_premiere_version_gardee(tmp_path):
     base = Base(tmp_path / "bot.db")
     assert base.en_attente() == [1] and base.par_message(50)["a_envoyer"] == 1
     assert base.inscrits(1)[PRESENT] == [(7, "")] and base.evenement(1)["places"] is None
-    base.basculer(1, 8, PRESENT, "Huit")
+    base.repondre(1, 8, PRESENT, "Huit")
     assert [i for i, _ in base.inscrits(1)[PRESENT]] == [7, 8]
     Base(tmp_path / "bot.db")
 
@@ -231,24 +273,232 @@ def presents(client):
     return [i for i, _ in client.base.inscrits(client.base.par_message(50)["id"])[PRESENT]]
 
 
-def test_maximum_et_liste_d_attente(client):
-    evenement(client)
+def test_liste_d_attente_sans_attribution_automatique(client):
+    numero = evenement(client)
     client.site.definition = {**definition(), "places": 2}
 
     async def scenario():
         for i in (1, 2):
             assert not (await cliquer(client, i, PRESENT)).followup.send.await_count
-        interaction = await cliquer(client, 3, PRESENT)
-        assert "liste d'attente, à la place 1" in interaction.followup.send.await_args.args[0]
+        for i in (3, 4):
+            interaction = await cliquer(client, i, PRESENT)
+        assert "liste d'attente, à la place 2" in interaction.followup.send.await_args.args[0]
         champs = affiche(client).fields
         assert champs[1].name == "✅ Présent (2/2)" and champs[1].value == "1️⃣ <@1>\n2️⃣ <@2>"
-        assert champs[2].name == "⏳ Liste d'attente (1)" and champs[2].value == "1️⃣ <@3>"
+        assert champs[2].name == "⏳ Liste d'attente (2)" and champs[2].value == "1️⃣ <@3>\n2️⃣ <@4>"
+        # Toujours complet : cliquer de nouveau ne fait pas perdre sa place dans la file.
+        assert "toujours complet" in (await cliquer(client, 3, PRESENT)).followup.send.await_args.args[0]
+        await finir(client)
+        client.fil.send.assert_not_awaited()
+        client.mp.clear()
+
         await cliquer(client, 1, ABSENT)
-        champs = affiche(client).fields
-        assert champs[1].value == "1️⃣ <@2>\n2️⃣ <@3>" and "attente" not in champs[2].name
-        await cliquer(client, 1, PRESENT)  # revient à la fin, sans reprendre sa place
+        await finir(client)
+        assert presents(client) == [2]
+        texte, envoi = client.fil.send.await_args.args[0], client.fil.send.await_args.kwargs
+        assert "Une place se libère" in texte and "<@3> <@4>" in texte and envoi["view"].children[0].custom_id == "inscription:place"
+        assert [m for m, _ in client.mp] == [1]
+        await module.Bot.chaque_minute.coro(client)
+        await finir(client)
+        assert client.fil.send.await_count == 1  # annoncée une seule fois
+
+        # Le premier qui clique, depuis le fil, prend la place ; le suivant reste en attente.
+        assert "à toi" in (await prendre(client, 4)).followup.send.await_args.args[0]
+        assert "déjà" in (await prendre(client, 4)).followup.send.await_args.args[0]
+        assert "toujours complet" in (await prendre(client, 3)).followup.send.await_args.args[0]
+        assert presents(client) == [2, 4] and client.base.statut(numero, 3) == ATTENTE
+        await finir(client)
+        assert "Tu es inscrit" in client.mp[-1][1] and client.mp[-1][0] == 4
+
+        # Une nouvelle place, donnée par le site cette fois, est annoncée de nouveau.
+        client.site.definition = {**client.site.definition, "places": 3}
+        await client.synchroniser(numero)
+        await client.rafraichir(numero)
+        await finir(client)
+        assert client.fil.send.await_count == 2 and presents(client) == [2, 4]
     asyncio.run(scenario())
-    assert presents(client) == [2, 3, 1]
+
+
+async def prendre(client, membre):
+    interaction = MagicMock(client=client, guild_id=1, channel_id=50,
+                            user=SimpleNamespace(id=membre, display_name=f"Joueur {membre}"))
+    interaction.response.defer = AsyncMock()
+    interaction.followup.send = AsyncMock()
+    await module.Invitation().prendre.callback(interaction)
+    return interaction
+
+
+def test_moins_de_places_ne_desinscrit_personne(client):
+    numero = evenement(client)
+
+    async def scenario():
+        for i in (1, 2, 3):
+            await cliquer(client, i, PRESENT)
+        client.site.definition = {**client.site.definition, "places": 2}
+        await client.synchroniser(numero)
+        await client.rafraichir(numero)
+        await finir(client)
+    asyncio.run(scenario())
+    assert presents(client) == [1, 2, 3] and affiche(client).fields[1].name == "✅ Présent (3/2)"
+
+
+def test_fil_et_role(client):
+    debut = int(datetime(2027, 1, 5, 0, 30, tzinfo=FUSEAU).timestamp())  # encore le 4 janvier en UTC
+    numero = evenement(client, debut)
+
+    async def scenario():
+        await module.Bot.chaque_minute.coro(client)
+        await module.Bot.chaque_minute.coro(client)
+        client.publie.create_thread.assert_awaited_once_with(name="05/01 Raid", auto_archive_duration=10080)
+        client.serveur.create_role.assert_awaited_once()
+        assert client.serveur.create_role.await_args.kwargs["name"] == "05/01 Raid"
+        client.role.name = "05/01 Raid"
+        await cliquer(client, 1, PRESENT)
+        await cliquer(client, 2, ABSENT)
+        assert appels(client, "add_role") == [1]
+        await cliquer(client, 1, ABSENT)
+        assert appels(client, "remove_role") == [1]
+        client.base.modifier(numero, "Donjon", "", debut + 86400)
+        await client.rafraichir(numero)
+        await finir(client)
+        client.http.edit_channel.assert_awaited_once_with(50, name="06/01 Donjon")
+        assert client.role.name == "06/01 Donjon"
+    asyncio.run(scenario())
+
+
+def test_role_supprime_48_h_apres_la_fin(client):
+    debut = int(time.time()) - 50 * 3600
+    numero = client.base.creer(1, 2, 3, "Raid", "", debut, debut + 3 * 3600)
+    client.base.lier_message(numero, 50)
+    client.base.noter(numero, role_id=77)
+    client.base.changer_etat(numero, "commence")
+    asyncio.run(module.Bot.chaque_minute.coro(client))
+    client.http.delete_role.assert_not_awaited()
+    client.base.db.execute("UPDATE evenements SET debut = debut - 7200, fin = fin - 7200")
+    asyncio.run(client.suivi.accompagner(numero))
+    client.http.delete_role.assert_awaited_once()
+    assert client.base.evenement(numero)["role_id"] is None and client.base.a_suivre() == []
+
+
+def test_role_d_un_evenement_annule(client):
+    numero = evenement(client, int(time.time()) + 30 * 86400)
+
+    async def scenario():
+        await client.suivi.accompagner(numero)
+        client.base.changer_etat(numero, "annule")
+        await client.suivi.accompagner(numero)
+        client.http.delete_role.assert_not_awaited()
+        client.base.noter(numero, annule_le=int(time.time()) - 49 * 3600)
+        await client.suivi.accompagner(numero)
+        client.http.delete_role.assert_awaited_once()
+    asyncio.run(scenario())
+
+
+def test_sans_permission_les_inscriptions_marchent(client):
+    evenement(client, int(time.time()) + 7200)
+    client.serveur.me.guild_permissions.manage_roles = False
+    client.get_channel(2).permissions_for.return_value.create_public_threads = False
+    asyncio.run(cliquer(client, 1, PRESENT))
+    assert presents(client) == [1]
+    client.publie.create_thread.assert_not_awaited()
+    client.serveur.create_role.assert_not_awaited()
+
+
+def test_refus_de_discord_n_empeche_rien(client):
+    evenement(client, int(time.time()) + 7200)
+    client.publie.create_thread.side_effect = refus(403, 50001)
+    client.serveur.create_role.side_effect = refus(403, 50013)
+
+    async def scenario():
+        await cliquer(client, 1, PRESENT)
+        await cliquer(client, 2, PRESENT)
+    asyncio.run(scenario())
+    assert presents(client) == [1, 2] and client.publie.create_thread.await_count == 1
+
+
+def test_mp_de_confirmation(client):
+    evenement(client, int(time.time()) + 7200)
+
+    async def scenario():
+        for statut, attendu in ((PRESENT, "Tu es inscrit"), (ABSENT, "Tu es désinscrit"), (ABSENT, "« Absent »"), (PRESENT, "inscrit"),
+                                (PRESENT, "« Présent » à **Raid** est retirée")):
+            await cliquer(client, 1, statut)
+            await finir(client)
+            assert client.mp[-1][0] == 1 and attendu in client.mp[-1][1]
+            assert "https://discord.com/channels/1/2/50" in client.mp[-1][1]
+        assert len(client.mp) == 5
+        # Deux clics de suite qui s'annulent : rien à confirmer.
+        await asyncio.gather(cliquer(client, 1, PRESENT), cliquer(client, 1, PRESENT))
+        await finir(client)
+        assert len(client.mp) == 5
+    asyncio.run(scenario())
+
+
+def test_mp_bloques(client):
+    evenement(client, int(time.time()) + 7200)
+    client.bloques.add(1)
+
+    async def scenario():
+        interaction = await cliquer(client, 1, PRESENT)
+        await finir(client)
+        assert "Tu es inscrit" in interaction.followup.send.await_args.args[0]
+        assert interaction.followup.send.await_args.kwargs["ephemeral"]
+    asyncio.run(scenario())
+    assert presents(client) == [1]
+
+
+def test_rappel_une_heure_avant_aux_presents(client):
+    numero = evenement(client, int(time.time()) + 7200)
+    client.base.db.execute("UPDATE evenements SET places = 2")
+    client.site.definition = {**definition(debut=int(time.time()) + 7200), "places": 2}
+
+    async def scenario():
+        for i, statut in ((1, PRESENT), (2, PRESENT), (3, PRESENT), (4, ABSENT)):
+            await cliquer(client, i, statut)
+        await finir(client)
+        client.mp.clear()
+        await module.Bot.chaque_minute.coro(client)
+        client.fil.send.assert_not_awaited()
+        client.base.db.execute("UPDATE evenements SET debut = debut - 3660")
+        client.site.definition["debut"] -= 3660
+        for _ in range(2):
+            await module.Bot.chaque_minute.coro(client)
+            await finir(client)
+        assert client.fil.send.await_count == 1 and client.fil.send.await_args.args[0].endswith("\n<@&77>")
+        assert [m for m, _ in client.mp] == [1, 2]
+        # L'évènement est reporté : un nouveau rappel partira.
+        client.base.noter(numero, rappel=1)
+        assert client.base.a_rappeler() == [numero]
+        # Sans rôle, les présents sont mentionnés un par un.
+        client.serveur.get_role.return_value = None
+        await client.suivi.rappeler(numero)
+        assert client.fil.send.await_args.args[0].endswith("\n<@1> <@2>")
+        await finir(client)
+    asyncio.run(scenario())
+
+
+def test_pas_de_rappel_si_publie_moins_d_une_heure_avant(client):
+    evenement(client, int(time.time()) + 1800)
+    assert client.base.a_rappeler() == []
+
+
+@pytest.mark.parametrize("heure, attendu", [("23h30", (4, 23, 30)), ("00h30", (5, 0, 30)), ("21h", (5, 21, 0))])
+def test_heure_de_fin(heure, attendu):
+    fin = lire_fin(heure, datetime(2027, 1, 4, 21, 0, tzinfo=FUSEAU))
+    assert (fin.day, fin.hour, fin.minute) == attendu
+
+
+def test_liste_d_attente_de_la_version_2_reprise(tmp_path):
+    base = Base(tmp_path / "bot.db")
+    numero = base.creer(1, 2, 3, "Raid", "", 4000000000)
+    base.db.execute("ALTER TABLE inscriptions DROP COLUMN attente")
+    base.db.execute("UPDATE evenements SET places = 2")
+    base.db.executemany("INSERT INTO inscriptions (evenement_id, membre_id, statut, rang) VALUES (1, ?, ?, ?)",
+                        [(1, "present", 1), (5, "peut_etre", 2), (2, "present", 3), (3, "present", 4)])
+    base = Base(tmp_path / "bot.db")
+    assert {s: [i for i, _ in m] for s, m in base.inscrits(numero).items()} == {PRESENT: [1, 2], ATTENTE: [3], ABSENT: []}
+    base.repondre(numero, 5, PRESENT)
+    assert base.statut(numero, 5) == ATTENTE
 
 
 def test_classement_du_site(client):
@@ -295,7 +545,7 @@ def test_reglages_du_site_gardes_malgre_un_changement_dans_discord(client):
 
 def test_message_le_plus_long_accepte_par_discord():
     e = {**definition("T" * 200, etat="annule"), "description": "d" * 2000, "places": 100, "image": "https://site.test/i"}
-    embed = module.fabriquer_embed(e, {s: [(10**19 + i, "") for i in range(999)] for s in module.REPONSES})
+    embed = module.fabriquer_embed(e, {s: [(10**19 + i, "") for i in range(999)] for s in (PRESENT, ATTENTE, ABSENT)})
     assert len(embed) <= 6000 and all(len(c.value) <= 1024 for c in embed.fields)
 
 
@@ -321,20 +571,22 @@ def test_permissions_identiques_au_site():
 @pytest.mark.parametrize("nombre, places", [(0, None), (2, None), (200, None), (0, 5), (12, 11), (200, 100)])
 def test_message_identique_au_site(etat, nombre, places):
     membres = [10**18 + i for i in range(nombre)]
-    e = {**definition(etat=etat), "places": places, "image": "https://site.test/i.jpg" if places else None}
+    e = {**definition(etat=etat), "places": places, "image": "https://site.test/i.jpg" if places else None,
+         "fin": 1893456000 if places else None}
+    retenus, attente = membres[:places or None], membres[places:] if places else []
     code = """
       const { messageEvenement } = await import(process.argv[1]);
-      const { e, present } = JSON.parse(process.argv[2]);
-      console.log(JSON.stringify(messageEvenement(e, { present, peut_etre: [], absent: [] })));"""
+      const { e, present, attente } = JSON.parse(process.argv[2]);
+      console.log(JSON.stringify(messageEvenement(e, { present, attente, absent: [] })));"""
     sortie = subprocess.run(
         ["node", "--input-type=module", "-e", code, str(RACINE / "netlify/functions/_lib/evenements.mjs"),
-         json.dumps({"e": e, "present": [{"id": str(m)} for m in membres]})],
+         json.dumps({"e": e, "present": [{"id": str(m)} for m in retenus], "attente": [{"id": str(m)} for m in attente]})],
         capture_output=True, text=True, check=True).stdout
     site = json.loads(sortie)
 
     async def vue():
         return module.Inscription().to_components()
-    inscrits = {PRESENT: [(m, "") for m in membres], "peut_etre": [], ABSENT: []}
+    inscrits = {PRESENT: [(m, "") for m in retenus], ATTENTE: [(m, "") for m in attente], ABSENT: []}
     embed = module.fabriquer_embed(e, inscrits)
     assert module.signature(module.discord.Embed.from_dict(site["embeds"][0])) == module.signature(embed)
     assert site["embeds"][0]["color"] == embed.color.value

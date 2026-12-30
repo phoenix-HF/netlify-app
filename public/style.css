@@ -364,8 +364,7 @@ button.organisateur:hover { background: #5865f233; }
 .inscrit.glisse { opacity: .5; }
 .inscrit.cible { outline: 2px solid #5865f2; }
 .en-attente .rang { background: #4e5058; }
-.premier-en-attente { margin-top: 2rem; position: relative; }
-.premier-en-attente::before { content: "Liste d'attente"; position: absolute; left: 0; top: -1.6rem; font-size: .9rem; font-weight: 600; }
+#attente h3 { margin: 1.5rem 0 .25rem; }
 .images-evenement { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1rem; margin: .75rem 0; }
 .images-evenement figure, .editeur figure { margin: 0; }
 .images-evenement figcaption, .editeur figcaption { margin-bottom: .3rem; font-size: .85rem; font-weight: 600; }
