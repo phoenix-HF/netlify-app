@@ -11,6 +11,8 @@ on:
       - netlify/functions/_lib/evenements.mjs
       - netlify/functions/_lib/textes.mjs
       - netlify/functions/_lib/questions.mjs
+      - netlify/functions/_lib/sondages.mjs
+      - public/sondages-regles.js
       - public/textes-commun.js
       - public/icones-jeu/**
       - .github/workflows/bot.yml

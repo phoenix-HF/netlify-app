@@ -93,6 +93,23 @@ const messages = {
   evenement_ferme: "Cet évènement est déjà commencé ou annulé.",
   evenement_introuvable: "Cet évènement n'existe pas.",
   evenement_supprime: "Le message a été supprimé dans Discord : l'évènement est annulé.",
+  sondages_reserves: "Seuls les admins du serveur et les rôles qu'ils ont choisis peuvent gérer les sondages.",
+  sondages_indisponibles: "Les sondages sont indisponibles pour le moment.",
+  sondage_sans_question: "Écris une question.",
+  sondage_options: "Il faut entre 2 et 10 réponses.",
+  sondage_trop_long: "La question ou une réponse est trop longue.",
+  sondage_date: "Une des dates n'est pas valable.",
+  sondage_passe: "Une des dates est déjà passée.",
+  sondage_sans_fin: "Choisis la date de fin du vote.",
+  sondage_fin_passee: "La date de fin est déjà passée.",
+  sondage_fin_avant: "La fin du vote doit être après la publication.",
+  sondage_introuvable: "Ce sondage n'existe pas.",
+  sondage_change: "Ce sondage vient de changer. Recharge la page.",
+  sondage_publie: "Ce sondage est déjà publié : seule sa date de fin peut changer.",
+  sondage_ferme: "Ce sondage est terminé ou annulé.",
+  sondage_supprime: "Le message a été supprimé dans Discord : le sondage est annulé.",
+  sondage_sans_salon: "Le salon des sondages n'est pas choisi, ou le bot ne peut plus y écrire. Un admin le choisit dans « Gérer le serveur », onglet Canaux.",
+  sondage_permission: "Le bot ne peut pas mettre de réactions dans ce salon. Donne-lui « Ajouter des réactions » et « Voir les anciens messages » dans Discord.",
   bot_non_configure: "Le bot n'est pas configuré sur le site.",
   bot_jeton: "Discord refuse le jeton du bot enregistré sur Netlify.",
   bot_absent: "Le bot n'est pas sur ce serveur.",
@@ -113,7 +130,7 @@ const messages = {
   battlenet_profil: "Impossible de lire ton compte Battle.net. Réessaie.",
   battlenet_wow: "Impossible de lire tes données World of Warcraft. Réessaie.",
 };
-const succes = { webhook_ajoute: "Salon connecté.", battlenet_relie: "Compte Battle.net relié.", evenement_publie: "Évènement publié dans Discord.", brouillon_cree: "Brouillon enregistré. Il n'est pas encore dans Discord.", brouillon_supprime: "Brouillon supprimé.", modele_cree: "Modèle enregistré. Tu peux lui ajouter une image." };
+const succes = { sondage_supprime: "Brouillon supprimé.", webhook_ajoute: "Salon connecté.", battlenet_relie: "Compte Battle.net relié.", evenement_publie: "Évènement publié dans Discord.", brouillon_cree: "Brouillon enregistré. Il n'est pas encore dans Discord.", brouillon_supprime: "Brouillon supprimé.", modele_cree: "Modèle enregistré. Tu peux lui ajouter une image." };
 
 // Notification en bas à droite, qui disparaît seule (les erreurs restent un peu plus longtemps).
 // Le délai est suspendu tant que la souris ou le focus est dessus.
@@ -174,6 +191,7 @@ $("navbar").innerHTML = `
   <a class="marque" href="/">Dashboard</a>
   <nav class="pages" aria-label="Pages">
     <a id="nav-evenements" href="/evenements" hidden>Évènements</a>
+    <a id="nav-sondages" href="/sondages" hidden>Sondages</a>
     <a href="/inscriptions">Mes inscriptions</a>
     <a href="/personnages">Personnages</a>
     <a href="/mascottes">Mascottes</a>
@@ -282,7 +300,7 @@ if (user && !user.guilds) {
     nom.textContent = serveur.name;
     $("nav-serveur").title = `Serveur : ${serveur.name}`;
     $("nav-serveur").hidden = false;
-    gereEvenements.then((oui) => { $("nav-evenements").hidden = !oui; });
+    gereEvenements.then((oui) => { $("nav-evenements").hidden = $("nav-sondages").hidden = !oui; });
     $("lien-serveur").textContent = estAdmin(serveur) ? "Gérer le serveur" : "Voir le serveur";
     $("lien-serveur").hidden = location.pathname === "/serveur.html";
   }

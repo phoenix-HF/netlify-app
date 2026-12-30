@@ -605,3 +605,26 @@ li:has(> .couronne[aria-pressed="true"]) .place { border-color: #e0a72e; font-we
 .perso-libre label { display: grid; gap: .3rem; font-size: .9rem; font-weight: 600; }
 .perso-libre button { justify-self: start; }
 #aide-bnet { margin-top: 1rem; }
+
+/* Sondages */
+#salon-sondages { margin-top: 1rem; }
+.filtres-sondages { flex-wrap: wrap; }
+.evenement h2 { overflow-wrap: anywhere; }
+.resultats { display: grid; gap: .6rem; }
+.resultat { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .3rem .6rem; align-items: center; overflow-wrap: anywhere; }
+.resultat .nombre { font-size: .85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.resultat .votants { grid-column: 1 / -1; margin: 0; }
+.lettre { flex-shrink: 0; display: inline-grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 6px; background: #5865f2; color: #fff; font-size: .9rem; font-weight: 700; }
+.options ol { list-style: none; margin: 0 0 .75rem; padding: 0; display: grid; gap: .5rem; }
+.options li { display: flex; align-items: center; gap: .6rem; }
+.options li input { flex: 1; min-width: 0; }
+#edition .formulaire { grid-template-columns: minmax(0, 1fr); }
+#edition .formulaire input:not([type="file"]) { box-sizing: border-box; width: 100%; min-width: 0; }
+.image-sondage { margin-top: .4rem; }
+.suivi-sondage { display: grid; grid-template-columns: minmax(0, 40rem) minmax(0, 30rem); gap: 2rem; align-items: start; margin-top: 1.25rem; }
+.suivi-sondage .resultats { gap: 1.1rem; margin: 1rem 0; }
+.suivi-sondage > img { display: block; width: 100%; border-radius: 10px; }
+.ligne-fin { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-top: 1.25rem; }
+.ligne-fin label { display: grid; gap: .3rem; font-size: .9rem; font-weight: 600; }
+.ligne-fin input { box-sizing: border-box; height: 2.4rem; padding: .4rem .5rem; border: 1px solid var(--bord); border-radius: 8px; background: var(--carte); color: inherit; font: inherit; font-weight: 400; }
+@media (max-width: 900px) { .suivi-sondage { grid-template-columns: minmax(0, 1fr); } }

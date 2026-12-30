@@ -25,6 +25,8 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
   - `/api/salon-evenements/:serveur` : salon où sont publiés tous les évènements, choisi par les admins
   - `/api/membres/:serveur` : recherche de membres par pseudo, pour choisir les organisateurs
   - `/api/planning/:serveur/:semaine` : image du planning d'une semaine, envoyée dans le salon choisi par les admins
+  - `/api/sondages/:serveur` : sondages d'un serveur : créer, programmer, publier, terminer, annuler
+  - `/api/salon-sondages/:serveur` : salon où sont publiés les sondages, choisi par les admins
   - `/api/modeles/:serveur` : modèles d'évènement d'un serveur, pour ses admins
   - `/api/images-evenements/:nom` : image d'un évènement ou d'un modèle, publique pour que Discord puisse l'afficher
   - `/api/bibliotheque/:serveur` : images de fond, icônes et logo d'un serveur, pour ses admins
@@ -135,6 +137,14 @@ Les évènements sont dans Netlify Blobs (magasins `discord-evenements`, `discor
 **Envoyer un MP**, sur la page d'un évènement publié, écrit aux participants, à la liste d'attente ou aux deux, avec le compte du bot : un rappel, ou un message personnalisé signé du nom de l'expéditeur (`netlify/functions/messages.mjs`). Le navigateur envoie par groupes de 5 et montre qui n'a pas pu être joint : la page doit rester ouverte jusqu'à la fin.
 
 Le bouton × à côté d'un inscrit le retire (`netlify/functions/retraits.mjs`). Le bot lui écrit, reprend le rôle Discord de l'évènement et propose la place à la liste d'attente. La personne peut se réinscrire.
+
+### Sondages
+
+`/sondages` est ouverte aux mêmes personnes que les évènements : les admins et les rôles cochés dans **Gérer le serveur > Rôles**. Un sondage a une question, de 2 à 10 réponses, une image facultative, une date de publication et une date de fin. Il est publié avec le compte du bot dans le salon choisi dans **Gérer le serveur > Canaux** (magasin `discord-salon-sondages`). Sans date de publication, il reste un brouillon jusqu'à **Publier maintenant** ; avec une date, `publier-evenements` le publie au passage suivant (toutes les 5 minutes). Une fois publié, seule sa date de fin change ; on peut aussi le terminer ou l'annuler. La page range les sondages par état : en cours, programmés, brouillons, terminés, annulés. Seul un brouillon se supprime.
+
+On vote dans Discord avec les réactions 🇦, 🇧, 🇨…, autant qu'on veut. Le bot du NAS les compte (`bot/sondages.py`) : la carte montre tout de suite les votes et les pseudos, et le site les reçoit dans la minute (`/api/bot/sondages`). Les pourcentages sont ceux des votants, leur total peut donc dépasser 100 %. Après la fin, la carte garde les résultats et les réactions ne comptent plus. La carte est écrite par `netlify/functions/_lib/sondages.mjs` et `bot/sondages.py`, un test compare les deux. Le bot a besoin de « Ajouter des réactions » et « Voir les anciens messages ».
+
+Les sondages sont dans les magasins `discord-sondages`, `discord-sondages-votes` (ID et pseudo Discord des votants) et `discord-sondages-suivis` (ceux à publier ou à compter).
 
 ### Messages du bot
 

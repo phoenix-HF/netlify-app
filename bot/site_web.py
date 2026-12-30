@@ -7,7 +7,7 @@ import time
 import aiohttp
 
 log = logging.getLogger("bot.site")
-VERSION = "12"  # à augmenter quand le site a besoin de savoir que le bot connaît une nouveauté
+VERSION = "13"  # à augmenter quand le site a besoin de savoir que le bot connaît une nouveauté
 
 
 def cle(jeton):
@@ -76,6 +76,16 @@ class Site:
     async def creer_compte(self, membre_id, nom):
         """Crée le compte du membre sur le site s'il n'en a pas. Renvoie True s'il faut lui proposer de relier Battle.net."""
         return bool((await self.appeler("PUT", f"/{membre_id}", {"nom": nom}, "comptes") or {}).get("proposer"))
+
+    async def sondages(self):
+        """Sondages publiés que le bot doit suivre, ou None si le site ne répond pas."""
+        return (await self.appeler("GET", ressource="sondages") or {}).get("sondages")
+
+    async def envoyer_votes(self, sondage, votes, clos=False, supprime=False):
+        """votes : une liste de (id, nom) par option. Renvoie {sondage, clos}, avec sondage à None s'il n'existe plus sur le site, ou None en cas d'échec."""
+        return await self.appeler("PUT", f"/{sondage['serveur']}/{sondage['id']}", {
+            "votes": [[{"id": str(i), "nom": nom} for i, nom in votants] for votants in votes], "clos": clos, "supprime": supprime,
+        }, "sondages")
 
     async def lister(self):
         """Évènements ouverts sur le site, ou None s'il ne répond pas."""

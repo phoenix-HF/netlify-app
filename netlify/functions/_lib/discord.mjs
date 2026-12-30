@@ -129,12 +129,13 @@ export async function botApi(method, path, body, fichier) {
 }
 
 // Salons textuels où le bot peut publier : voir le salon, envoyer des messages, intégrer des liens.
-// Renvoie { bot: "ok" | "non_configure" | "jeton" | "absent" | "erreur", salons: [{ id, nom, prive, fils, fichiers }], onglet, suivi }.
+// Renvoie { bot: "ok" | "non_configure" | "jeton" | "absent" | "erreur", salons: [{ id, nom, prive, fils, fichiers, reactions }], onglet, suivi }.
 // prive : @everyone ne voit pas ce salon. onglet : le bot peut créer des évènements dans l'onglet « Évènements ».
 // suivi : { roles, fils }, permissions du bot sur le serveur ; salon.fils : dans ce salon.
-// salon.fichiers : le bot peut y joindre une image.
+// salon.fichiers : le bot peut y joindre une image. salon.reactions : il peut y mettre les réactions d'un sondage.
 const VOIR = 1n << 10n;
 const JOINDRE = 1n << 15n;
+const REAGIR = (1n << 6n) | (1n << 16n); // ajouter des réactions, voir les anciens messages
 const CREER_EVENEMENTS = 1n << 44n;
 const GERER_ROLES = 1n << 28n;
 const FILS = (1n << 35n) | (1n << 38n); // créer des fils publics, y écrire
@@ -160,7 +161,7 @@ export async function salonsDuBot(guildId, pour = null) {
     .filter((c) => (c.type === 0 || c.type === 5) && (droits(guild, membre, c) & PUBLIER) === PUBLIER)
     .filter((c) => !lecteur || droits(guild, lecteur, c) & VOIR)
     .sort((a, b) => a.position - b.position)
-    .map((c) => ({ id: c.id, nom: c.name, prive: !(droits(guild, TOUT_LE_MONDE, c) & VOIR), fils: (droits(guild, membre, c) & FILS) === FILS, fichiers: !!(droits(guild, membre, c) & JOINDRE) }));
+    .map((c) => ({ id: c.id, nom: c.name, prive: !(droits(guild, TOUT_LE_MONDE, c) & VOIR), fils: (droits(guild, membre, c) & FILS) === FILS, fichiers: !!(droits(guild, membre, c) & JOINDRE), reactions: (droits(guild, membre, c) & REAGIR) === REAGIR }));
   const partout = droits(guild, membre, {});
   return { bot: "ok", salons, onglet: !!(partout & CREER_EVENEMENTS), suivi: { roles: !!(partout & GERER_ROLES), fils: (partout & FILS) === FILS } };
 }

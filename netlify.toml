@@ -65,6 +65,16 @@
   status = 200
 
 [[redirects]]
+  from = "/sondages"
+  to = "/sondages.html"
+  status = 200
+
+[[redirects]]
+  from = "/sondages/:id"
+  to = "/sondage.html"
+  status = 200
+
+[[redirects]]
   from = "/bibliotheque"
   to = "/bibliotheque.html"
   status = 200

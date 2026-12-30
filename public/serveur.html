@@ -76,6 +76,18 @@
           </div>
         </section>
 
+        <section id="salon-sondages" class="card" hidden>
+          <h2>Salon des sondages</h2>
+          <p class="muted petit">Les sondages de ce serveur sont publiés dans ce salon. Ceux qui sont déjà publiés restent où ils sont.</p>
+          <div class="filtres">
+            <select id="choix-salon-sondages" aria-label="Salon des sondages"></select>
+          </div>
+          <p id="salon-sondages-permission" class="info petit" hidden>
+            <span>Dans les salons grisés, le bot ne peut pas mettre de réactions : il lui faut « Ajouter des réactions » et « Voir les anciens messages ». Si le salon a ses propres permissions, change-les dans Discord.</span>
+            <a class="btn discord petit" target="_blank" rel="noopener">Donner la permission</a>
+          </p>
+        </section>
+
         <section id="salon-planning" class="card" hidden>
           <h2>Salon du planning</h2>
           <p class="muted petit">L'image du planning part dans ce salon quand tu publies la semaine.</p>
@@ -103,8 +115,8 @@
       </div>
       <div id="panneau-roles" hidden>
         <section id="droits-evenements" class="card" hidden>
-          <h2>Qui gère les évènements</h2>
-          <p class="muted petit">Les admins peuvent toujours. Coche les rôles Discord qui peuvent aussi créer et modifier les évènements, les modèles et la bibliothèque d'images. Ils n'ont pas accès au reste de cette page, ni aux évènements des salons qu'ils ne voient pas.</p>
+          <h2>Qui gère les évènements et les sondages</h2>
+          <p class="muted petit">Les admins peuvent toujours. Coche les rôles Discord qui peuvent aussi créer et modifier les évènements, les sondages, les modèles et la bibliothèque d'images. Ils n'ont pas accès au reste de cette page, ni à ce qui est publié dans les salons qu'ils ne voient pas.</p>
           <p id="roles-vide" class="muted" hidden></p>
           <form id="roles-formulaire">
             <div id="roles" class="roles"></div>

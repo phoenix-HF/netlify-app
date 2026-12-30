@@ -2,6 +2,8 @@
 
 Le bot publie un évènement et tient la liste des inscrits. On répond avec un bouton (présent ou absent) : chaque personne n'a qu'une réponse, la dernière compte. Choisir deux fois la même réponse la retire. Les présents sont numérotés dans l'ordre d'inscription ; changer de réponse puis revenir met à la fin. Les inscriptions se ferment à l'heure de début.
 
+Le bot compte aussi les votes des sondages créés sur le site : on vote avec les réactions 🇦, 🇧…, et la carte se met à jour à chaque vote. Il lui faut les permissions « Ajouter des réactions » et « Voir les anciens messages » dans le salon des sondages.
+
 | Commande | Effet |
 |---|---|
 | `/evenement creer` | publie un évènement : titre, date (`05/01`), heure (`20h30`), heure de fin (`23h`), description, salon |
