@@ -4,6 +4,8 @@ import { getStore } from "@netlify/blobs";
 // le site écrit la première, le bot les seconds, sans s'effacer l'un l'autre.
 const definitions = () => getStore({ name: "discord-evenements", consistency: "strong" });
 const inscriptions = () => getStore({ name: "discord-evenements-inscrits", consistency: "strong" });
+const bot = () => getStore({ name: "discord-bot", consistency: "strong" });
+const images = () => getStore({ name: "discord-evenements-images", consistency: "strong" });
 const cle = (serveur, message) => `${serveur}/${message}`;
 
 export const VIDE = { present: [], peut_etre: [], absent: [] };
@@ -13,6 +15,20 @@ export const saveEvenement = (e) => definitions().setJSON(cle(e.serveur, e.messa
 export const getInscrits = async (serveur, message) =>
   (await inscriptions().get(cle(serveur, message), { type: "json" })) || VIDE;
 export const saveInscrits = (serveur, message, inscrits) => inscriptions().setJSON(cle(serveur, message), inscrits);
+
+// Images des évènements : { contenu, type } rangés sous un nom au hasard.
+export const saveImage = (nom, contenu, type) => images().set(nom, contenu, { metadata: { type } });
+export const deleteImage = (nom) => images().delete(nom);
+export async function getImage(nom) {
+  const image = await images().getWithMetadata(nom, { type: "arrayBuffer" });
+  return image && { contenu: image.data, type: image.metadata.type };
+}
+
+// Version du bot, lue à chacun de ses appels : elle dit s'il connaît les nouveautés du site.
+export const getVersionBot = async () => Number(await bot().get("version")) || 0;
+export async function saveVersionBot(version) {
+  if ((await getVersionBot()) !== version) await bot().set("version", String(version));
+}
 
 // Les 100 derniers évènements publiés, d'un serveur ou de tous : un ID de message Discord grandit avec le temps.
 export async function listEvenements(serveur) {

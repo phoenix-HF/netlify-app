@@ -7,6 +7,7 @@ import time
 import aiohttp
 
 log = logging.getLogger("bot.site")
+VERSION = "2"  # à augmenter quand le site a besoin de savoir que le bot connaît une nouveauté
 
 
 def cle(jeton):
@@ -32,7 +33,8 @@ class Site:
             return None
         if not self.session:
             self.session = aiohttp.ClientSession(
-                timeout=aiohttp.ClientTimeout(total=10), headers={"Authorization": f"Bearer {self.cle}"})
+                timeout=aiohttp.ClientTimeout(total=10), headers={
+                    "Authorization": f"Bearer {self.cle}", "X-Bot-Version": VERSION})
         try:
             async with self.session.request(
                 methode, f"{self.adresse}/api/bot/evenements{chemin}", json=corps, allow_redirects=False
@@ -77,5 +79,6 @@ class Site:
                 statut: [{"id": str(membre_id), "nom": nom} for membre_id, nom in membres]
                 for statut, membres in inscrits.items()
             },
+            "ordre": evenement["ordre"],
         })
         return reponse["evenement"] if reponse else None

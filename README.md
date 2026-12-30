@@ -19,7 +19,8 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
   - `/api/battlenet/data/:type` : liste complète (`mounts`, `toys`, `pets`, `decor` ou `achievements`)
   - `/api/taux/:serveur/:type` : combien de membres d'un serveur Discord possèdent chaque élément
   - `/api/hauts-faits/image` et `/api/hauts-faits/partage/:serveur` : image des derniers hauts faits d'un joueur, et son envoi dans le salon choisi par les admins
-  - `/api/evenements/:serveur` : évènements d'un serveur, pour ses admins : créer, modifier, annuler
+  - `/api/evenements/:serveur` : évènements d'un serveur, pour ses admins : créer, modifier, annuler, limiter et classer les inscrits, ajouter une image
+  - `/api/images-evenements/:nom` : image d'un évènement, publique pour que Discord puisse l'afficher
   - `/api/bot/evenements` : réservé au bot du NAS, qui y envoie les inscrits
   - `/api/partage/:serveur` : message de base des partages (GET, PUT) et envoi d'un élément dans un salon connecté (POST), pour les admins du serveur
 
@@ -81,7 +82,9 @@ Un webhook Discord ne donne que l'ID de son salon. Pour afficher le nom (`#annon
 
 `/evenements` est réservée aux admins du serveur. Le site publie et modifie le message Discord avec le compte du bot, seulement dans les salons où il peut écrire. Les membres répondent dans Discord ; le bot du NAS enregistre les réponses et les renvoie au site. Le détail est dans [bot/README.md](bot/README.md).
 
-Les évènements sont dans Netlify Blobs (magasins `discord-evenements` et `discord-evenements-inscrits`, avec l'ID et le pseudo Discord des inscrits).
+Chaque évènement a sa page, `/evenements/<id du message>` : nombre maximum d'inscrits, ordre des inscrits, image, titre, date et description. Au-delà du maximum, les présents sont en liste d'attente, et montent quand une place se libère. Ces réglages ne se changent que sur le site. Si le bot du NAS est trop ancien pour les appliquer, la page le dit.
+
+Les évènements sont dans Netlify Blobs (magasins `discord-evenements`, `discord-evenements-images` et `discord-evenements-inscrits`, ce dernier avec l'ID et le pseudo Discord des inscrits).
 
 ### Partager un élément
 

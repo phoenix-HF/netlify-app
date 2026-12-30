@@ -36,13 +36,18 @@ NOMS_PERMISSIONS = {
 }
 
 
-def liste_membres(ids, limite=1024):
-    """Mentions des membres, coupées pour tenir dans un champ Discord."""
+def numero(n):
+    """Le nombre en émojis : 1️⃣, 2️⃣… 🔟, 1️⃣1️⃣."""
+    return "🔟" if n == 10 else "".join(f"{chiffre}\ufe0f\u20e3" for chiffre in str(n))
+
+
+def liste_membres(ids, limite=1000, numeros=False):
+    """Mentions des membres, coupées pour tenir dans un champ Discord (1024 caractères)."""
     if not ids:
         return "Personne"
     texte = ""
     for i, membre_id in enumerate(ids):
-        ligne = f"<@{membre_id}>\n"
+        ligne = (f"{numero(i + 1)} " if numeros else "") + f"<@{membre_id}>\n"
         suite = f"et {len(ids) - i} de plus"
         if len(texte) + len(ligne) + len(suite) > limite:
             return texte + suite
@@ -62,7 +67,18 @@ def fabriquer_embed(evenement, inscrits):
     embed.add_field(name="Quand", value=f"<t:{debut}:F> (<t:{debut}:R>)", inline=False)
     for statut, (emoji, nom, _) in REPONSES.items():
         ids = [membre_id for membre_id, _ in inscrits[statut]]
-        embed.add_field(name=f"{emoji} {nom} ({len(ids)})", value=liste_membres(ids))
+        if statut != PRESENT:
+            embed.add_field(name=f"{emoji} {nom} ({len(ids)})", value=liste_membres(ids))
+            continue
+        places = evenement["places"]
+        retenus, attente = (ids[:places], ids[places:]) if places else (ids, [])
+        compte = f"{len(retenus)}/{places}" if places else len(ids)
+        embed.add_field(name=f"{emoji} {nom} ({compte})", value=liste_membres(retenus, numeros=True))
+        if attente:
+            # Plus court : un message entier ne peut pas dépasser 6000 caractères.
+            embed.add_field(name=f"⏳ Liste d'attente ({len(attente)})", value=liste_membres(attente, 400, True))
+    if evenement["image"]:
+        embed.set_image(url=evenement["image"])
     embed.set_footer(text={
         "ouvert": "Choisis deux fois la même réponse pour la retirer.",
         "commence": "Les inscriptions sont fermées.",
@@ -73,7 +89,7 @@ def fabriquer_embed(evenement, inscrits):
 
 def signature(embed):
     """Ce que montre un message d'évènement, pour voir s'il a été changé ailleurs que par le bot."""
-    return (embed.title, embed.description or "", embed.footer.text, tuple((c.name, c.value) for c in embed.fields))
+    return (embed.title, embed.description or "", embed.footer.text, embed.image.url, tuple((c.name, c.value) for c in embed.fields))
 
 
 class Inscription(discord.ui.View):
@@ -102,6 +118,10 @@ class Inscription(discord.ui.View):
             else:
                 bot.base.basculer(evenement["id"], interaction.user.id, statut, interaction.user.display_name)
                 await bot.rafraichir(evenement["id"])
+                place = bot.attente(evenement["id"], interaction.user.id)
+                if place and statut == PRESENT:
+                    await dire(interaction, f"C'est complet : tu es en liste d'attente, à la place {place}."
+                                            " Tu passeras dans les présents si une place se libère.")
 
         return callback
 
@@ -144,6 +164,12 @@ class Bot(discord.Client):
     @staticmethod
     def accepte(evenement):
         return bool(evenement) and evenement["etat"] == "ouvert" and evenement["debut"] > time.time()
+
+    def attente(self, evenement_id, membre_id):
+        """Place du membre dans la liste d'attente, ou 0 s'il n'y est pas."""
+        places = self.base.evenement(evenement_id)["places"]
+        ids = [i for i, _ in self.base.inscrits(evenement_id)[PRESENT]]
+        return ids.index(membre_id) + 1 - places if places and membre_id in ids[places:] else 0
 
     def message(self, evenement):
         salon = self.get_channel(evenement["salon_id"])
@@ -210,12 +236,14 @@ class Bot(discord.Client):
             return
         vue = signature(payload.message.embeds[0])
         attendue = signature(fabriquer_embed(evenement, self.base.inscrits(evenement["id"])))
-        # Ignore ses propres modifications. Un même contenu n'est traité qu'une fois, pour ne jamais tourner en boucle.
-        if vue == attendue or vue in self.vus[evenement["id"]]:
+        if vue == attendue:
             return
+        # Un contenu déjà vu est une ancienne modification du bot, ou un retour en arrière fait sur le site.
+        # Le message n'est alors refait que si le site a vraiment changé, pour ne jamais tourner en boucle.
+        deja_vu = vue in self.vus[evenement["id"]]
         self.vus[evenement["id"]].append(vue)
-        await self.synchroniser(evenement["id"])
-        await self.rafraichir(evenement["id"])
+        if await self.synchroniser(evenement["id"]) or not deja_vu:
+            await self.rafraichir(evenement["id"])
 
     async def on_raw_message_delete(self, payload):
         evenement = self.base.par_message(payload.message_id)

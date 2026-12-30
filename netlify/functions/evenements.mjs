@@ -1,26 +1,53 @@
+import crypto from "node:crypto";
 import { canManageGuild, requireLogin } from "./_lib/admin.mjs";
 import { botApi, salonsDuBot } from "./_lib/discord.mjs";
-import { commence, estId, MAX, messageEvenement } from "./_lib/evenements.mjs";
-import { getEvenement, getInscrits, listEvenements, saveEvenement, VIDE } from "./_lib/evenements-store.mjs";
+import { classer, commence, estId, MAX, messageEvenement } from "./_lib/evenements.mjs";
+import {
+  deleteImage, getEvenement, getInscrits, getVersionBot, listEvenements, saveEvenement, saveImage, VIDE,
+} from "./_lib/evenements-store.mjs";
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
 // Évènements d'un serveur Discord, pour ses admins. Le site publie et modifie le message avec le compte du bot ;
 // le bot du NAS le voit passer, prend l'évènement en charge et renvoie les inscrits (voir bot-evenements.mjs).
-// GET    /api/evenements/:serveur            { bot, salons, evenements }
-// POST   /api/evenements/:serveur            { titre, description, debut, salon } publie
-// PATCH  /api/evenements/:serveur/:message   { titre, description, debut } modifie
-// DELETE /api/evenements/:serveur/:message   annule
+// GET    /api/evenements/:serveur                  { bot, botAJour, salons, evenements }
+// POST   /api/evenements/:serveur                  { titre, description, debut, places, salon } publie
+// GET    /api/evenements/:serveur/:message         { evenement, botAJour }
+// PATCH  /api/evenements/:serveur/:message         { titre, description, debut, places } et/ou { ordre: [id…] }
+// DELETE /api/evenements/:serveur/:message         annule
+// PUT    /api/evenements/:serveur/:message/image   l'image elle-même ; DELETE la retire
+const CHAMPS = ["titre", "description", "debut", "places"];
+const IMAGE_MAX = 4 * 1024 * 1024; // Netlify refuse les envois de plus de 6 Mo, encodage compris
+const VERSION_BOT = 2; // première version du bot qui connaît le maximum, les numéros et l'image
+
 function lireChamps(body) {
   const titre = String(body.titre || "").trim();
   const description = String(body.description || "").trim();
-  const debut = body.debut; // secondes
+  const { debut, places = null } = body; // debut en secondes ; places null : sans limite
   if (!titre) return { error: "evenement_sans_titre" };
   if (titre.length > MAX.titre || description.length > MAX.description) return { error: "evenement_trop_long" };
   if (!Number.isInteger(debut) || debut > 4e9) return { error: "evenement_date" };
   if (commence({ debut })) return { error: "evenement_passe" };
-  return { champs: { titre, description, debut } };
+  if (places !== null && !(Number.isInteger(places) && places >= 1 && places <= MAX.places)) return { error: "evenement_places" };
+  return { champs: { titre, description, debut, places } };
 }
+
+function lireOrdre(ids, ancien) {
+  if (!Array.isArray(ids) || ids.length > 2000 || !ids.every(estId)) return { error: "evenement_ordre" };
+  // Toujours plus grand que le précédent : le bot n'applique que les classements plus récents que le sien.
+  return { champs: { ordre: { numero: Math.max(Date.now(), (ancien.ordre?.numero || 0) + 1), ids: [...new Set(ids)] } } };
+}
+
+// Type d'une image, d'après ses premiers octets.
+function typeImage(octets) {
+  const debut = octets.subarray(0, 12).toString("latin1");
+  if (debut.startsWith("\xff\xd8\xff")) return "image/jpeg";
+  if (debut.startsWith("\x89PNG\r\n\x1a\n")) return "image/png";
+  if (/^GIF8[79]a/.test(debut)) return "image/gif";
+  if (/^RIFF[^]{4}WEBP/.test(debut)) return "image/webp";
+  return null;
+}
+const nomImage = (url) => url?.split("/").pop();
 
 async function erreurDiscord(res) {
   console.error("Échec évènement Discord", res.status, await res.text());
@@ -34,18 +61,21 @@ export default async (req, context) => {
   if (response) return response;
   const { serveur, message } = context.params;
   if (!estId(serveur) || !canManageGuild(user, serveur)) return json({ error: "evenements_reserves" }, 403);
+  const { origin, pathname } = new URL(req.url);
+  const pourImage = !!message && pathname.endsWith("/image");
+  const complet = async (e) => ({ ...e, inscrits: classer(e, await getInscrits(serveur, e.message)) });
 
   if (req.method === "GET" && !message) {
-    const [{ bot, salons }, liste] = await Promise.all([salonsDuBot(serveur), listEvenements(serveur)]);
-    const evenements = await Promise.all(liste.map(async (e) => ({ ...e, inscrits: await getInscrits(serveur, e.message) })));
-    return json({ bot, salons, evenements });
+    const [{ bot, salons }, liste, version] = await Promise.all([salonsDuBot(serveur), listEvenements(serveur), getVersionBot()]);
+    return json({ bot, botAJour: version >= VERSION_BOT, salons, evenements: await Promise.all(liste.map(complet)) });
   }
 
-  // Un autre site ne peut pas envoyer de JSON sans pré-vérification CORS.
-  if (req.method !== "DELETE" && !(req.headers.get("content-type") || "").includes("application/json")) {
+  // Un autre site ne peut envoyer ni JSON ni image sans pré-vérification CORS.
+  const type = req.headers.get("content-type") || "";
+  if (!["GET", "DELETE"].includes(req.method) && !(pourImage ? type.startsWith("image/") : type.includes("application/json"))) {
     return json({ error: "json_attendu" }, 415);
   }
-  const body = req.method === "DELETE" ? {} : (await req.json().catch(() => null)) || {};
+  const body = ["POST", "PATCH"].includes(req.method) ? (await req.json().catch(() => null)) || {} : {};
 
   if (req.method === "POST" && !message) {
     const { champs, error } = lireChamps(body);
@@ -70,25 +100,54 @@ export default async (req, context) => {
 
   const ancien = estId(message) ? await getEvenement(serveur, message) : null;
   if (!ancien) return json({ error: "evenement_introuvable" }, 404);
-  if (req.method !== "PATCH" && req.method !== "DELETE") return json({ error: "methode" }, 405);
+  if (req.method === "GET" && !pourImage) {
+    return json({ evenement: await complet(ancien), botAJour: (await getVersionBot()) >= VERSION_BOT });
+  }
+  if (!(pourImage ? ["PUT", "DELETE"] : ["PATCH", "DELETE"]).includes(req.method)) return json({ error: "methode" }, 405);
   if (ancien.etat !== "ouvert" || commence(ancien)) return json({ error: "evenement_ferme" }, 409);
 
-  const { champs, error } = req.method === "DELETE" ? { champs: { etat: "annule" } } : lireChamps(body);
-  if (error) return json({ error }, 400);
+  let champs = {};
+  if (pourImage) {
+    champs.image = null;
+    if (req.method === "PUT") {
+      const contenu = Buffer.from(await req.arrayBuffer());
+      if (contenu.length > IMAGE_MAX) return json({ error: "image_trop_lourde" }, 413);
+      const typeLu = typeImage(contenu);
+      if (!typeLu) return json({ error: "image_invalide" }, 400);
+      const nom = crypto.randomUUID();
+      await saveImage(nom, contenu, typeLu);
+      champs.image = `${origin}/api/images-evenements/${nom}`; // Discord vient la chercher à cette adresse
+    }
+  } else if (req.method === "DELETE") {
+    champs.etat = "annule";
+  } else {
+    const lus = [
+      ...(CHAMPS.some((c) => c in body) ? [lireChamps({ places: ancien.places, ...body })] : []),
+      ...("ordre" in body ? [lireOrdre(body.ordre, ancien)] : []),
+    ];
+    const error = lus.length ? lus.find((l) => l.error)?.error : "evenement_vide";
+    if (error) return json({ error }, 400);
+    champs = Object.assign({}, ...lus.map((l) => l.champs));
+  }
+
   const evenement = { ...ancien, ...champs };
-  const inscrits = await getInscrits(serveur, message);
+  const { inscrits } = await complet(evenement);
   // Enregistré avant de toucher au message : c'est sa modification qui prévient le bot.
   await saveEvenement(evenement);
   const res = await botApi("PATCH", `/channels/${evenement.salon}/messages/${message}`, messageEvenement(evenement, inscrits));
   if (res.status === 404) {
     // Le message a été supprimé dans Discord.
     await saveEvenement({ ...evenement, etat: "annule" });
-    if (req.method === "PATCH") return json({ error: "evenement_supprime" }, 410);
+    if (req.method !== "DELETE" || pourImage) return json({ error: "evenement_supprime" }, 410);
   } else if (!res.ok) {
     await saveEvenement(ancien);
+    if (champs.image) await deleteImage(nomImage(champs.image));
     return erreurDiscord(res);
   }
+  if (pourImage && ancien.image) await deleteImage(nomImage(ancien.image));
   return json({ evenement: { ...evenement, inscrits } });
 };
 
-export const config = { path: ["/api/evenements/:serveur", "/api/evenements/:serveur/:message"] };
+export const config = {
+  path: ["/api/evenements/:serveur", "/api/evenements/:serveur/:message", "/api/evenements/:serveur/:message/image"],
+};
