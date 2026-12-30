@@ -1,9 +1,9 @@
 // Bibliothèque d'images d'un serveur (/bibliotheque) : fonds et icônes des images d'évènements.
 import { $, afficher, erreur, estAdmin, serveur, user } from "/common.js";
 import { adresseImage, ajouter, choisirLogo, lireBibliotheque, renommer, supprimer } from "/images-commun.js";
+import { installerOnglets } from "/onglets.js";
 
 let bibliotheque;
-const TITRES = { fonds: "Images de fond", icones: "Icônes" };
 
 function carte(genre, image) {
   const li = $("modele").content.firstElementChild.cloneNode(true);
@@ -46,7 +46,7 @@ function montrer() {
   for (const bloc of document.querySelectorAll(".genre")) {
     const { genre } = bloc.dataset;
     const images = bibliotheque[genre];
-    bloc.querySelector("h2").textContent = `${TITRES[genre]} (${images.length})`;
+    document.querySelector(`[data-compte="${genre}"]`).textContent = images.length;
     bloc.querySelector(".vide").hidden = images.length > 0;
     bloc.querySelector(".vignettes").replaceChildren(...images.map((i) => carte(genre, i)));
   }
@@ -91,6 +91,7 @@ else {
       bibliotheque = await lireBibliotheque();
       $("nom-serveur").textContent = serveur.name;
       montrer();
+      installerOnglets(document.querySelector(".onglets"));
       $("vue").hidden = false;
     } catch { erreur("bibliotheque_indisponible"); }
   }

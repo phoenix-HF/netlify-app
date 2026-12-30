@@ -4,6 +4,17 @@ export const MAX = { titre: 200, description: 2000, places: 500 };
 export const estId = (v) => typeof v === "string" && /^\d{15,20}$/.test(v);
 export const commence = (e) => e.debut * 1000 <= Date.now();
 
+// Titre, description et maximum d'un évènement ou d'un modèle. places null : sans limite. Renvoie { champs } ou { error }.
+export function lireTextes(body) {
+  const titre = String(body.titre || "").trim();
+  const description = String(body.description || "").trim();
+  const { places = null } = body;
+  if (!titre) return { error: "evenement_sans_titre" };
+  if (titre.length > MAX.titre || description.length > MAX.description) return { error: "evenement_trop_long" };
+  if (places !== null && !(Number.isInteger(places) && places >= 1 && places <= MAX.places)) return { error: "evenement_places" };
+  return { champs: { titre, description, places } };
+}
+
 // Le bot et le site ont le même jeton Discord : chacun en tire cette clé, le jeton n'est jamais envoyé.
 export function estLeBot(req) {
   const jeton = process.env.DISCORD_BOT_TOKEN?.trim();

@@ -55,6 +55,11 @@
   status = 200
 
 [[redirects]]
+  from = "/evenements/modeles/:id"
+  to = "/modele.html"
+  status = 200
+
+[[redirects]]
   from = "/bibliotheque"
   to = "/bibliotheque.html"
   status = 200

@@ -1,12 +1,12 @@
-import crypto from "node:crypto";
 import { canManageGuild, requireLogin } from "./_lib/admin.mjs";
 import { botApi, salonsDuBot } from "./_lib/discord.mjs";
-import { classer, commence, estId, MAX, messageEvenement } from "./_lib/evenements.mjs";
+import { classer, commence, estId, lireTextes, messageEvenement } from "./_lib/evenements.mjs";
 import {
-  deleteImage, getEvenement, getInscrits, getOnglet, getVersionBot, listEvenements, saveEvenement, saveImage, VIDE,
+  getEvenement, getInscrits, getOnglet, getVersionBot, listEvenements, saveEvenement, VIDE,
 } from "./_lib/evenements-store.mjs";
+import { effacerImages, recevoirImages, SANS_IMAGES } from "./_lib/images-evenement.mjs";
 import { suivreOnglet, vueOnglet } from "./_lib/onglet-discord.mjs";
-import { envoiDuSite, lireFormulaire } from "./_lib/images.mjs";
+import { envoiDuSite } from "./_lib/images.mjs";
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -24,15 +24,12 @@ const CHAMPS = ["titre", "description", "debut", "places"];
 const VERSION_BOT = 2; // première version du bot qui connaît le maximum, les numéros et l'image
 
 function lireChamps(body) {
-  const titre = String(body.titre || "").trim();
-  const description = String(body.description || "").trim();
-  const { debut, places = null } = body; // debut en secondes ; places null : sans limite
-  if (!titre) return { error: "evenement_sans_titre" };
-  if (titre.length > MAX.titre || description.length > MAX.description) return { error: "evenement_trop_long" };
+  const { champs, error } = lireTextes(body);
+  if (error) return { error };
+  const { debut } = body; // en secondes
   if (!Number.isInteger(debut) || debut > 4e9) return { error: "evenement_date" };
   if (commence({ debut })) return { error: "evenement_passe" };
-  if (places !== null && !(Number.isInteger(places) && places >= 1 && places <= MAX.places)) return { error: "evenement_places" };
-  return { champs: { titre, description, debut, places } };
+  return { champs: { ...champs, debut } };
 }
 
 function lireOrdre(ids, ancien) {
@@ -40,17 +37,6 @@ function lireOrdre(ids, ancien) {
   // Toujours plus grand que le précédent : le bot n'applique que les classements plus récents que le sien.
   return { champs: { ordre: { numero: Math.max(Date.now(), (ancien.ordre?.numero || 0) + 1), ids: [...new Set(ids)] } } };
 }
-
-// La composition n'est relue que par l'éditeur : on vérifie seulement que c'est un petit objet JSON.
-function lireComposition(texte) {
-  if (typeof texte !== "string" || texte.length > 20000) return null;
-  try {
-    const c = JSON.parse(texte);
-    return c && typeof c === "object" && Array.isArray(c.calques) ? c : null;
-  } catch { return null; }
-}
-const effacerImages = ({ image, couverture }) =>
-  Promise.all([image, couverture].filter(Boolean).map((url) => deleteImage(url.split("/").pop())));
 
 async function erreurDiscord(res) {
   console.error("Échec évènement Discord", res.status, await res.text());
@@ -64,8 +50,7 @@ export default async (req, context) => {
   if (response) return response;
   const { serveur, message } = context.params;
   if (!estId(serveur) || !canManageGuild(user, serveur)) return json({ error: "evenements_reserves" }, 403);
-  const { origin, pathname } = new URL(req.url);
-  const pourImage = !!message && pathname.endsWith("/image");
+  const pourImage = !!message && new URL(req.url).pathname.endsWith("/image");
   const complet = async (e) => ({ ...e, inscrits: classer(e, await getInscrits(serveur, e.message)) });
 
   if (req.method === "GET" && !message) {
@@ -112,18 +97,9 @@ export default async (req, context) => {
 
   let champs = {};
   if (pourImage) {
-    champs = { image: null, couverture: null, composition: null };
-    if (req.method === "PUT") {
-      const { champs: envoi, images, error, status } = await lireFormulaire(req, ["image", "couverture"]);
-      if (error) return json({ error }, status);
-      if (!images.image) return json({ error: "image_invalide" }, 400);
-      champs.composition = lireComposition(envoi.get("composition"));
-      for (const [cle, { contenu, type: typeLu }] of Object.entries(images)) {
-        const nom = crypto.randomUUID();
-        await saveImage(nom, contenu, typeLu);
-        champs[cle] = `${origin}/api/images-evenements/${nom}`; // Discord vient la chercher à cette adresse
-      }
-    }
+    const recu = req.method === "PUT" ? await recevoirImages(req) : { champs: SANS_IMAGES };
+    if (recu.error) return json({ error: recu.error }, recu.status);
+    champs = recu.champs;
   } else if (req.method === "DELETE") {
     champs.etat = "annule";
   } else {
