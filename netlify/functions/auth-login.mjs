@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { cookie, isSecure, redirectUri } from "./_lib/session.mjs";
 import { canManageGuild, requireLogin } from "./_lib/admin.mjs";
 
-// /api/auth/login : connexion classique (scopes identify et guilds).
+// /api/auth/login : connexion classique (scopes identify et guilds). Avec ?suite=battlenet, on relie Battle.net juste après.
 // /api/admin/connect-webhook : un admin choisit un serveur et un salon Discord,
 // Discord crée un webhook et nous le renvoie (scope webhook.incoming).
 // Les deux reviennent sur le même /api/auth/callback ; le préfixe du state indique le cas.
@@ -14,8 +14,8 @@ export default async (req) => {
     if (!user) return new Response(null, { status: 302, headers: { Location: "/api/auth/login" } });
   }
 
-  // Préfixe du state : wh_ = ajout de webhook, lg_ = connexion.
-  const state = (isWebhook ? "wh_" : "lg_") + crypto.randomBytes(16).toString("hex");
+  // Préfixe du state : wh_ = ajout de webhook, bn_ = connexion puis Battle.net, lg_ = connexion.
+  const state = (isWebhook ? "wh_" : url.searchParams.get("suite") === "battlenet" ? "bn_" : "lg_") + crypto.randomBytes(16).toString("hex");
   const params = new URLSearchParams({
     client_id: process.env.DISCORD_CLIENT_ID,
     redirect_uri: redirectUri(req),

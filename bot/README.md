@@ -25,6 +25,7 @@ Les évènements se créent aussi sur la page **Évènements** du site. Les deux
 - **Rappel** : une heure avant, le bot mentionne le rôle dans le fil et écrit à chaque présent. Un évènement publié moins d'une heure avant n'a pas de rappel.
 - **Annulation ou changement d'horaire** : le bot mentionne les présents et la liste d'attente dans le fil, et leur écrit en privé, avec l'ancien et le nouvel horaire. Un changement de date part après 30 secondes, pour laisser le temps de corriger une erreur. Le nom du fil et le rappel suivent la nouvelle date.
 - **Messages privés** : le bot confirme chaque réponse et chaque changement, quelques secondes après le clic. Si un membre bloque les messages privés, la confirmation s'affiche pour lui seul dans le salon.
+- **Compte sur le site** : à la première inscription d'un membre (présent ou en liste d'attente), le site lui crée un compte. S'il n'a pas relié Battle.net, la confirmation le lui propose avec un bouton, une seule fois. Si le site ne répond pas, ce sera à sa prochaine inscription.
 - **Textes** : les admins changent ces messages sur le site, dans **Gérer le serveur > Messages**. Le bot en garde une copie, pour quand le site ne répond pas.
 
 Le bot a besoin de « Gérer les rôles », « Créer des fils publics » et « Envoyer des messages dans les fils » : rouvre son lien d'invitation (étape 5). Si le salon des évènements a ses propres permissions, vérifie qu'elles ne lui refusent pas les fils. Sans ces permissions, les inscriptions et les messages privés marchent quand même.
@@ -37,6 +38,7 @@ Le NAS n'est pas ouvert sur Internet : c'est toujours le bot qui appelle le site
 
 - Un évènement créé sur le site reste un brouillon jusqu'à sa publication, à l'heure choisie ou à la main. Il est alors posté dans Discord avec le compte du bot, et ses changements suivent tout de suite. Le bot voit passer le message et prend l'évènement en charge.
 - À chaque inscription, le bot envoie la liste des inscrits au site (ID, pseudo Discord et réponses aux questions).
+- Quand un membre s'inscrit, le bot envoie aussi son ID et son pseudo au site pour créer son compte.
 - Si le site ne répond pas, les inscriptions marchent quand même et sont envoyées plus tard.
 
 Il n'y a rien à régler dans `config.env`. Il faut par contre que `DISCORD_BOT_TOKEN` ait la même valeur sur Netlify et dans `config.env` : le bot prouve son identité au site avec une clé tirée de ce jeton, sans envoyer le jeton.

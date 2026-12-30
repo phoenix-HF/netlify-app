@@ -182,6 +182,10 @@ Les cartes et les fiches montrent quelle part des joueurs du serveur Discord cho
 
 Pour savoir qui est sur quel serveur, la connexion Discord enregistre les ID des serveurs de l'utilisateur dans Netlify Blobs (magasin `discord-membres`). `battlenet-purge` efface cette liste après 7 jours si aucun compte Battle.net n'est relié.
 
+### Compte créé à l'inscription
+
+Quand un membre s'inscrit à un évènement dans Discord, le bot demande au site de créer son compte (`/api/bot/comptes/:membre`, magasin `comptes` : ID Discord, pseudo et dates). Ce compte ne donne aucun accès sans connexion Discord. Si Battle.net n'est pas relié, le bot le propose une seule fois, dans le message de confirmation. Le bouton mène à `/api/battlenet/connect`, qui fait d'abord passer par Discord si besoin. Une connexion au site crée aussi ce compte. `battlenet-purge` l'efface après un an sans connexion ni inscription.
+
 ### Créer le client Battle.net
 
 1. Sur https://develop.battle.net/access/clients, crée un client.

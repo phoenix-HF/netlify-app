@@ -259,6 +259,10 @@ class Suivi:
         else:
             texte = self.texte("mp_desinscrit" if avant in (PRESENT, ATTENTE, INCOMPLET) else "mp_absent", evenement)
         vue = self.bouton_reponses(evenement) if apres in (PRESENT, ATTENTE, INCOMPLET) else None
+        if apres in (PRESENT, ATTENTE) and await self.bot.site.creer_compte(membre_id, interaction.user.display_name):
+            texte = f"{texte}\n\n{self.texte('mp_battlenet', evenement)}"[:MAX]
+            vue = vue or discord.ui.View(timeout=None)
+            vue.add_item(discord.ui.Button(label="Relier Battle.net", emoji="🎮", url=f"{self.bot.site.adresse}/api/battlenet/connect"))
         if not await self.mp(membre_id, texte, vue):
             # Les MP sont bloqués : la même confirmation, visible de lui seul dans le salon.
             await interaction.followup.send(texte, ephemeral=True, suppress_embeds=True,

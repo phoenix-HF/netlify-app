@@ -4,9 +4,10 @@ import { requireLogin } from "./_lib/admin.mjs";
 import { authorizeUrl, isConfigured } from "./_lib/battlenet.mjs";
 
 // /api/battlenet/connect : l'utilisateur connecté avec Discord relie (ou actualise) son compte Battle.net.
+// Sans session (lien reçu en message privé), il passe d'abord par Discord, puis revient ici.
 export default async (req) => {
   const { user } = requireLogin(req);
-  if (!user) return new Response(null, { status: 302, headers: { Location: "/api/auth/login" } });
+  if (!user) return new Response(null, { status: 302, headers: { Location: "/api/auth/login?suite=battlenet" } });
   if (!isConfigured()) return new Response(null, { status: 302, headers: { Location: "/?erreur=battlenet_config" } });
 
   // Le state porte l'ID Discord : le retour doit se faire avec le même utilisateur.
