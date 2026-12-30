@@ -51,8 +51,8 @@ export async function personnagesChoisis(e) {
   return Object.fromEntries(lus.map(([cle, v]) => [cle, montrerChoix(v, comptes.get(cle.split(":")[0]))]).filter(([, v]) => v));
 }
 
-// Efface les choix un mois après la fin de l'évènement.
-const GARDE_MS = 30 * 24 * 60 * 60 * 1000;
+// Efface les choix un an après la fin de l'évènement.
+const GARDE_MS = 365 * 24 * 60 * 60 * 1000;
 export async function purgeChoix() {
   const s = choix();
   const { blobs } = await s.list();

@@ -51,32 +51,63 @@ function placeDe(e, place) {
   return bloc;
 }
 
-function carte(e) {
+// Une fois l'évènement passé, le personnage ne se change plus.
+function placePassee(e, place) {
+  const p = $("modele-place-passee").content.firstElementChild.cloneNode(true);
+  p.firstElementChild.textContent = e.places.length > 1 ? `Personnage ${place.rang + 1} :` : "Personnage :";
+  p.lastElementChild.textContent = place.choix ? libelle(place.choix) : place.reponse || "pas choisi";
+  return p;
+}
+
+function carte(e, passee) {
   const li = $("modele-inscription").content.firstElementChild.cloneNode(true);
   const q = (s) => li.querySelector(s);
   li.id = e.message;
   q("h2").textContent = e.titre;
   const nomServeur = guilds.length > 1 && guilds.find((g) => g.id === e.serveur)?.name;
   q(".quand").textContent = [e.quand, nomServeur].filter(Boolean).join(" · ");
-  q(".badge").textContent = STATUTS[e.statut];
-  q(".places-perso").append(...e.places.map((p) => placeDe(e, p)));
+  q(".badge").textContent = e.annule ? "Annulé" : passee && e.statut === "attente" ? "Resté en liste d'attente" : STATUTS[e.statut];
+  q(".places-perso").append(...e.places.map((p) => (passee ? placePassee : placeDe)(e, p)));
   q("a").href = `https://discord.com/channels/${e.serveur}/${e.salon}/${e.message}`;
   return li;
 }
 
-if (!user) location.href = "/api/auth/login?suite=inscriptions";
-else {
+// Les passées ne sont lues que si on les demande.
+const adresses = { avenir: "/api/inscriptions", passees: "/api/inscriptions?passees" };
+let filtre = "";
+async function ouvrir(voulu) {
+  filtre = voulu;
+  for (const b of $("filtres").children) b.setAttribute("aria-pressed", b.dataset.filtre === voulu);
+  for (const id of ["aide-bnet", "aucune", "aucune-passee", "indisponible"]) $(id).hidden = true;
+  $("liste").replaceChildren();
+  $("chargement").hidden = false;
   try {
-    donnees = await api("/api/inscriptions");
-    const { battlenet, evenements } = donnees;
-    $("aide-bnet").hidden = battlenet.relie || !battlenet.possible || !evenements.length;
-    $("aucune").hidden = evenements.length > 0;
-    $("liste").replaceChildren(...evenements.map(carte));
+    const recu = await api(adresses[voulu]);
+    if (filtre !== voulu) return; // un autre filtre a été choisi entre-temps
+    const passees = voulu === "passees";
+    if (!passees) donnees = recu;
+    const { battlenet, evenements } = recu;
+    $("aide-bnet").hidden = passees || battlenet.relie || !battlenet.possible || !evenements.length;
+    $(passees ? "aucune-passee" : "aucune").hidden = evenements.length > 0;
+    $("liste").replaceChildren(...evenements.map((e) => carte(e, passees)));
   } catch (err) {
+    if (filtre !== voulu) return;
     $("indisponible").textContent = `Tes inscriptions sont indisponibles pour le moment. ${texteErreur(err.message)}`;
     $("indisponible").hidden = false;
   }
   $("chargement").hidden = true;
   $("page").hidden = false;
-  document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "center" });
+}
+
+if (!user) location.href = "/api/auth/login?suite=inscriptions";
+else {
+  for (const b of $("filtres").children) {
+    b.addEventListener("click", () => {
+      history.replaceState(null, "", b.dataset.filtre === "passees" ? "#passees" : location.pathname);
+      ouvrir(b.dataset.filtre);
+    });
+  }
+  const cible = location.hash.slice(1); // « passees », ou l'évènement du lien reçu en message privé
+  await ouvrir(cible === "passees" ? cible : "avenir");
+  document.getElementById(cible)?.scrollIntoView({ block: "center" });
 }
