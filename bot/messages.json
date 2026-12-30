@@ -8,6 +8,7 @@
     "delai": { "nom": "Temps restant", "exemple": "dans une heure" },
     "places": { "nom": "Places libérées", "exemple": "Une place se libère" },
     "page": { "nom": "Page de l'évènement sur le site", "exemple": "https://phoenix-managment-app.netlify.app/evenements/789" },
+    "personnage": { "nom": "Page pour choisir son personnage", "exemple": "https://phoenix-managment-app.netlify.app/inscriptions#789" },
     "rang": { "nom": "Place dans la liste d'attente", "exemple": "2" },
     "reponse": { "nom": "Réponse retirée", "exemple": "Présent" },
     "situation": { "nom": "Toujours inscrit ou en attente", "exemple": "Tu restes inscrit" },
@@ -89,14 +90,14 @@
     {
       "id": "mp_inscrit", "groupe": "mp", "nom": "Inscription",
       "quand": "Quand un membre répond « Présent ».",
-      "variables": ["titre", "date", "heure", "lien"],
-      "texte": "✅ Tu es inscrit à **{titre}**.\n{date}\n{lien}"
+      "variables": ["titre", "date", "heure", "lien", "personnage"],
+      "texte": "✅ Tu es inscrit à **{titre}**.\n{date}\n{lien}\n🎭 Choisis le personnage que tu inscris : {personnage}"
     },
     {
       "id": "mp_attente", "groupe": "mp", "nom": "Liste d'attente",
       "quand": "Quand un membre répond « Présent » et que c'est complet.",
-      "variables": ["titre", "rang", "date", "heure", "lien"],
-      "texte": "⏳ **{titre}** est complet : tu es en liste d'attente, à la place {rang}. Si une place se libère, je te mentionne dans le fil de l'évènement.\n{date}\n{lien}"
+      "variables": ["titre", "rang", "date", "heure", "lien", "personnage"],
+      "texte": "⏳ **{titre}** est complet : tu es en liste d'attente, à la place {rang}. Si une place se libère, je te mentionne dans le fil de l'évènement.\n{date}\n{lien}\n🎭 Choisis le personnage que tu inscris : {personnage}"
     },
     {
       "id": "mp_battlenet", "groupe": "mp", "nom": "Proposition de relier Battle.net", "bouton": "🎮 Relier Battle.net",

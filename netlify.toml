@@ -45,6 +45,11 @@
   status = 200
 
 [[redirects]]
+  from = "/inscriptions"
+  to = "/inscriptions.html"
+  status = 200
+
+[[redirects]]
   from = "/evenements"
   to = "/evenements.html"
   status = 200

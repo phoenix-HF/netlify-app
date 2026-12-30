@@ -84,6 +84,12 @@ const messages = {
   feedback_tot: "Le feedback s'écrit une fois l'évènement terminé.",
   retrait_parti: "Cette personne n'est déjà plus inscrite.",
   retrait_bot_ancien: "Le bot du NAS doit d'abord être mis à jour pour pouvoir retirer quelqu'un.",
+  inscription_absente: "Tu n'es plus inscrit à cet évènement. Recharge la page.",
+  inscription_fermee: "Cet évènement est terminé ou annulé.",
+  inscription_changee: "Ton inscription a changé dans Discord. Recharge la page.",
+  personnage_inconnu: "Ce personnage n'est plus dans ton compte Battle.net. Actualise tes données, puis recharge la page.",
+  personnage_invalide: "Écris le nom du personnage (2 à 12 lettres) et son royaume, comme dans le jeu.",
+  personnage_pris: "Tu viens déjà avec ce personnage à cet évènement. Choisis-en un autre.",
   evenement_ferme: "Cet évènement est déjà commencé ou annulé.",
   evenement_introuvable: "Cet évènement n'existe pas.",
   evenement_supprime: "Le message a été supprimé dans Discord : l'évènement est annulé.",
@@ -167,6 +173,7 @@ $("navbar").innerHTML = `
   <a class="marque" href="/">Dashboard</a>
   <nav class="pages" aria-label="Pages">
     <a id="nav-evenements" href="/evenements" hidden>Évènements</a>
+    <a href="/inscriptions">Mes inscriptions</a>
     <a href="/personnages">Personnages</a>
     <a href="/mascottes">Mascottes</a>
     <a href="/jouets">Jouets</a>

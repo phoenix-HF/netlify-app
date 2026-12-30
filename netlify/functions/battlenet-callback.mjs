@@ -4,10 +4,11 @@ import { saveAccount } from "./_lib/battlenet-store.mjs";
 
 // /api/battlenet/callback : retour de Battle.net. On lit le compte et les données WoW, puis on oublie le token.
 export default async (req) => {
+  const page = new URL(req.url).searchParams.get("state")?.endsWith("_inscriptions") ? "/inscriptions" : "/";
   const back = (params) => new Response(null, {
     status: 302,
     headers: {
-      Location: `/?${new URLSearchParams(params)}`,
+      Location: `${page}?${new URLSearchParams(params)}`,
       "Set-Cookie": cookie("battlenet_state", "", { maxAge: 0, secure: isSecure(req) }),
     },
   });

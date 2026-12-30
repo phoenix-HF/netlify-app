@@ -28,6 +28,7 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
   - `/api/images-evenements/:nom` : image d'un évènement ou d'un modèle, publique pour que Discord puisse l'afficher
   - `/api/bibliotheque/:serveur` : images de fond, icônes et logo d'un serveur, pour ses admins
   - `/api/organisation/:serveur/:message` : groupes, notes et feedback d'un évènement, pour ceux qui le gèrent et ses organisateurs
+  - `/api/inscriptions` : évènements où l'utilisateur est inscrit, et le personnage avec lequel il vient
   - `/api/bot/evenements` : réservé au bot du NAS, qui y envoie les inscrits
   - `/api/partage/:serveur` : message de base des partages (GET, PUT) et envoi d'un élément dans un salon connecté (POST), pour les admins du serveur
 
@@ -106,6 +107,10 @@ Un modèle (`/evenements/modeles/<id>`, magasin `discord-evenements-modeles`) ga
 Chaque évènement a sa page, `/evenements/<id du message>`, avec sept onglets (Inscriptions, Organisation, Paramètres, Images, Paramétrage avancé, Notes, Feedback). À droite des paramètres, un aperçu montre l'évènement comme dans Discord (`public/apercu-discord.js`), à mesure qu'on écrit. On y règle : nombre maximum d'inscrits, ordre des inscrits, image, titre, date, heure de fin et description. Au-delà du maximum, les personnes sont en liste d'attente, et ne montent pas d'office quand une place se libère : le bot les prévient dans le fil de l'évènement et le premier qui clique la prend. Ces réglages ne se changent que sur le site. Si le bot du NAS est trop ancien pour les appliquer, la page le dit.
 
 **Organisation**, **Notes** et **Feedback** (`public/organisation.js`, `netlify/functions/organisation.mjs`, magasin `discord-evenements-organisation`) restent sur le site : seuls les organisateurs, les admins et les rôles qui gèrent les évènements les voient. Dans Organisation, on glisse les présents dans des groupes de 5, 10, 15, 20 ou 40, et une couronne choisit le chef de chaque groupe ; chaque personnage a sa place, et chaque changement est enregistré tout de suite. Quelqu'un qui se désinscrit quitte son groupe. Les notes et le feedback sont un texte commun, signé du dernier qui l'a enregistré ; le feedback s'ouvre à la fin de l'évènement. Si deux personnes changent la même chose, la deuxième est prévenue et rien n'est écrasé. Un brouillon n'a que des notes, qui le suivent à la publication.
+
+**Mes inscriptions** (`/inscriptions`, `netlify/functions/inscriptions.mjs`, magasin `discord-evenements-personnages`) est ouverte à tous. Chacun y voit les évènements à venir où il a répondu « Présent », et choisit avec quel personnage il vient, pour chacune de ses places. On s'inscrit toujours dans Discord. La liste vient de Battle.net : le site n'enregistre que la référence du personnage, relue dans le compte, donc délier Battle.net ou le laisser expirer l'efface aussi d'ici. Sans Battle.net, on écrit le nom et le royaume. `battlenet-purge` efface les choix un mois après l'évènement.
+
+Dans Organisation, ceux qui gèrent l'évènement voient ces personnages et copient des **macros d'invitation**, pour un groupe ou pour tous les présents (`public/macros.js`). Chaque macro tient en 255 caractères, avec une ligne `/inv Nom-Royaume` par personnage. Au-delà de 5 joueurs, la première n'invite que 4 personnes, le temps de convertir le groupe en raid.
 
 Le **Paramétrage avancé** d'un évènement ou d'un modèle est facultatif (`public/parametrage-avance.js`, vérifié par `netlify/functions/_lib/questions.mjs`) :
 
@@ -192,7 +197,7 @@ Quand un membre s'inscrit à un évènement dans Discord, le bot demande au site
 2. Dans **Redirect URLs**, ajoute `https://TON-SITE.netlify.app/api/battlenet/callback` (et `http://localhost:8888/api/battlenet/callback` pour le dev local).
 3. Mets le Client ID et le Client Secret dans les variables Netlify, puis redéploie.
 
-Les données sont rangées dans Netlify Blobs sous l'ID Discord et visibles seulement par leur propriétaire ; les autres ne voient que les taux d'obtention, sans nom. Le token Battle.net n'est pas conservé : « Actualiser » repasse par Battle.net. Blizzard impose de rafraîchir ou d'effacer les données de joueur sous 30 jours : `battlenet-purge` efface chaque jour les comptes non actualisés depuis 29 jours.
+Les données sont rangées dans Netlify Blobs sous l'ID Discord et visibles seulement par leur propriétaire. Les autres ne voient que les taux d'obtention, sans nom, et les organisateurs d'un évènement le personnage que l'inscrit a choisi d'y amener. Le token Battle.net n'est pas conservé : « Actualiser » repasse par Battle.net. Blizzard impose de rafraîchir ou d'effacer les données de joueur sous 30 jours : `battlenet-purge` efface chaque jour les comptes non actualisés depuis 29 jours.
 
 `battlenet-rappels` prévient avant : 5 jours, 3 jours et 1 jour avant l'effacement, le bot écrit en privé au membre avec un bouton **Actualiser Battle.net**. La fonction passe chaque soir à 17 h, 18 h et 19 h UTC ; les deux derniers passages ne servent qu'à rattraper un échec, et le magasin `battlenet-rappels` retient ce qui est déjà envoyé. Le texte se change dans **Gérer le serveur > Messages**. Il faut `DISCORD_BOT_TOKEN`, et que le membre partage un serveur avec le bot.
 

@@ -71,6 +71,7 @@ class Suivi:
             "date": moment(evenement),
             "heure": ecrire_heure(evenement["debut"], evenement["fuseau"]),
             "lien": f"https://discord.com/channels/{evenement['serveur_id']}/{evenement['salon_id']}/{evenement['message_id']}",
+            "personnage": self.bot.site.adresse and f"{self.bot.site.adresse}/inscriptions#{evenement['message_id']}",
             **valeurs,
         })
 

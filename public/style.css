@@ -588,3 +588,19 @@ button.organisateur:hover { background: #5865f233; }
 li:has(> .couronne[aria-pressed="true"]) .place { border-color: #e0a72e; font-weight: 600; }
 .groupe.grand { grid-column: 1 / -1; } /* 40 personnes : toute la largeur, sur plusieurs colonnes */
 .grand .places { grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+.en-jeu { display: block; font-weight: 400; }
+.en-jeu img { width: 16px; height: 16px; }
+.groupe-macros { margin-top: .6rem; }
+.macros { display: grid; gap: 1rem; max-height: 50vh; overflow: auto; }
+.macros textarea { box-sizing: border-box; width: 100%; margin-top: .4rem; font-family: ui-monospace, monospace; font-size: .85rem; white-space: pre; resize: none; }
+.macros h3 { margin: 0; font-size: 1rem; }
+.inscriptions { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); gap: 1rem; align-items: start; }
+.inscriptions h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.inscriptions li:target { border-color: #5865f2; box-shadow: 0 0 0 1px #5865f2; }
+.places-perso { display: grid; gap: 1rem; margin: .9rem 0; }
+.place-perso { gap: .5rem; }
+.place-perso select, .perso-libre input { box-sizing: border-box; width: 100%; min-width: 0; }
+.perso-libre { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.perso-libre label { display: grid; gap: .3rem; font-size: .9rem; font-weight: 600; }
+.perso-libre button { justify-self: start; }
+#aide-bnet { margin-top: 1rem; }

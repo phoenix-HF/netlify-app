@@ -14,8 +14,8 @@ export default async (req) => {
     if (!user) return new Response(null, { status: 302, headers: { Location: "/api/auth/login" } });
   }
 
-  // Préfixe du state : wh_ = ajout de webhook, bn_ = connexion puis Battle.net, lg_ = connexion.
-  const state = (isWebhook ? "wh_" : url.searchParams.get("suite") === "battlenet" ? "bn_" : "lg_") + crypto.randomBytes(16).toString("hex");
+  // Préfixe du state : wh_ = ajout de webhook, bn_ = connexion puis Battle.net, in_ = connexion puis « Mes inscriptions », lg_ = connexion.
+  const state = (isWebhook ? "wh_" : ({ battlenet: "bn_", inscriptions: "in_" })[url.searchParams.get("suite")] || "lg_") + crypto.randomBytes(16).toString("hex");
   const params = new URLSearchParams({
     client_id: process.env.DISCORD_CLIENT_ID,
     redirect_uri: redirectUri(req),

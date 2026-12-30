@@ -48,7 +48,7 @@ export default async (req) => {
     if (guilds) await saveGuilds(me.id, guilds); // tous ses serveurs, pour les taux d'obtention
     // Un échec ici ne doit pas empêcher de se connecter.
     await noterCompte(me.id, { nom: user.name, origine: "site" }).catch((err) => console.error("Compte non enregistré", err));
-    return redirect(req, savedState.startsWith("bn_") ? "/api/battlenet/connect" : "/", sessionCookie(req, user));
+    return redirect(req, { bn_: "/api/battlenet/connect", in_: "/inscriptions" }[savedState.slice(0, 3)] || "/", sessionCookie(req, user));
   }
 
   // Ajout d'un webhook : il faut être l'utilisateur connecté sur le site, et gérer ce serveur (vérifié chez Discord).
