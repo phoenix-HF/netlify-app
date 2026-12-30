@@ -18,7 +18,6 @@ on:
     paths:
       - scripts/maj-data.mjs
       - scripts/etapes.mjs
-      - .github/workflows/maj-data.yml
 
 permissions:
   contents: write
@@ -32,13 +31,26 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
-      - run: npm install --no-save sharp@0.34
+      # Une vieille branche qui rattrape main reçoit aussi les changements du script : GitHub croit qu'elle l'a modifié.
+      - name: Vérifier que la branche change vraiment le script
+        id: script
+        if: github.event_name == 'push'
+        run: |
+          git fetch --quiet --depth=1 origin main
+          if git diff --quiet FETCH_HEAD HEAD -- scripts/maj-data.mjs scripts/etapes.mjs; then
+            echo "Même script que sur main, rien à relire."
+            echo "identique=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.script.outputs.identique != 'true'
+        run: npm install --no-save sharp@0.34
       - name: Lire le catalogue chez Blizzard
+        if: steps.script.outputs.identique != 'true'
         run: node scripts/maj-data.mjs ${{ github.event_name != 'schedule' && '--forcer' || '' }}
         env:
           BATTLENET_CLIENT_ID: ${{ secrets.BATTLENET_CLIENT_ID }}
           BATTLENET_CLIENT_SECRET: ${{ secrets.BATTLENET_CLIENT_SECRET }}
       - name: Enregistrer s'il y a du nouveau
+        if: steps.script.outputs.identique != 'true'
         run: |
           git add public/data
           git diff --cached --quiet && { echo "Rien de nouveau."; exit 0; }
