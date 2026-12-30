@@ -4,7 +4,7 @@ import { $, afficher, api, BOT_INDISPONIBLE, erreur, estAdmin, estProprietaire, 
 import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { compositionModele } from "/editeur-image.js";
 import { installerAvance, recherche as compositionVoulue } from "/parametrage-avance.js";
-import { blocsReponses, BOT_ANCIEN, dateEtHeures, estBrouillon, etatPublication, ferme, groupes, heureFin, heures, lienDiscord, lienPermission, lireFormulaire, lirePublication, nomMembre, organises, proposerFin, SANS_PERMISSION, suivreDebut, titreComplet } from "/evenements-commun.js";
+import { montrerReponses, BOT_ANCIEN, dateEtHeures, estBrouillon, etatPublication, ferme, groupes, heureFin, heures, lienDiscord, lienPermission, lireFormulaire, lirePublication, nomMembre, organises, proposerFin, SANS_PERMISSION, suivreDebut, titreComplet } from "/evenements-commun.js";
 import { formatDate, maintenant, murale, pourChamp, versSecondes } from "/fuseau.js";
 import { adresseModeles, dateSuivante, imagesDuModele, JOURS, momentHabituel, prochaineDate } from "/modeles-commun.js";
 
@@ -155,12 +155,12 @@ function ligne(e) {
   q(".gerer").setAttribute("aria-label", `Paramètres de ${e.titre}`);
   if (estBrouillon(e)) q(".autres").textContent = etatPublication(e);
   else {
-    const { compte, attente, roles } = e.inscrits.tableau;
+    const { compte, attente, colonnes, sansReponse } = e.inscrits.tableau;
     q(".compte-reponses").textContent = `${compte} présent${parseInt(compte, 10) > 1 ? "s" : ""}`;
     q(".autres").textContent = [
-      e.quotas && roles.map((g) => `${g.nom} ${g.compte}`).join(", "),
+      e.quotas && colonnes.map((g) => `${g.nom} ${g.compte}`).join(", "),
       attente.lignes.length && `${attente.compte} en attente`,
-      e.inscrits.incomplet.length && `${e.inscrits.incomplet.length} sans rôle`,
+      sansReponse.lignes.length && `${sansReponse.compte} en attente de réponse`,
       e.inscrits.absent.length && `${e.inscrits.absent.length} absent${e.inscrits.absent.length > 1 ? "s" : ""}`,
     ].filter(Boolean).join(", ");
   }
@@ -188,7 +188,7 @@ function carte(e) {
   q("h3").textContent = titreComplet(e);
   q(".quand").textContent = dateEtHeures(e);
   if (estBrouillon(e)) remplacerReponses(etatPublication(e));
-  else q(".reponses").append(...blocsReponses(groupes(e)));
+  else montrerReponses(q(".reponses"), groupes(e));
   const fini = ferme(e) && !estBrouillon(e);
   q(".gerer").href = `/evenements/${e.message}${fini ? "#inscriptions" : ""}`;
   q(".gerer").textContent = fini ? "Voir les inscrits" : "Gérer";

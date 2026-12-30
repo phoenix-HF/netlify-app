@@ -46,18 +46,17 @@ def numero(n):
     return "🔟" if n == 10 else "".join(f"{chiffre}\ufe0f\u20e3" for chiffre in str(n))
 
 
-def liste_membres(lignes, limite=1000, numeros=False):
-    """Mentions des membres, coupées pour tenir dans un champ Discord (1024 caractères).
+def liste_membres(lignes, limite=1000):
+    """Les inscrits numérotés, coupés pour tenir dans un champ Discord (1024 caractères).
 
-    lignes : [(id, texte complet, texte court)]. Si les textes complets ne tiennent pas tous, les courts servent, puis les noms seuls.
+    lignes : [(texte complet, texte court, nom seul)]. Si les textes complets ne tiennent pas tous, les courts servent, puis les noms.
     """
     if not lignes:
         return "Personne"
-    for version in (1, 2, None):
+    for version in range(3):
         texte = ""
         for i, ligne in enumerate(lignes):
-            detail = ligne[version] if version else ""
-            ajout = (f"{numero(i + 1)} " if numeros else "") + f"<@{ligne[0]}> {detail}".rstrip() + "\n"
+            ajout = f"{numero(i + 1)} {ligne[version]}\n"
             suite = f"et {len(lignes) - i} de plus"
             if len(texte) + len(ajout) + len(suite) > limite:
                 break
@@ -88,23 +87,18 @@ def fabriquer_embed(evenement, inscrits, textes=None, reglages=None, personnages
     if reglages["faction"]:
         faction = q.FACTIONS[reglages["faction"]]
         embed.add_field(name="Faction", value=f"{q.emoji(faction['icone'])} {faction['nom']} uniquement".strip(), inline=False)
-    # Un message entier ne peut pas dépasser 6000 caractères : la liste d'attente est plus courte, et les absents aussi quand il y a des questions.
-    if t["roles"] is None:
-        # Avec des réponses, les lignes sont longues : toute la largeur leur est donnée.
-        embed.add_field(name=f"✅ Présent ({t['compte']})", value=liste_membres(t["present"], 950 if reglages["questions"] else 1000, True),
-                        inline=not reglages["questions"])
-    else:
-        embed.add_field(name=f"✅ Présent ({t['compte']})", value=t["bilan"], inline=False)
+    if t["colonnes"]:
+        embed.add_field(name="✅ Présents", value=t["compte"], inline=False)
+        # Un message entier ne peut pas dépasser 6000 caractères.
         reste = 3600 - len(evenement["titre"]) - len(evenement["description"]) - len(aide)
-        for groupe in t["roles"]:
-            part = 0.4 if "DPS" in groupe["nom"] else 0.2
-            embed.add_field(name=f"{groupe['nom']} ({groupe['compte']})", value=liste_membres(groupe["lignes"], min(950, int(reste * part)), True))
-    if t["attente"]["lignes"]:
-        embed.add_field(name=f"{t['attente']['nom']} ({t['attente']['compte']})", value=liste_membres(t["attente"]["lignes"], 400, True))
-    if ids.get(INCOMPLET):
-        embed.add_field(name=f"📝 Rôle à choisir ({len(ids[INCOMPLET])})", value=liste_membres([(i, "", "") for i in ids[INCOMPLET]], 200))
-    embed.add_field(name=f"❌ Absent ({len(ids[ABSENT])})",
-                    value=liste_membres([(i, "", "") for i in ids[ABSENT]], 400 if reglages["questions"] else 1000))
+        for colonne in t["colonnes"]:
+            part = 0.2 if "Tank" in colonne["nom"] or "Soigneur" in colonne["nom"] else 0.4
+            embed.add_field(name=f"{colonne['nom']} ({colonne['compte']})", value=liste_membres(colonne["lignes"], min(950, int(reste * part))))
+    else:
+        embed.add_field(name=f"✅ Présent ({t['compte']})", value=liste_membres(t["present"], 950), inline=not reglages["questions"])
+    for groupe in (t["sans_reponse"], t["attente"]):
+        if groupe["lignes"]:
+            embed.add_field(name=f"{groupe['nom']} ({groupe['compte']})", value=liste_membres(groupe["lignes"], 400), inline=not reglages["questions"])
     if evenement["image"]:
         embed.set_image(url=evenement["image"])
     embed.set_footer(text={
@@ -270,6 +264,7 @@ class Bot(discord.Client):
         finally:
             self.en_cours.discard(evenement_id)
         await self.suivi.accompagner(evenement_id)
+        self.suivi.demander_role(evenement_id)
         self.suivi.annoncer_places(evenement_id)
         self.suivi.annoncer_changement(evenement_id)
 

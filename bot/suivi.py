@@ -117,6 +117,8 @@ class Suivi:
             self.base.repondre(numero, membre_id, PRESENT, nom, garder=True)
             inscrits = True
             cle = {ATTENTE: "mp_organisateur_attente", INCOMPLET: "mp_organisateur_role"}.get(self.base.statut(numero, membre_id), "mp_organisateur")
+            if self.base.manque_un_role(numero, self.base.personnages(numero)[membre_id]):
+                cle = "mp_organisateur_role"
             adresse = self.bot.site.adresse
             page = adresse and f"{adresse}/evenements/{evenement['message_id']}?serveur={evenement['serveur_id']}"
             texte = self.texte(cle, evenement, page=page)
@@ -261,6 +263,14 @@ class Suivi:
             # Les MP sont bloqués : la même confirmation, visible de lui seul dans le salon.
             await interaction.followup.send(texte, ephemeral=True, suppress_embeds=True,
                                             **({"view": vue} if vue else {}))
+
+    def demander_role(self, evenement_id):
+        """Prévient ceux qui ne sont plus inscrits parce que le site demande maintenant le rôle."""
+        membres, evenement = self.base.a_relancer.pop(evenement_id, []), self.base.evenement(evenement_id)
+        if self.bot.accepte(evenement):
+            for membre_id in membres:
+                if self.base.statut(evenement_id, membre_id) == INCOMPLET:
+                    self.lancer(self.mp(membre_id, self.texte("mp_role", evenement), self.bouton_reponses(evenement)))
 
     # ---- Places libérées ----
 

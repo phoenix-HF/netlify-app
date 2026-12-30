@@ -24,7 +24,7 @@ export function installerAvance(bloc) {
         <legend>Questions du bot</legend>
         <p class="muted petit">Posées en privé dans Discord à ceux qui répondent « Présent ». Sans rien cocher, un clic suffit pour s'inscrire.</p>
         ${Object.entries(QUESTIONS).map(([q, nom]) => `<label class="case"><input type="checkbox" value="${q}"> ${nom} <span class="muted petit"></span></label>`).join("")}
-        <p class="muted petit">Chaque personnage prend une place, et le bot pose les questions pour chacun.</p>
+        <p class="muted petit">Chaque personnage prend une place, et le bot pose les questions pour chacun. Si le rôle est demandé, sans réponse on n'est pas inscrit ; seuls les organisateurs gardent une place.</p>
       </fieldset>
       <fieldset>
         <legend>Composition recherchée</legend>
@@ -82,7 +82,7 @@ export function installerAvance(bloc) {
       for (const c of champs) c.value = e.quotas?.[c.dataset.role] ?? "";
       faction.value = e.faction || "";
       maximum = e.quotas ? "" : null;
-      details.open = !!(voulues.size || e.quotas || e.faction);
+      details.open = matchMedia("(min-width: 900px)").matches || !!(voulues.size || e.quotas || e.faction);
       actualiser();
     },
     bloquer(ferme) { estFerme = ferme; actualiser(); },

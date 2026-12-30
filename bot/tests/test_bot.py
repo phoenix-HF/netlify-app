@@ -809,7 +809,7 @@ def test_message_le_plus_long_accepte_par_discord():
 
 
 def test_grande_liste_tient_dans_un_champ():
-    texte = module.liste_membres([(10**18 + i, "", "") for i in range(200)])
+    texte = module.liste_membres([(f"<@{10**18 + i}>",) * 3 for i in range(200)])
     assert len(texte) <= 1024 and texte.endswith("de plus")
 
 

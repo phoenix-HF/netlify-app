@@ -6,7 +6,7 @@ import time
 import questions as q
 
 # « peut_etre » a existé : ces réponses restent dans la base mais ne comptent plus.
-# INCOMPLET : a répondu « présent », mais son rôle manque pour lui donner une place.
+# INCOMPLET : a répondu « présent », mais n'est pas inscrit tant que son rôle manque.
 PRESENT, ATTENTE, INCOMPLET, ABSENT = "present", "attente", "incomplet", "absent"
 STATUTS = (PRESENT, ATTENTE, INCOMPLET, ABSENT)
 DUREE = 3 * 3600  # pour les évènements d'avant l'heure de fin
@@ -114,6 +114,7 @@ class Base:
     def __init__(self, chemin):
         self.db = sqlite3.connect(chemin, isolation_level=None)
         self.db.row_factory = sqlite3.Row
+        self.a_relancer = {}  # {évènement: [membres qui ne sont plus inscrits, faute de rôle]}
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.executescript(SCHEMA)
         for table, colonnes in AJOUTS.items():
@@ -209,18 +210,40 @@ class Base:
         change = any(evenement[colonne] != valeur for colonne, valeur in reglages.items())
         if change:
             self.noter(evenement["id"], **reglages)
-            # Sans places par rôle, plus besoin du rôle : ceux qui ne l'avaient pas donné sont placés.
-            if not d.get("quotas"):
-                for membre_id, _ in self.inscrits(evenement["id"])[INCOMPLET]:
-                    self.placer(evenement["id"], membre_id, self.personnages(evenement["id"])[membre_id])
         if d.get("organisateurs") is not None:
             self.noter(evenement["id"], organisateurs=json.dumps([(int(o["id"]), o["nom"]) for o in d["organisateurs"]]))
+        change = self.ajuster(evenement["id"]) or change
         ordre = d.get("ordre")
         if ordre and ordre["numero"] > evenement["ordre"]:
             self.classer(evenement["id"], [int(i) for i in ordre["ids"]])
             self.db.execute("UPDATE evenements SET ordre = ? WHERE id = ?", (ordre["numero"], evenement["id"]))
             change = True
         return change
+
+    def ajuster(self, evenement_id):
+        """Applique la règle du rôle après un changement de questions ou d'organisateurs : sans rôle, pas de place, sauf la réserve d'un organisateur.
+
+        Ceux qui perdent leur place sont à relancer (a_relancer). Renvoie True si quelqu'un a changé de situation.
+        """
+        change = False
+        for membre_id, persos in self.personnages(evenement_id).items():
+            avant = [p["place"] for p in persos]
+            if self.manque_un_role(evenement_id, persos) and membre_id not in self.ids_organisateurs(evenement_id):
+                for p in persos:
+                    p["place"] = p["place"] if p.get("role") else None
+            if None in avant or [p["place"] for p in persos] != avant:
+                self.placer(evenement_id, membre_id, persos)
+            if [p["place"] for p in persos] != avant:
+                change = True
+                if self.statut(evenement_id, membre_id) == INCOMPLET:
+                    self.a_relancer.setdefault(evenement_id, []).append(membre_id)
+        return change
+
+    def manque_un_role(self, evenement_id, persos):
+        return q.demande_role(self.reglages(evenement_id)["questions"]) and any(not p.get("role") for p in persos)
+
+    def ids_organisateurs(self, evenement_id):
+        return {i for i, _ in self.organisateurs(self.evenement(evenement_id))}
 
     def classer(self, evenement_id, ids):
         """Remet les présents dans cet ordre. Ceux qui n'y sont pas encore restent à la suite."""
@@ -307,20 +330,22 @@ class Base:
         """Donne une place, ou une attente, aux personnages qui n'en ont pas encore, et enregistre le tout.
 
         reclamer : cherche aussi une place à ceux qui attendaient. Une place prise n'est jamais retirée ici.
-        Avec des places par rôle, un personnage sans rôle n'a ni place ni attente.
+        Si le rôle est demandé, un personnage sans rôle n'a ni place ni attente. Seul un organisateur garde alors une place, une seule.
+        Elle compte dans le maximum de l'évènement, mais dans aucun rôle : quand il choisit un rôle complet, il passe en attente.
         """
-        r = self.reglages(evenement_id)
+        r, organisateur = self.reglages(evenement_id), membre_id in self.ids_organisateurs(evenement_id)
         prises = [p.get("role") for i, siens in self.personnages(evenement_id).items() if i != membre_id for p in siens if p["place"]]
         prises += [p.get("role") for p in persos if p["place"]]
         for p in persos:
             role = p.get("role")
             if p["place"] or (p["place"] is False and not reclamer):
                 continue
-            if r["quotas"] and not role:
-                p["place"] = None
-                continue
-            maximum = r["quotas"].get(role) if r["quotas"] else r["places"]
-            p["place"] = maximum is None or (prises.count(role) if r["quotas"] else len(prises)) < maximum
+            libre = r["places"] is None or len(prises) < r["places"]
+            if q.demande_role(r["questions"]) and not role:
+                p["place"] = True if organisateur and libre and not any(autre["place"] for autre in persos) else None
+            else:
+                quota = r["quotas"].get(role)
+                p["place"] = libre and (quota is None or prises.count(role) < quota)
             if p["place"]:
                 prises.append(role)
         places = [p["place"] for p in persos]
@@ -345,7 +370,7 @@ class Base:
             if question == "classe":
                 p.pop("specialisation", None)
             p = {**q.lire(r["questions"], p), "place": avant["place"]}
-            if r["quotas"] and p.get("role") != avant.get("role"):
+            if p.get("role") != avant.get("role") and (r["quotas"] or not p.get("role")):
                 p["place"] = None  # sa place était celle de l'ancien rôle
             persos[numero] = p
         self.placer(evenement_id, membre_id, persos)
@@ -355,6 +380,8 @@ class Base:
         """{rôle: (places libres, [membres qui l'attendent])}, s'il y a des personnes en attente. Le rôle est « » sans places par rôle."""
         r, personnages = self.reglages(evenement_id), self.personnages(evenement_id)
         tous = [(i, p) for i, siens in personnages.items() for p in siens]
+        # La place réservée d'un organisateur sans rôle en prend une à tous les rôles.
+        restantes = float("inf") if r["places"] is None else max(0, r["places"] - sum(bool(p["place"]) for _, p in tous))
         resultat = {}
         for role in q.ROLES if r["quotas"] else [""]:
             du_role = [(i, p) for i, p in tous if not role or p.get("role") == role]
@@ -362,7 +389,8 @@ class Base:
             maximum = r["quotas"].get(role) if role else r["places"]
             if attente:
                 # Sans maximum, il y en a pour tous.
-                libres = len(attente) if not maximum and maximum != 0 else max(0, maximum - sum(bool(p["place"]) for _, p in du_role))
+                libres = len(attente) if maximum is None else max(0, maximum - sum(bool(p["place"]) for _, p in du_role))
+                libres = min(libres, restantes)
                 resultat[role] = (libres, list(dict.fromkeys(attente)))
         return resultat
 

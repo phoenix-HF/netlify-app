@@ -24,44 +24,52 @@ export function etatPublication(e) {
   return e.publierLe * 1000 > Date.now() ? `Publication prévue le ${jourHeure.format(e.publierLe * 1000)}.` : "Publication dans quelques minutes.";
 }
 
-// Les réponses à un évènement, en blocs pour blocsReponses() : par rôle si l'évènement le demande, et l'attente s'il y en a une.
+// Ce que montre la carte d'un évènement, en blocs pour montrerReponses(), comme dans Discord : en colonnes si l'évènement demande le rôle ou la faction.
 export function groupes(e) {
-  const { tableau, incomplet, absent } = e.inscrits;
+  const { compte, present, colonnes, sansReponse, attente } = e.inscrits.tableau;
   return [
-    ...(tableau.roles ? tableau.roles.map((g) => [g.nom, g.compte, g.lignes]) : [["Présent", tableau.compte, tableau.present]]),
-    ...(tableau.attente.lignes.length ? [["Liste d'attente", tableau.attente.compte, tableau.attente.lignes]] : []),
-    ...(incomplet.length ? [["Rôle à choisir", incomplet.length, incomplet]] : []),
-    ["Absent", absent.length, absent],
+    ...(colonnes ? [{ nom: "Présents", compte }, ...colonnes.map((c) => ({ ...c, colonne: true }))] : [{ nom: "Présent", compte, lignes: present }]),
+    ...[sansReponse, attente].filter((g) => g.lignes.length),
   ];
 }
 
-// Les personnages d'un inscrit, avec leurs icônes. Sans réponse à montrer : « ×2 », ou rien.
+const images = (icones, texte) => icones.map((nom) =>
+  Object.assign(document.createElement("img"), { src: `/icones-jeu/${nom}.png`, alt: "", title: texte, width: 20, height: 20 }));
+
+// Les personnages d'un inscrit, avec leurs icônes et leurs noms. Sans réponse à montrer : « ×2 », ou rien.
 export function details(m) {
-  if (!m.persos?.length) return m.detail ? [m.detail] : [];
+  if (!m.persos?.length) return m.nombre ? [m.nombre] : [];
   return m.persos.map(({ icones, texte }) => {
     const span = Object.assign(document.createElement("span"), { className: "personnage" });
-    span.append(...icones.map((nom) => Object.assign(document.createElement("img"), { src: `/icones-jeu/${nom}.png`, alt: "", width: 20, height: 20 })), texte);
+    span.append(...images(icones, ""), texte);
     return span;
   });
 }
 
-// Blocs « Absent (2) : Mira, Thrallou » d'une liste dl.reponses.
-export const blocsReponses = (blocs) => blocs.map(([nom, compte, membres]) => {
-  const div = document.createElement("div");
-  const dt = document.createElement("dt");
-  const dd = document.createElement("dd");
-  dt.textContent = `${nom} (${compte})`;
-  // Avec des réponses aux questions, une ligne par personne.
-  if (membres.some((m) => m.detail)) {
-    dd.append(...membres.map((m) => {
-      const ligne = document.createElement("div");
-      ligne.append(Object.assign(document.createElement("strong"), { textContent: nomMembre(m) }), " ", ...details(m));
-      return ligne;
-    }));
-  } else dd.textContent = membres.map(nomMembre).join(", ") || "Personne";
-  div.append(dt, dd);
-  return div;
-});
+// Comme sur la carte Discord : les icônes devant le nom. Le détail se lit en passant dessus.
+function inscrit(m) {
+  const ligne = Object.assign(document.createElement("div"), { className: "personnage" });
+  ligne.append(...(m.persos || []).flatMap(({ role, icones, texte }) => [role, ...images(icones, texte)]), [nomMembre(m), m.nombre].filter(Boolean).join(" "));
+  return ligne;
+}
+
+// Remplit une liste dl.reponses. blocs : [{ nom, compte, lignes, colonne }] ; sans lignes, le titre seul.
+export function montrerReponses(dl, blocs) {
+  dl.dataset.colonnes = blocs.filter((b) => b.colonne).length;
+  dl.replaceChildren(...blocs.map(({ nom, compte, lignes, colonne, icone }) => {
+    const div = document.createElement("div");
+    const dt = document.createElement("dt");
+    dt.append(...images(icone ? [icone] : [], ""), `${nom} (${compte})`);
+    div.append(dt);
+    if (!lignes) return div;
+    const dd = document.createElement("dd");
+    if (lignes.length && (colonne || lignes.some((m) => m.persos?.length))) dd.append(...lignes.map(inscrit));
+    else dd.textContent = lignes.map((m) => [nomMembre(m), m.nombre].filter(Boolean).join(" ")).join(", ") || "Personne";
+    div.classList.toggle("colonne", !!colonne);
+    div.append(dd);
+    return div;
+  }));
+}
 
 // L'heure de fin choisie : la première fois où il est cette heure après le début, donc le lendemain après minuit.
 function lireFin(debut, heure) {
