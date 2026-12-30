@@ -1,5 +1,5 @@
 // Page d'un modèle d'évènement (/evenements/modeles/:id, ou « nouveau ») : onglets Paramètres et Images.
-import { $, afficher, api, erreur, estAdmin, serveur, texteErreur, user } from "/common.js";
+import { $, afficher, api, erreur, gereEvenements, serveur, texteErreur, user } from "/common.js";
 import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { adresseModeles, JOURS, momentHabituel, prochaineDate } from "/modeles-commun.js";
 import { installerOnglets } from "/onglets.js";
@@ -96,7 +96,7 @@ function refuser(texte) {
 }
 if (!user) location.href = "/";
 else {
-  if (!serveur || !estAdmin(serveur)) refuser(texteErreur("evenements_reserves"));
+  if (!(await gereEvenements)) refuser(texteErreur("evenements_reserves"));
   else {
     try {
       if (nouveau) {

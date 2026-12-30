@@ -1,4 +1,5 @@
-import { canManageGuild, requireLogin } from "./_lib/admin.mjs";
+import { requireLogin } from "./_lib/admin.mjs";
+import { accesEvenements } from "./_lib/droits.mjs";
 import { estId } from "./_lib/evenements.mjs";
 import { chercherMembres } from "./_lib/organisateurs.mjs";
 
@@ -10,7 +11,7 @@ export default async (req, context) => {
   const { user, response } = requireLogin(req);
   if (response) return response;
   const { serveur } = context.params;
-  if (!estId(serveur) || !canManageGuild(user, serveur)) return json({ error: "evenements_reserves" }, 403);
+  if (!estId(serveur) || !(await accesEvenements(user, serveur))) return json({ error: "evenements_reserves" }, 403);
   if (req.method !== "GET") return json({ error: "methode" }, 405);
   const texte = (new URL(req.url).searchParams.get("q") || "").trim().slice(0, 32);
   if (!texte) return json({ membres: [] });

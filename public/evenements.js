@@ -1,6 +1,6 @@
 // Page « Évènements » : évènements à venir, antérieurs et modèles, en liste, en cartes ou sur un calendrier.
 // L'admin y crée un évènement, puis ouvre sa page de gestion (evenement.js).
-import { $, api, erreur, estAdmin, serveur, texteErreur, user } from "/common.js";
+import { $, api, erreur, estAdmin, gereEvenements, serveur, texteErreur, user } from "/common.js";
 import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { compositionModele } from "/editeur-image.js";
 import { blocsReponses, BOT_ANCIEN, ferme, lienDiscord, lienPermission, lireFormulaire, organises, pourChamp, quand, repartir, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
@@ -243,6 +243,7 @@ function aiderOnglet() {
   $("onglet-prive").hidden = !coche || !salonPrive();
   $("onglet-permission").hidden = !coche || ongletPermis;
   $("onglet-permission").firstElementChild.textContent = SANS_PERMISSION;
+  $("onglet-permission").lastElementChild.hidden = !estAdmin(serveur);
   $("onglet-permission").lastElementChild.href = lienPermission(serveur.id);
 }
 function proposerOnglet() {
@@ -350,7 +351,7 @@ async function charger() {
   const probleme = data.bot === "ok" ? (salons.length ? null : "sans_salon") : data.bot;
   $("etat-bot").hidden = !probleme;
   $("etat-bot").firstElementChild.textContent = AIDE_BOT[probleme] || "";
-  $("inviter-bot").hidden = probleme !== "absent";
+  $("inviter-bot").hidden = probleme !== "absent" || !estAdmin(serveur);
   $("inviter-bot").href = lienPermission(serveur.id);
   $("creer").hidden = !!probleme;
   $("bot-ancien").hidden = !!probleme || data.botAJour || !evenements.some((e) => !ferme(e));
@@ -367,7 +368,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 if (!user) location.href = "/";
-else if (!serveur || !estAdmin(serveur)) {
+else if (!(await gereEvenements)) {
   $("chargement").hidden = true;
   $("reserve").hidden = false;
 } else {

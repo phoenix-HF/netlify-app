@@ -73,6 +73,35 @@ async function montrerPartagesJoueurs(g, webhooks) {
   $("partages-joueurs").hidden = false;
 }
 
+// Rôles Discord qui gèrent les évènements, en plus des admins.
+async function montrerRoles(g) {
+  const { roles } = await api(`/api/droits/${g.id}/roles`);
+  $("roles").replaceChildren(...(roles || []).map((r) => {
+    const label = document.createElement("label");
+    label.className = "case";
+    const pastille = Object.assign(document.createElement("span"), { className: "pastille" });
+    if (r.couleur) pastille.style.background = r.couleur;
+    label.append(Object.assign(document.createElement("input"), { type: "checkbox", name: "role", value: r.id, checked: r.choisi }), pastille, r.nom);
+    return label;
+  }));
+  $("roles-formulaire").hidden = !roles?.length;
+  $("roles-vide").hidden = !!roles?.length;
+  $("roles-vide").textContent = roles ? "Ce serveur n'a aucun rôle. Crées-en un dans Discord, puis recharge la page."
+    : "Impossible de lire les rôles : vérifie que le bot est sur ce serveur, puis recharge la page.";
+  $("roles-formulaire").onsubmit = async (e) => {
+    e.preventDefault();
+    const bouton = e.currentTarget.querySelector("[type=submit]");
+    bouton.disabled = true;
+    try {
+      const choisis = new FormData($("roles-formulaire")).getAll("role");
+      await api(`/api/droits/${g.id}/roles`, { method: "PUT", body: { roles: choisis } });
+      afficher("succes", choisis.length ? "Rôles enregistrés." : "Seuls les admins gèrent les évènements.");
+    } catch (err) { erreur(err.message); }
+    bouton.disabled = false;
+  };
+  $("droits-evenements").hidden = false;
+}
+
 async function ouvrirServeur(g) {
   const admin = estAdmin(g);
   $("nom-serveur").textContent = g.name;
@@ -84,9 +113,10 @@ async function ouvrirServeur(g) {
   $("connecter").href = `/api/admin/connect-webhook?guild_id=${g.id}`;
   $("liste").replaceChildren();
   $("vide").hidden = true;
-  $("bot-absent").hidden = $("partages-joueurs").hidden = true;
+  $("bot-absent").hidden = $("partages-joueurs").hidden = $("droits-evenements").hidden = true;
   $("inviter-bot").href = `/api/admin/invite-bot?guild_id=${g.id}`;
   $("vue-serveur").hidden = false;
+  if (admin) montrerRoles(g).catch((err) => erreur(err.message));
   try {
     const { webhooks, role, bot } = await api(`/api/webhooks?serveur=${g.id}`);
     $("liste").replaceChildren(...webhooks.map((w) => rendu(w, role === "admin")));

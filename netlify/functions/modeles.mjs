@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
-import { canManageGuild, requireLogin } from "./_lib/admin.mjs";
+import { requireLogin } from "./_lib/admin.mjs";
+import { accesEvenements } from "./_lib/droits.mjs";
 import { salonsDuBot } from "./_lib/discord.mjs";
 import { estId, lireTextes } from "./_lib/evenements.mjs";
 import { effacerImages, recevoirImages, SANS_IMAGES } from "./_lib/images-evenement.mjs";
@@ -35,7 +36,8 @@ export default async (req, context) => {
   const { user, response } = requireLogin(req);
   if (response) return response;
   const { serveur, id } = context.params;
-  if (!estId(serveur) || !canManageGuild(user, serveur)) return json({ error: "evenements_reserves" }, 403);
+  const acces = estId(serveur) && (await accesEvenements(user, serveur));
+  if (!acces) return json({ error: "evenements_reserves" }, 403);
   const { method } = req;
   const pourImage = !!id && new URL(req.url).pathname.endsWith("/image");
   if (!(pourImage ? ["PUT", "DELETE"] : id ? ["GET", "PATCH", "DELETE"] : ["GET", "POST"]).includes(method)) {
@@ -64,7 +66,7 @@ export default async (req, context) => {
 
   const ancien = /^[0-9a-f-]{36}$/.test(id) ? await getModele(serveur, id) : null;
   if (!ancien) return json({ error: "modele_introuvable" }, 404);
-  if (method === "GET") return json({ modele: ancien, salons: (await salonsDuBot(serveur)).salons });
+  if (method === "GET") return json({ modele: ancien, salons: (await salonsDuBot(serveur, acces === "admin" ? null : user.id)).salons });
   if (method === "DELETE" && !pourImage) {
     await deleteModele(serveur, id);
     await effacerImages(ancien);

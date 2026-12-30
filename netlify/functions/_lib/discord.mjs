@@ -109,10 +109,12 @@ export const botApi = (method, path, body) => fetch(`${API}${path}`, {
 const VOIR = 1n << 10n;
 const CREER_EVENEMENTS = 1n << 44n;
 const PUBLIER = (1n << 10n) | (1n << 11n) | (1n << 14n);
-export async function salonsDuBot(guildId) {
+// pour : ID d'un membre, pour ne garder que les salons qu'il voit.
+export async function salonsDuBot(guildId, pour = null) {
   if (!process.env.DISCORD_BOT_TOKEN) return { bot: "non_configure", salons: [] };
   const reponses = await Promise.all(
-    [`/guilds/${guildId}`, `/guilds/${guildId}/channels`, `/guilds/${guildId}/members/${process.env.DISCORD_CLIENT_ID?.trim()}`]
+    [`/guilds/${guildId}`, `/guilds/${guildId}/channels`, `/guilds/${guildId}/members/${process.env.DISCORD_CLIENT_ID?.trim()}`,
+      ...(pour ? [`/guilds/${guildId}/members/${pour}`] : [])]
       .map((path) => botApi("GET", path).catch(() => null)),
   );
   const refus = reponses.find((r) => !r?.ok);
@@ -123,9 +125,10 @@ export async function salonsDuBot(guildId) {
     console.error("Échec lecture des salons", guildId, status);
     return { bot: "erreur", salons: [] };
   }
-  const [guild, channels, membre] = await Promise.all(reponses.map((r) => r.json()));
+  const [guild, channels, membre, lecteur] = await Promise.all(reponses.map((r) => r.json()));
   const salons = channels
     .filter((c) => (c.type === 0 || c.type === 5) && (droits(guild, membre, c) & PUBLIER) === PUBLIER)
+    .filter((c) => !lecteur || droits(guild, lecteur, c) & VOIR)
     .sort((a, b) => a.position - b.position)
     .map((c) => ({ id: c.id, nom: c.name, prive: !(droits(guild, TOUT_LE_MONDE, c) & VOIR) }));
   return { bot: "ok", salons, onglet: !!(droits(guild, membre, {}) & CREER_EVENEMENTS) };
