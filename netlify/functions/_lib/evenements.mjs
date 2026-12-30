@@ -17,6 +17,23 @@ export function lireTextes(body) {
   return { champs: { titre, description, places } };
 }
 
+const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const horloge = (timeZone) => new Intl.DateTimeFormat("en-GB", {
+  timeZone, year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+// « mercredi 30 décembre 2026, de 17 h 00 à 20 h 00 », à l'heure du serveur (_lib/fuseaux.mjs). En toutes lettres : Discord affiche ses propres
+// horodatages dans la langue de chaque lecteur. Même texte que ecrire_moment() dans bot/dates.py.
+export function ecrireMoment({ debut, fin, fuseau }) {
+  const format = horloge(fuseau);
+  const lire = (s) => Object.fromEntries(format.formatToParts(s * 1000).map((p) => [p.type, p.value]));
+  const d = lire(debut);
+  const heure = ({ hour, minute }) => `${hour} h ${minute}`;
+  const semaine = new Date(Date.UTC(d.year, d.month - 1, d.day)).getUTCDay();
+  const jour = `${JOURS[semaine]} ${Number(d.day) === 1 ? "1er" : Number(d.day)} ${MOIS[d.month - 1]} ${d.year}`;
+  return fin ? `${jour}, de ${heure(d)} à ${heure(lire(fin))}` : `${jour} à ${heure(d)}`;
+}
+
 // Le bot et le site ont le même jeton Discord : chacun en tire cette clé, le jeton n'est jamais envoyé.
 export function estLeBot(req) {
   const jeton = process.env.DISCORD_BOT_TOKEN?.trim();
@@ -67,7 +84,7 @@ function champsReponses({ places }, { present, attente, absent }) {
   ];
 }
 
-// Le message Discord d'un évènement. Même contenu que fabriquer_embed() dans bot/bot.py, qui le met ensuite à jour,
+// Le message Discord d'un évènement, avec le fuseau de son serveur dans e.fuseau. Même contenu que fabriquer_embed() dans bot/bot.py, qui le met ensuite à jour,
 // et mêmes custom_id que ses boutons : c'est le bot qui reçoit les clics.
 export function messageEvenement(e, inscrits) {
   const annule = e.etat === "annule";
@@ -78,7 +95,7 @@ export function messageEvenement(e, inscrits) {
       ...(e.description && { description: e.description }),
       color: annule ? 0x607d8b : 0xf0803c,
       fields: [
-        { name: "Quand", value: `<t:${e.debut}:F>${e.fin ? ` – <t:${e.fin}:t>` : ""} (<t:${e.debut}:R>)`, inline: false },
+        { name: "Quand", value: ecrireMoment(e), inline: false },
         ...champsReponses(e, inscrits),
       ],
       ...(e.image && { image: { url: e.image } }),

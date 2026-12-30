@@ -18,6 +18,7 @@ Les évènements se créent aussi sur la page **Évènements** du site. Les deux
 - **Rôle temporaire** : le bot crée un rôle du même nom et le donne aux présents, pas à la liste d'attente. Il le supprime 48 h après la fin de l'évènement, ou 48 h après son annulation.
 - **Liste d'attente** : personne n'est inscrit d'office. Quand une place se libère, le bot mentionne la liste d'attente dans le fil, avec un bouton. Le premier qui clique prend la place.
 - **Organisateurs** : à la publication, le bot les inscrit et les prévient en privé. Ils comptent dans le maximum et se désinscrivent comme les autres. Dans Discord, l'organisateur est celui qui a créé l'évènement.
+- **Dates** : écrites en français, à l'heure du serveur, pour tous. Le fuseau se choisit sur le site, dans **Gérer le serveur** (Bruxelles-Paris d'office) ; il sert aussi aux heures tapées dans les commandes. Seul l'onglet « Évènements » de Discord suit la langue de chaque lecteur.
 - **Rappel** : une heure avant, le bot mentionne le rôle dans le fil et écrit à chaque présent. Un évènement publié moins d'une heure avant n'a pas de rappel.
 - **Messages privés** : le bot confirme chaque réponse et chaque changement, quelques secondes après le clic. Si un membre bloque les messages privés, la confirmation s'affiche pour lui seul dans le salon.
 

@@ -1,6 +1,7 @@
 // Modèles d'évènement : partagé par la liste des évènements, la page d'un évènement et celle d'un modèle.
 import { serveur } from "/common.js";
 import { imagePour } from "/editeur-image.js";
+import { maintenant, plusJours, pourChamp, versSecondes } from "/fuseau.js";
 
 export const adresseModeles = `/api/modeles/${serveur?.id}`;
 export const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
@@ -9,18 +10,21 @@ export const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendre
 // Un jour sans heure est proposé à 20 h.
 export function prochaineDate({ jour, heure }) {
   if (jour === null && !heure) return null;
-  const [h, m] = (heure || "20:00").split(":").map(Number);
-  const d = new Date();
-  d.setHours(h, m, 0, 0);
-  while (d <= new Date() || (jour !== null && d.getDay() !== jour)) d.setDate(d.getDate() + 1);
-  return Math.floor(d / 1000);
+  let date = maintenant().slice(0, 10);
+  const debut = () => versSecondes(`${date}T${heure || "20:00"}`);
+  while (debut() * 1000 <= Date.now() || (jour !== null && new Date(date).getUTCDay() !== jour)) date = plusJours(date, 1);
+  return debut();
 }
 
 // Date proposée pour dupliquer un évènement : le même jour de la semaine et la même heure, une semaine plus tard ou la prochaine fois.
 export function dateSuivante(debut) {
-  const d = new Date(debut * 1000);
-  do d.setDate(d.getDate() + 7); while (d <= new Date());
-  return Math.floor(d / 1000);
+  let [date, heure] = pourChamp(debut).split("T");
+  let suivante;
+  do {
+    date = plusJours(date, 7);
+    suivante = versSecondes(`${date}T${heure}`);
+  } while (suivante * 1000 <= Date.now());
+  return suivante;
 }
 
 // « Le mercredi à 21:00 » : le moment habituel d'un modèle, ou "".
