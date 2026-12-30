@@ -164,16 +164,15 @@ function editer(m, serveur, marquer) {
   formulaire.onsubmit = (e) => { e.preventDefault(); if (!enregistrer.disabled) envoyer(lire(), "Message enregistré."); };
   formulaire.oninput = montrer;
 
-  formulaire.replaceChildren(
+  formulaire.replaceChildren(creer("div", { className: "messages-champs" },
     creer("div", {}, creer("h3", { textContent: m.nom }), creer("p", { className: "muted petit", textContent: m.quand })),
     ...m.champs.map(({ nom, titre }) => creer("label", {}, titre, champs.get(nom))),
     ...(image ? [creer("label", { className: "case" }, image, " Afficher l'image")] : []),
     ...(variables.length ? [creer("fieldset", {}, creer("legend", { textContent: "Insérer une variable" }), creer("div", { className: "variables" }, ...variables),
       creer("p", { className: "muted petit", textContent: "Une ligne dont une variable est vide n'est pas envoyée." }))] : []),
-    creer("div", {}, creer("h4", { className: "petit", textContent: "Aperçu, avec des exemples" }), apercu,
-      ...(m.suite || m.bouton ? [creer("p", { className: "muted petit", textContent: `${m.bouton ? "Les mentions et le bouton sont ajoutés" : m.suite === "role" ? "La mention du rôle est ajoutée" : "Les mentions sont ajoutées"} par le bot.` })] : [])),
     creer("div", { className: "partage-actions" }, enregistrer, origine),
-  );
+  ), creer("div", { className: "messages-apercu" }, creer("h4", { className: "petit", textContent: "Aperçu, avec des exemples" }), apercu,
+      ...(m.suite || m.bouton ? [creer("p", { className: "muted petit", textContent: `${m.bouton ? "Les mentions et le bouton sont ajoutés" : m.suite === "role" ? "La mention du rôle est ajoutée" : "Les mentions sont ajoutées"} par le bot.` })] : [])));
   remplir(m.actuel || m.origine);
   ouvert = { message: m, lire, depart: lire() };
   formulaire.hidden = false;
