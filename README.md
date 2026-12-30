@@ -19,6 +19,8 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
   - `/api/battlenet/data/:type` : liste complète (`mounts`, `toys`, `pets`, `decor` ou `achievements`)
   - `/api/taux/:serveur/:type` : combien de membres d'un serveur Discord possèdent chaque élément
   - `/api/hauts-faits/image` et `/api/hauts-faits/partage/:serveur` : image des derniers hauts faits d'un joueur, et son envoi dans le salon choisi par les admins
+  - `/api/evenements/:serveur` : évènements d'un serveur, pour ses admins : créer, modifier, annuler
+  - `/api/bot/evenements` : réservé au bot du NAS, qui y envoie les inscrits
   - `/api/partage/:serveur` : message de base des partages (GET, PUT) et envoi d'un élément dans un salon connecté (POST), pour les admins du serveur
 
 Les webhooks sont stockés dans **Netlify Blobs** (inclus dans Netlify, rien à configurer). Leur token ne quitte jamais le serveur.
@@ -54,7 +56,7 @@ Dans Netlify > **Site configuration > Environment variables** :
 | `DISCORD_CLIENT_ID` | le Client ID Discord |
 | `DISCORD_CLIENT_SECRET` | le Client Secret Discord |
 | `SESSION_SECRET` | une chaîne aléatoire d'au moins 32 caractères (`openssl rand -hex 32`) |
-| `DISCORD_BOT_TOKEN` | optionnel : le token du bot de l'appli (portail Discord > **Bot** > **Reset Token**), pour afficher le nom des salons |
+| `DISCORD_BOT_TOKEN` | le token du bot de l'appli (portail Discord > **Bot** > **Reset Token**), le même que dans `config.env` sur le NAS : évènements et nom des salons |
 | `OWNER_DISCORD_ID` | l'ID Discord du propriétaire du site (affiché en bas de l'accueil), le seul qui peut modifier les fiches |
 | `BATTLENET_CLIENT_ID` | le Client ID Battle.net (voir plus bas) |
 | `BATTLENET_CLIENT_SECRET` | le Client Secret Battle.net |
@@ -74,6 +76,12 @@ La liste est lue chez Discord à la connexion et gardée dans la session (25 ser
 ### Nom des salons
 
 Un webhook Discord ne donne que l'ID de son salon. Pour afficher le nom (`#annonces`), le site lit le salon avec le bot de l'appli : mets `DISCORD_BOT_TOKEN` sur Netlify, puis invite le bot sur chaque serveur avec le bouton **Inviter le bot** (ses permissions servent aussi aux évènements, voir `bot/`). Sans bot, le site affiche l'ID, et l'admin peut toujours donner un nom au salon avec **Renommer**.
+
+### Évènements
+
+`/evenements` est réservée aux admins du serveur. Le site publie et modifie le message Discord avec le compte du bot, seulement dans les salons où il peut écrire. Les membres répondent dans Discord ; le bot du NAS enregistre les réponses et les renvoie au site. Le détail est dans [bot/README.md](bot/README.md).
+
+Les évènements sont dans Netlify Blobs (magasins `discord-evenements` et `discord-evenements-inscrits`, avec l'ID et le pseudo Discord des inscrits).
 
 ### Partager un élément
 

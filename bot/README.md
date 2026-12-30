@@ -1,6 +1,6 @@
 # Bot Discord des évènements
 
-Le bot publie un évènement et tient la liste des inscrits. On répond avec un bouton ou un emoji (✅ présent, ❔ peut-être, ❌ absent) : chaque personne n'a qu'une réponse, la dernière compte. Choisir deux fois la même réponse la retire. Les inscriptions se ferment à l'heure de début.
+Le bot publie un évènement et tient la liste des inscrits. On répond avec un bouton (présent, peut-être, absent) : chaque personne n'a qu'une réponse, la dernière compte. Choisir deux fois la même réponse la retire. Les inscriptions se ferment à l'heure de début.
 
 | Commande | Effet |
 |---|---|
@@ -10,6 +10,18 @@ Le bot publie un évènement et tient la liste des inscrits. On répond avec un 
 
 Ces commandes sont réservées aux membres qui ont la permission Discord « Gérer les évènements ». Pour changer cela : **Paramètres du serveur > Intégrations**.
 
+Les évènements se créent aussi sur la page **Évènements** du site. Les deux restent à jour l'un avec l'autre.
+
+## Lien avec le site
+
+Le NAS n'est pas ouvert sur Internet : c'est toujours le bot qui appelle le site.
+
+- Un évènement créé ou modifié sur le site est posté dans Discord tout de suite, avec le compte du bot. Le bot voit passer le message et prend l'évènement en charge.
+- À chaque inscription, le bot envoie la liste des inscrits au site (ID et pseudo Discord).
+- Si le site ne répond pas, les inscriptions marchent quand même et sont envoyées plus tard.
+
+Il n'y a rien à régler dans `config.env`. Il faut par contre que `DISCORD_BOT_TOKEN` ait la même valeur sur Netlify et dans `config.env` : le bot prouve son identité au site avec une clé tirée de ce jeton, sans envoyer le jeton.
+
 ## Installer sur un NAS Synology
 
 Il faut DSM 7.2 ou plus récent. Selon la version, le nom exact d'un bouton peut changer un peu.
@@ -18,7 +30,7 @@ Il faut DSM 7.2 ou plus récent. Selon la version, le nom exact d'un bouton peut
 
 1. Ouvre le [portail Discord](https://discord.com/developers/applications) et choisis l'application qui sert déjà à la connexion du site.
 2. Dans **Bot**, clique **Reset Token** et copie le jeton. Il ne s'affiche qu'une fois. Aucune option de « Privileged Gateway Intents » n'est nécessaire.
-3. Si `DISCORD_BOT_TOKEN` est déjà rempli sur Netlify, remplace-le par le nouveau jeton et redéploie : **Reset Token** annule l'ancien.
+3. Mets le même jeton dans la variable `DISCORD_BOT_TOKEN` de Netlify et redéploie. **Reset Token** annule l'ancien jeton.
 
 Ce jeton donne le contrôle du bot. Ne l'envoie à personne et ne le mets pas sur GitHub.
 
@@ -46,7 +58,7 @@ Si Windows cache les extensions, vérifie que le fichier ne s'appelle pas `confi
 
 ### 5. Inviter le bot sur le serveur
 
-1. Dans **Container Manager > Conteneur**, ouvre `bot-phoenix`, puis son **Journal**. Tu dois y voir `Connecté`, puis `Lien d'invitation`.
+1. Dans **Container Manager > Conteneur**, ouvre `bot-phoenix`, puis son **Journal**. Tu dois y voir `Connecté`, puis `Lien d'invitation` et `Site relié`.
 2. Copie ce lien dans ton navigateur, choisis le serveur et accepte les permissions. Fais-le même si le bot est déjà sur le serveur : il lui faut de nouvelles permissions.
 3. Dans Discord, tape `/evenement creer`. Si la commande n'apparaît pas, recharge Discord.
 
@@ -57,13 +69,14 @@ Le bot redémarre tout seul avec le NAS.
 | Dans le journal | Quoi faire |
 |---|---|
 | `DISCORD_BOT_TOKEN est vide` | le jeton manque dans `config.env` |
-| `Discord refuse le jeton` | refais **Reset Token** et recolle le jeton |
+| `Discord refuse le jeton` | refais **Reset Token** et recolle le jeton, ici et sur Netlify |
+| `DISCORD_BOT_TOKEN n'est pas le même` | mets le jeton de `config.env` dans Netlify, puis redéploie le site |
 
 Après un changement dans `config.env`, ouvre le projet, clique **Arrêter**, puis **Action > Nettoyer**, puis **Action > Construire**.
 
 ## Mettre à jour
 
-Remplace les fichiers dans `docker/bot-phoenix`, sauf `config.env` et `data`, puis fais les mêmes trois clics. Les évènements et les inscriptions sont dans `data/bot.db` : copie ce fichier pour les sauvegarder.
+Remplace les fichiers dans `docker/bot-phoenix`, sans toucher à `config.env` ni à `data`, puis fais les mêmes trois clics. Les évènements et les inscriptions sont dans `data/bot.db` : copie ce fichier pour les sauvegarder.
 
 ## Développement
 

@@ -91,3 +91,56 @@ export async function channelName(channelId) {
   console.error("Échec lecture salon", channelId, res.status, await res.text());
   return { status: "erreur" };
 }
+
+// Appel à l'API Discord avec le compte du bot. Renvoie la réponse fetch.
+export const botApi = (method, path, body) => fetch(`${API}${path}`, {
+  method,
+  headers: {
+    Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN?.trim()}`,
+    "User-Agent": UA,
+    ...(body && { "Content-Type": "application/json" }),
+  },
+  body: body && JSON.stringify(body),
+});
+
+// Salons textuels où le bot peut publier : voir le salon, envoyer des messages, intégrer des liens.
+// Renvoie { bot: "ok" | "non_configure" | "jeton" | "absent" | "erreur", salons: [{ id, nom }] }.
+const PUBLIER = (1n << 10n) | (1n << 11n) | (1n << 14n);
+export async function salonsDuBot(guildId) {
+  if (!process.env.DISCORD_BOT_TOKEN) return { bot: "non_configure", salons: [] };
+  const reponses = await Promise.all(
+    [`/guilds/${guildId}`, `/guilds/${guildId}/channels`, `/guilds/${guildId}/members/${process.env.DISCORD_CLIENT_ID?.trim()}`]
+      .map((path) => botApi("GET", path).catch(() => null)),
+  );
+  const refus = reponses.find((r) => !r?.ok);
+  if (refus !== undefined) {
+    const status = refus?.status;
+    if (status === 401) return { bot: "jeton", salons: [] };
+    if (status === 403 || status === 404) return { bot: "absent", salons: [] };
+    console.error("Échec lecture des salons", guildId, status);
+    return { bot: "erreur", salons: [] };
+  }
+  const [guild, channels, membre] = await Promise.all(reponses.map((r) => r.json()));
+  const salons = channels
+    .filter((c) => (c.type === 0 || c.type === 5) && (droits(guild, membre, c) & PUBLIER) === PUBLIER)
+    .sort((a, b) => a.position - b.position)
+    .map((c) => ({ id: c.id, nom: c.name }));
+  return { bot: "ok", salons };
+}
+
+// Permissions d'un membre dans un salon : https://docs.discord.com/developers/topics/permissions
+function droits(guild, membre, salon) {
+  const roles = [guild.id, ...membre.roles]; // le rôle @everyone a l'ID du serveur
+  let p = guild.roles.filter((r) => roles.includes(r.id)).reduce((t, r) => t | BigInt(r.permissions), 0n);
+  if (guild.owner_id === membre.user.id || p & ADMINISTRATOR) return ~0n;
+  const regles = salon.permission_overwrites || [];
+  for (const groupe of [
+    regles.filter((o) => o.id === guild.id),
+    regles.filter((o) => o.id !== guild.id && roles.includes(o.id)),
+    regles.filter((o) => o.id === membre.user.id),
+  ]) {
+    for (const o of groupe) p &= ~BigInt(o.deny);
+    for (const o of groupe) p |= BigInt(o.allow);
+  }
+  return p;
+}

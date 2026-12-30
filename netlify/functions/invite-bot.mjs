@@ -12,7 +12,7 @@ export default async (req) => {
   const params = new URLSearchParams({
     client_id: process.env.DISCORD_CLIENT_ID,
     scope: "bot",
-    permissions: "93248",
+    permissions: "84992",
     guild_id: guildId,
     disable_guild_select: "true",
   });

@@ -1,0 +1,47 @@
+import { estId, estLeBot, MAX } from "./_lib/evenements.mjs";
+import { getEvenement, listEvenements, saveEvenement, saveInscrits, VIDE } from "./_lib/evenements-store.mjs";
+
+const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
+
+// Réservé au bot du NAS (voir estLeBot).
+// GET /api/bot/evenements                     évènements ouverts, lus au démarrage du bot
+// GET /api/bot/evenements/:serveur/:message   { evenement }
+// PUT /api/bot/evenements/:serveur/:message   { evenement, prioritaire, inscrits } enregistre les inscrits, et renvoie
+//     l'évènement du site. Celui du bot ne le remplace que s'il est prioritaire (changé dans Discord) ou inconnu ici.
+export default async (req, context) => {
+  if (!estLeBot(req)) return json({ error: "bot_inconnu" }, 401);
+  const { serveur, message } = context.params || {};
+
+  if (!serveur) {
+    if (req.method !== "GET") return json({ error: "methode" }, 405);
+    return json({ evenements: (await listEvenements()).filter((e) => e.etat === "ouvert") });
+  }
+  if (!estId(serveur) || !estId(message)) return json({ error: "evenement_introuvable" }, 404);
+
+  let evenement = await getEvenement(serveur, message);
+  if (req.method === "GET") return evenement ? json({ evenement }) : json({ error: "evenement_introuvable" }, 404);
+  if (req.method !== "PUT") return json({ error: "methode" }, 405);
+
+  const body = (await req.json().catch(() => null)) || {};
+  const inscrits = {};
+  for (const statut of Object.keys(VIDE)) {
+    inscrits[statut] = (Array.isArray(body.inscrits?.[statut]) ? body.inscrits[statut] : [])
+      .filter((m) => estId(m?.id)).map(({ id, nom }) => ({ id, nom: String(nom || "").slice(0, 100) }));
+  }
+
+  if (!evenement || body.prioritaire) {
+    const { salon, createur, titre, description, debut, etat } = body.evenement || {};
+    if (!estId(salon) || !estId(createur) || !titre || !Number.isInteger(debut)) return json({ error: "evenement_invalide" }, 400);
+    evenement = {
+      ...evenement, serveur, message, salon, createur, debut,
+      titre: String(titre).slice(0, MAX.titre),
+      description: String(description || "").slice(0, MAX.description),
+      etat: etat === "annule" ? "annule" : "ouvert",
+    };
+    await saveEvenement(evenement);
+  }
+  await saveInscrits(serveur, message, inscrits);
+  return json({ evenement });
+};
+
+export const config = { path: ["/api/bot/evenements", "/api/bot/evenements/:serveur/:message"] };
