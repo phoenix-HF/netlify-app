@@ -1,5 +1,5 @@
-// Page d'accueil : compte Battle.net. La gestion du serveur est sur /serveur.html.
-import { $, api, erreur, guilds, user } from "/common.js";
+// Page d'accueil : compte Battle.net et anniversaire. La gestion du serveur est sur /serveur.html.
+import { $, afficher, api, erreur, guilds, user } from "/common.js";
 
 const pages = [
   { type: "characters", titre: "Personnages", href: "/personnages" },
@@ -40,6 +40,41 @@ function afficherBattlenet({ configured, account }) {
 }
 document.addEventListener("battlenet", (e) => afficherBattlenet(e.detail));
 
+// Date d'anniversaire, que le bot souhaite sur les serveurs dont les admins ont choisi un salon pour ça.
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+async function montrerAnniversaire() {
+  const { anniversaire, serveurs } = await api("/api/anniversaire");
+  const f = $("anniversaire-formulaire");
+  const annee = new Date().getFullYear();
+  f.jour.replaceChildren(new Option("–", ""), ...Array.from({ length: 31 }, (_, i) => new Option(i + 1, i + 1)));
+  f.mois.replaceChildren(new Option("–", ""), ...MOIS.map((nom, i) => new Option(nom, i + 1)));
+  f.annee.replaceChildren(new Option("Ne pas dire", ""), ...Array.from({ length: 87 }, (_, i) => new Option(annee - 13 - i, annee - 13 - i)));
+  const remplir = (a) => {
+    for (const champ of ["jour", "mois", "annee"]) f[champ].value = a?.[champ] || "";
+    $("anniversaire-effacer").hidden = !a;
+  };
+  remplir(anniversaire);
+  const noms = guilds.filter((g) => serveurs.includes(g.id)).map((g) => g.name);
+  $("anniversaire-serveurs").textContent = noms.length ? `Souhaité sur : ${noms.join(", ")}.`
+    : "Aucun de tes serveurs n'a encore choisi de salon pour les anniversaires.";
+  const envoyer = async (options, fait) => {
+    const boutons = f.querySelectorAll("button");
+    for (const b of boutons) b.disabled = true;
+    try {
+      remplir((await api("/api/anniversaire", options)).anniversaire);
+      afficher("succes", fait);
+    } catch (err) { erreur(err.message); }
+    for (const b of boutons) b.disabled = false;
+  };
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const body = { jour: Number(f.jour.value), mois: Number(f.mois.value), annee: Number(f.annee.value) || null };
+    envoyer({ method: "PUT", body }, "Anniversaire enregistré.");
+  };
+  $("anniversaire-effacer").onclick = () => envoyer({ method: "DELETE" }, "Anniversaire effacé.");
+  $("anniversaire").hidden = false;
+}
+
 
 $("chargement").hidden = true;
 if (!user) {
@@ -48,4 +83,5 @@ if (!user) {
   $("pied").hidden = false;
   $("discord-id").textContent = user.id;
   $("aucun-serveur").hidden = guilds.length > 0;
+  montrerAnniversaire().catch((err) => erreur(err.message));
 }

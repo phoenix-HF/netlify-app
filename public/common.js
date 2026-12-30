@@ -99,6 +99,7 @@ const messages = {
   partage_trop_rapide: "Tu viens de partager. Attends deux minutes avant de recommencer.",
   haut_fait_a_choisir: "Choisis au moins un de tes derniers hauts faits. Si tu viens d'actualiser, recharge la page.",
   partage_trop_long: "Le message est trop long pour Discord.",
+  anniversaire_invalide: "Cette date n'existe pas, ou l'année n'est pas possible.",
   battlenet_annule: "Liaison Battle.net annulée.",
   battlenet_config: "La liaison Battle.net n'est pas encore configurée sur le site.",
   battlenet_token: "Battle.net a refusé la connexion. Réessaie.",

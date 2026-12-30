@@ -45,6 +45,19 @@
       </div>
     </section>
 
+    <section id="anniversaire" class="card" hidden>
+      <h2>Mon anniversaire</h2>
+      <p class="muted petit">Le bot te le souhaite à 00 h 05 dans Discord, devant tout le serveur. L'année est facultative&nbsp;: si tu la donnes, le message peut dire ton âge.</p>
+      <form id="anniversaire-formulaire" class="semaine-jours">
+        <label>Jour <select name="jour" required></select></label>
+        <label>Mois <select name="mois" required></select></label>
+        <label>Année <select name="annee"></select></label>
+        <button class="btn discord petit" type="submit">Enregistrer</button>
+        <button id="anniversaire-effacer" class="btn secondaire petit" type="button" hidden>Effacer</button>
+      </form>
+      <p id="anniversaire-serveurs" class="muted petit"></p>
+    </section>
+
     <footer id="pied" class="muted petit" hidden>
       Ton ID Discord : <code id="discord-id"></code>
     </footer>

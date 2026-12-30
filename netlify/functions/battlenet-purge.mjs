@@ -1,6 +1,7 @@
+import { purgeAnniversaires } from "./_lib/anniversaires-store.mjs";
 import { listAccountIds, purgeExpiredAccounts } from "./_lib/battlenet-store.mjs";
 import { purgeRappels } from "./_lib/rappels-store.mjs";
-import { purgeComptes } from "./_lib/comptes-store.mjs";
+import { listComptes, purgeComptes } from "./_lib/comptes-store.mjs";
 import { purgeRolesMembres } from "./_lib/droits.mjs";
 import { purgeGuilds } from "./_lib/membres-store.mjs";
 import { purgePartages } from "./_lib/partage-store.mjs";
@@ -15,6 +16,8 @@ export default async () => {
   console.log("Comptes du site effacés :", await purgeComptes());
   await purgePartages();
   await purgeRolesMembres();
+  // Dates de ceux qui n'ont plus de compte sur le site ni de souhait récent.
+  console.log("Anniversaires effacés :", await purgeAnniversaires(new Set(await listComptes())));
 };
 
 export const config = { schedule: "@daily" };

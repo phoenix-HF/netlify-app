@@ -17,7 +17,9 @@
     "pseudo": { "nom": "Pseudo du joueur", "exemple": "Romain" },
     "jours": { "nom": "Jours restants", "exemple": "dans 5 jours" },
     "effacement": { "nom": "Date d'effacement", "exemple": "lundi 4 janvier 2027" },
-    "hauts_faits": { "nom": "Un ou plusieurs hauts faits", "exemple": "ses derniers hauts faits" }
+    "hauts_faits": { "nom": "Un ou plusieurs hauts faits", "exemple": "ses derniers hauts faits" },
+    "membre": { "nom": "Mention du membre", "exemple": "@Romain" },
+    "age": { "nom": "Âge, s'il a donné son année", "exemple": "30" }
   },
   "messages": [
     {
@@ -31,6 +33,12 @@
       "quand": "Au-dessus de l'image, quand un membre partage ses hauts faits.",
       "variables": ["pseudo", "hauts_faits"],
       "texte": "🏆 **{pseudo}** partage {hauts_faits} !"
+    },
+    {
+      "id": "anniversaire", "groupe": "salon", "nom": "Anniversaire",
+      "quand": "À 00 h 05 le jour de l'anniversaire d'un membre, dans le salon choisi dans l'onglet Canaux.",
+      "variables": ["membre", "age"],
+      "texte": "🎂 Joyeux anniversaire {membre} !\n🎉 {age} ans aujourd'hui, ça se fête."
     },
     {
       "id": "fil_role", "groupe": "fil", "nom": "Présentation du rôle", "suite": "role",

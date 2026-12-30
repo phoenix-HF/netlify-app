@@ -24,6 +24,8 @@ export async function noterCompte(id, { nom, origine, proposer = false }) {
   return { propose: false };
 }
 
+export const listComptes = async () => (await store().list()).blobs.map((b) => b.key);
+
 // Efface les comptes sans connexion ni inscription depuis un an.
 export async function purgeComptes() {
   const s = store();
