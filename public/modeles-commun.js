@@ -34,9 +34,9 @@ export function momentHabituel({ jour, heure, heureFin }) {
 }
 
 // Formulaire avec une copie des images d'un évènement ou d'un modèle, pour l'enregistrer sur un autre.
-export async function copierImages({ image, couverture, composition }) {
+export async function copierImages({ image, couverture, carre, composition }) {
   const body = new FormData();
-  for (const [nom, adresse] of Object.entries({ image, couverture })) {
+  for (const [nom, adresse] of Object.entries({ image, couverture, carre })) {
     if (!adresse) continue;
     const res = await fetch(new URL(adresse).pathname);
     if (!res.ok) throw new Error("image_modele");

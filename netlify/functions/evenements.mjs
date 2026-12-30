@@ -35,8 +35,8 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { "C
 //   brouillon : pas d'ordre, mais { publierLe }
 // DELETE /api/evenements/:serveur/:message         annule, ou efface un brouillon
 // POST   /api/evenements/:serveur/:message/publier publie un brouillon tout de suite ; { evenement }, ou { publie } s'il l'était déjà
-// PUT    /api/evenements/:serveur/:message/image   formulaire { image, couverture, composition } ; DELETE les retire
-//   image : celle du message dans le salon. couverture : la même au format des évènements Discord (5:2).
+// PUT    /api/evenements/:serveur/:message/image   formulaire { image, couverture, carre, composition }, ou { carre } seul ; DELETE les retire
+//   image : celle du message dans le salon. couverture : la même au format des évènements Discord (5:2). carre : celle du planning de la semaine.
 //   composition : ce que l'éditeur du site relit pour modifier l'image plus tard ; absente si l'image a été envoyée toute faite.
 const CHAMPS = ["titre", "description", "debut", "fin", "places", ...Object.keys(SANS_AVANCE)];
 const DUREE_MAX = 24 * 3600; // le site demande une heure de fin, pas une date
@@ -115,7 +115,7 @@ async function gererBrouillon(req, { brouillon, etag }, { body, pourImage, pourP
     if (pourImage) await effacerImages(champs);
     return json({ error: "evenement_change" }, 409);
   }
-  if (pourImage) await effacerImages(brouillon);
+  if (pourImage) await effacerImages(brouillon, nouveau);
   return montrer(nouveau);
 }
 
@@ -216,7 +216,7 @@ export default async (req, context) => {
     await effacerImages(champs);
     return json({ error: await codeDiscord(res) }, 502);
   }
-  if (pourImage) await effacerImages(ancien);
+  if (pourImage) await effacerImages(ancien, evenement);
   const [vu] = await avecOrganisateurs([evenement], serveur);
   return json({ evenement: { ...vu, inscrits, discord: await suivreOnglet(evenement) } });
 };

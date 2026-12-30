@@ -32,6 +32,7 @@ REPONSES = {
 # Les mêmes permissions sont demandées par netlify/functions/invite-bot.mjs.
 PERMISSIONS = discord.Permissions(
     view_channel=True, send_messages=True, embed_links=True, read_message_history=True,
+    attach_files=True,  # utilisée par le site, pour l'image du planning de la semaine
     create_events=True,  # utilisée par le site, pour l'onglet « Évènements » du serveur
     create_public_threads=True, send_messages_in_threads=True, manage_roles=True,  # voir suivi.py
 )

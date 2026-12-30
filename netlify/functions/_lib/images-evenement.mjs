@@ -2,8 +2,8 @@ import crypto from "node:crypto";
 import { deleteImage, saveImage } from "./evenements-store.mjs";
 import { lireFormulaire } from "./images.mjs";
 
-// Images d'un évènement ou d'un modèle d'évènement : { image, couverture, composition }.
-export const SANS_IMAGES = { image: null, couverture: null, composition: null };
+// Images d'un évènement ou d'un modèle d'évènement : { image, couverture, carre, composition }.
+export const SANS_IMAGES = { image: null, couverture: null, carre: null, composition: null };
 
 // La composition n'est relue que par l'éditeur : on vérifie seulement que c'est un petit objet JSON.
 function lireComposition(texte) {
@@ -14,13 +14,15 @@ function lireComposition(texte) {
   } catch { return null; }
 }
 
-// Lit et enregistre les images d'un formulaire. Renvoie { champs } ou { error, status }.
+// Lit et enregistre les images d'un formulaire. Avec l'image carrée seule, les autres ne changent pas. Renvoie { champs } ou { error, status }.
 export async function recevoirImages(req) {
-  const { champs: envoi, images, error, status } = await lireFormulaire(req, ["image", "couverture"]);
+  const { champs: envoi, images, error, status } = await lireFormulaire(req, ["image", "couverture", "carre"]);
   if (error) return { error, status };
-  if (!images.image) return { error: "image_invalide", status: 400 };
+  const carreSeul = !images.image && !!images.carre;
+  if (!images.image && !carreSeul) return { error: "image_invalide", status: 400 };
   const { origin } = new URL(req.url);
-  const champs = { ...SANS_IMAGES, composition: lireComposition(envoi.get("composition")) };
+  if (carreSeul) delete images.couverture;
+  const champs = carreSeul ? {} : { ...SANS_IMAGES, composition: lireComposition(envoi.get("composition")) };
   for (const [cle, { contenu, type }] of Object.entries(images)) {
     const nom = crypto.randomUUID();
     await saveImage(nom, contenu, type);
@@ -29,5 +31,7 @@ export async function recevoirImages(req) {
   return { champs };
 }
 
-export const effacerImages = ({ image, couverture }) =>
-  Promise.all([image, couverture].filter(Boolean).map((url) => deleteImage(url.split("/").pop())));
+// Efface les images d'un évènement, sauf celles que garde sa nouvelle version.
+export const effacerImages = ({ image, couverture, carre }, garde = {}) =>
+  Promise.all([image, couverture, carre].filter((url) => url && ![garde.image, garde.couverture, garde.carre].includes(url))
+    .map((url) => deleteImage(url.split("/").pop())));

@@ -134,7 +134,7 @@
     </form>
   </dialog>
 
-  <dialog id="dialogue-semaine" class="dialogue dialogue-evenement" aria-labelledby="semaine-titre">
+  <dialog id="dialogue-semaine" class="dialogue dialogue-editeur" aria-labelledby="semaine-titre">
     <form method="dialog" class="dialogue-entete">
       <h2 id="semaine-titre">Publier la semaine</h2>
       <button class="fermer" aria-label="Fermer">×</button>
@@ -144,10 +144,26 @@
       <strong id="semaine-nom" aria-live="polite"></strong>
       <button id="semaine-apres" class="btn secondaire petit" type="button" aria-label="Semaine suivante">→</button>
     </div>
+    <div class="editeur planning">
+      <div>
+        <canvas id="planning-toile" tabindex="0" aria-label="Image du planning de la semaine. Flèches du clavier pour recadrer l'image de la case choisie."></canvas>
+        <p class="muted petit">Clique sur une case pour la modifier, puis glisse son image pour la recadrer.</p>
+      </div>
+      <div class="editeur-panneau">
+        <div id="planning-cases" class="planning-cases" role="group" aria-label="Cases du planning"></div>
+        <section id="planning-reglages" class="formulaire"></section>
+      </div>
+    </div>
     <form id="semaine">
+      <h3>Brouillons à publier</h3>
       <p id="semaine-vide" class="muted">Aucun brouillon à publier cette semaine-là.</p>
       <ul id="semaine-liste" class="semaine-liste"></ul>
-      <button id="semaine-publier" class="btn discord" type="submit"></button>
+      <label class="case"><input id="planning-envoyer" type="checkbox"> <span id="planning-envoyer-texte"></span></label>
+      <p id="planning-etat" class="muted petit" role="status"></p>
+      <div class="partage-actions">
+        <button id="semaine-publier" class="btn discord" type="submit"></button>
+        <button id="planning-telecharger" class="btn secondaire" type="button">Télécharger l'image</button>
+      </div>
     </form>
   </dialog>
 
