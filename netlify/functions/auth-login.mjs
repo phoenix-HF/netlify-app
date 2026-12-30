@@ -14,8 +14,10 @@ export default async (req) => {
     if (!user) return new Response(null, { status: 302, headers: { Location: "/api/auth/login" } });
   }
 
-  // Préfixe du state : wh_ = ajout de webhook, bn_ = connexion puis Battle.net, in_ = connexion puis « Mes inscriptions », lg_ = connexion.
-  const state = (isWebhook ? "wh_" : ({ battlenet: "bn_", inscriptions: "in_" })[url.searchParams.get("suite")] || "lg_") + crypto.randomBytes(16).toString("hex");
+  // Préfixe du state : wh_ = ajout de webhook, bn_ = connexion puis Battle.net, in_ = connexion puis « Mes inscriptions », ss_<serveur>_<id>_ = connexion puis le Secret Santa, lg_ = connexion.
+  const [santaServeur, santa] = ["serveur", "santa"].map((nom) => (/^\d{15,20}$/.test(url.searchParams.get(nom)) ? url.searchParams.get(nom) : ""));
+  const suite = url.searchParams.get("suite");
+  const state = (isWebhook ? "wh_" : suite === "secret-santa" ? `ss_${santaServeur}_${santa}_` : ({ battlenet: "bn_", inscriptions: "in_" })[suite] || "lg_") + crypto.randomBytes(16).toString("hex");
   const params = new URLSearchParams({
     client_id: process.env.DISCORD_CLIENT_ID,
     redirect_uri: redirectUri(req),

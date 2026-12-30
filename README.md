@@ -27,6 +27,7 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
   - `/api/planning/:serveur/:semaine` : image du planning d'une semaine, envoyée dans le salon choisi par les admins
   - `/api/sondages/:serveur` : sondages d'un serveur : créer, programmer, publier, terminer, annuler
   - `/api/salon-sondages/:serveur` : salon où sont publiés les sondages, choisi par les admins
+  - `/api/secret-santa/:serveur` : Secret Santa d'un serveur : inscriptions, tirage au sort, messages privés
   - `/api/modeles/:serveur` : modèles d'évènement d'un serveur, pour ses admins
   - `/api/images-evenements/:nom` : image d'un évènement ou d'un modèle, publique pour que Discord puisse l'afficher
   - `/api/bibliotheque/:serveur` : images de fond, icônes et logo d'un serveur, pour ses admins
@@ -145,6 +146,21 @@ Le bouton × à côté d'un inscrit le retire (`netlify/functions/retraits.mjs`)
 On vote dans Discord avec les réactions 🇦, 🇧, 🇨…, autant qu'on veut. Le bot du NAS les compte (`bot/sondages.py`) : la carte montre tout de suite les votes et les pseudos, et le site les reçoit dans la minute (`/api/bot/sondages`). Les pourcentages sont ceux des votants, leur total peut donc dépasser 100 %. Après la fin, la carte garde les résultats et les réactions ne comptent plus. La carte est écrite par `netlify/functions/_lib/sondages.mjs` et `bot/sondages.py`, un test compare les deux. Le bot a besoin de « Ajouter des réactions » et « Voir les anciens messages ».
 
 Les sondages sont dans les magasins `discord-sondages`, `discord-sondages-votes` (ID et pseudo Discord des votants) et `discord-sondages-suivis` (ceux à publier ou à compter).
+
+### Secret Santa
+
+`/secret-santa` est ouverte à tous les membres du serveur. Ceux qui gèrent les évènements créent un Secret Santa (règles, budget, fin des inscriptions, jour de l'échange) ; le bot l'annonce dans le salon choisi dans **Gérer le serveur > Canaux** (magasin `discord-salon-secret-santa`), avec un bouton vers le site. Chacun s'y inscrit et peut écrire ses idées cadeaux. Un organisateur ajoute des exclusions si besoin, puis fait le tirage : le bot écrit à chacun en privé, avec le compte du bot, sans le NAS.
+
+Le tirage est secret, même pour les admins :
+
+- il est dans un magasin à part (`discord-secret-santa-tirages`), comme les idées cadeaux (`discord-secret-santa-souhaits`). L'API ne donne à chacun que sa ligne, et rien n'en est écrit dans les journaux ;
+- il faut au moins 4 participants, et chacun doit garder 3 personnes possibles : sinon, des exclusions bien choisies feraient deviner le tirage ;
+- dans le message privé, le nom est ajouté après le texte que les admins peuvent changer. Il n'y a pas de variable pour lui : elle pourrait être glissée dans un lien ;
+- si quelqu'un est retiré après le tirage, celui qui lui offrait un cadeau est prévenu, et la réponse ne dit pas qui c'est.
+
+Seul le propriétaire du site (`OWNER_DISCORD_ID`) peut l'afficher. S'il participe, la ligne de celui qui lui offre un cadeau est cachée avec quelques autres prises au hasard, pour qu'il ne la devine pas par élimination (`netlify/functions/_lib/tirage.mjs`). Il ne doit pas ouvrir ce magasin dans l'interface de Netlify : tout y est lisible.
+
+`battlenet-purge` efface le tirage et les idées 60 jours après l'échange, et le reste après un an. Une annulation les efface tout de suite.
 
 ### Messages du bot
 

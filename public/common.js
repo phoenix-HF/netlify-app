@@ -110,6 +110,30 @@ const messages = {
   sondage_supprime: "Le message a été supprimé dans Discord : le sondage est annulé.",
   sondage_sans_salon: "Le salon des sondages n'est pas choisi, ou le bot ne peut plus y écrire. Un admin le choisit dans « Gérer le serveur », onglet Canaux.",
   sondage_permission: "Le bot ne peut pas mettre de réactions dans ce salon. Donne-lui « Ajouter des réactions » et « Voir les anciens messages » dans Discord.",
+  santa_membres: "Ce Secret Santa est réservé aux membres du serveur. Si tu viens d'arriver, actualise tes serveurs.",
+  santa_reserve: "Seuls les admins du serveur et les rôles qu'ils ont choisis peuvent organiser le Secret Santa.",
+  santa_secret: "Le tirage est secret.",
+  santa_introuvable: "Ce Secret Santa n'existe pas.",
+  santa_indisponible: "Le Secret Santa est indisponible pour le moment.",
+  santa_sans_titre: "Donne un titre au Secret Santa.",
+  santa_trop_long: "Un des textes est trop long.",
+  santa_dates: "Choisis la fin des inscriptions et le jour de l'échange.",
+  santa_fin_passee: "La fin des inscriptions est déjà passée.",
+  santa_echange_avant: "L'échange des cadeaux doit être après la fin des inscriptions.",
+  santa_occupe: "Quelqu'un d'autre fait un changement en même temps. Réessaie.",
+  santa_ferme: "Les inscriptions sont fermées.",
+  santa_complet: "Ce Secret Santa est complet (200 personnes).",
+  santa_deja_tire: "Le tirage est déjà fait. Demande à l'organisation si tu ne peux plus participer.",
+  santa_sans_tirage: "Il n'y a pas de tirage. Recharge la page.",
+  santa_trop_peu: "Il faut au moins 4 participants. À trois, chacun devinerait tout le tirage.",
+  santa_retrait_peu: "Il ne resterait pas assez de monde pour garder le secret. Rouvre plutôt les inscriptions, puis refais le tirage.",
+  santa_exclusions: "Il y a trop d'exclusions pour le nombre de participants : le tirage se devinerait. Chacun doit garder au moins 3 personnes possibles.",
+  santa_exclusion_inconnue: "Une de ces personnes n'est plus inscrite. Recharge la page.",
+  santa_paire: "Choisis deux personnes différentes.",
+  santa_parti: "Cette personne n'est déjà plus inscrite.",
+  santa_mp: "Discord n'a pas accepté tous les messages. Attends un peu, puis envoie ceux qui restent.",
+  santa_sans_salon: "Le salon du Secret Santa n'est pas choisi, ou le bot ne peut plus y écrire. Un admin le choisit dans « Gérer le serveur », onglet Canaux.",
+  santa_deja_annonce: "L'annonce est déjà publiée.",
   bot_non_configure: "Le bot n'est pas configuré sur le site.",
   bot_jeton: "Discord refuse le jeton du bot enregistré sur Netlify.",
   bot_absent: "Le bot n'est pas sur ce serveur.",
@@ -130,7 +154,7 @@ const messages = {
   battlenet_profil: "Impossible de lire ton compte Battle.net. Réessaie.",
   battlenet_wow: "Impossible de lire tes données World of Warcraft. Réessaie.",
 };
-const succes = { sondage_supprime: "Brouillon supprimé.", webhook_ajoute: "Salon connecté.", battlenet_relie: "Compte Battle.net relié.", evenement_publie: "Évènement publié dans Discord.", brouillon_cree: "Brouillon enregistré. Il n'est pas encore dans Discord.", brouillon_supprime: "Brouillon supprimé.", modele_cree: "Modèle enregistré. Tu peux lui ajouter une image." };
+const succes = { santa_ouvert: "Inscriptions ouvertes, annonce publiée dans Discord.", sondage_supprime: "Brouillon supprimé.", webhook_ajoute: "Salon connecté.", battlenet_relie: "Compte Battle.net relié.", evenement_publie: "Évènement publié dans Discord.", brouillon_cree: "Brouillon enregistré. Il n'est pas encore dans Discord.", brouillon_supprime: "Brouillon supprimé.", modele_cree: "Modèle enregistré. Tu peux lui ajouter une image." };
 
 // Notification en bas à droite, qui disparaît seule (les erreurs restent un peu plus longtemps).
 // Le délai est suspendu tant que la souris ou le focus est dessus.
@@ -160,7 +184,7 @@ export const erreur = (code, detail) =>
 const params = new URLSearchParams(location.search);
 if (params.has("erreur")) erreur(params.get("erreur"), params.get("detail"));
 if (params.has("ok")) afficher("succes", succes[params.get("ok")] || "C'est fait.");
-const serveurDemande = params.get("serveur");
+export const serveurDemande = params.get("serveur");
 // Les autres paramètres restent dans l'adresse : la page qui les lit les retrouve si elle est rechargée.
 for (const lu of ["erreur", "detail", "ok", "serveur"]) params.delete(lu);
 if (location.search) history.replaceState(null, "", location.pathname + (params.size ? `?${params}` : "") + location.hash);
@@ -192,6 +216,7 @@ $("navbar").innerHTML = `
   <nav class="pages" aria-label="Pages">
     <a id="nav-evenements" href="/evenements" hidden>Évènements</a>
     <a id="nav-sondages" href="/sondages" hidden>Sondages</a>
+    <a href="/secret-santa">Secret Santa</a>
     <a href="/inscriptions">Mes inscriptions</a>
     <a href="/personnages">Personnages</a>
     <a href="/mascottes">Mascottes</a>
