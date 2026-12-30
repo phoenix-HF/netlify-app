@@ -53,7 +53,14 @@ export function classer(e, recus) {
   // Avant la version 3 du bot, la liste d'attente était faite des présents au-delà du maximum.
   const inscrits = recus.attente ? recus
     : { ...recus, present: recus.present.slice(0, e.places || undefined), attente: e.places ? recus.present.slice(e.places) : [] };
-  return completer(e, trier(e, inscrits));
+  return completer(e, trier(e, sansRetires(e, inscrits)));
+}
+
+// Les personnes retirées sur le site n'y sont plus, même si le bot ne l'a pas encore appliqué. Elles peuvent se réinscrire ensuite.
+function sansRetires(e, inscrits) {
+  const retires = new Set((e.retraits || []).filter((r) => r.numero > (inscrits.retraits || 0)).map((r) => r.id));
+  if (!retires.size) return inscrits;
+  return { ...inscrits, ...Object.fromEntries(["present", "attente"].map((s) => [s, inscrits[s].filter((m) => !retires.has(m.id))])) };
 }
 
 function trier(e, inscrits) {

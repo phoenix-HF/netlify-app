@@ -1,6 +1,5 @@
 import { guildRole, requireLogin } from "./_lib/admin.mjs";
-import { salonsDuBot } from "./_lib/discord.mjs";
-import { accesEvenements } from "./_lib/droits.mjs";
+import { gereInscrits, organise } from "./_lib/droits.mjs";
 import { classer, commence, ecrireHeure, ecrireMoment, estId, finDe } from "./_lib/evenements.mjs";
 import { getEvenement, getInscrits, listEvenements } from "./_lib/evenements-store.mjs";
 import { enClair, envoyerMp } from "./_lib/mp.mjs";
@@ -10,7 +9,7 @@ import { reglagesMessages } from "./_lib/textes-store.mjs";
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
 // Messages privés aux inscrits d'un évènement publié. Ouvert à ceux qui gèrent les évènements, et aux organisateurs
-// pour leurs évènements : c'est leur seul droit ici, ils ne peuvent rien modifier.
+// pour leurs évènements. Leur seul autre droit est de retirer un inscrit (retraits.mjs).
 // GET  /api/messages/:serveur            { evenements } organisés par ce membre, pas encore finis
 // GET  /api/messages/:serveur/:message   { evenement } avec ses inscrits, en lecture seule
 // POST /api/messages/:serveur/:message   { type: "rappel" | "perso", texte, ids } écrit à ces inscrits ; { echecs: [{ id, raison }] }
@@ -19,16 +18,6 @@ const PAR_APPEL = 5;
 const TEXTE_MAX = 1400; // le message entier doit tenir en 2000 caractères
 const MESSAGE_MAX = 2000;
 const PAUSE_MS = 400;
-
-const organise = (user, e) => (e.organisateurs ? e.organisateurs.some((o) => o.id === user.id) : e.createur === user.id);
-
-async function peutEcrire(user, e) {
-  if (!guildRole(user, e.serveur)) return false;
-  if (organise(user, e)) return true;
-  const acces = await accesEvenements(user, e.serveur);
-  if (acces !== "role") return acces === "admin";
-  return (await salonsDuBot(e.serveur, user.id)).salons.some((s) => s.id === e.salon);
-}
 
 // Le modèle du serveur, rempli pour un destinataire. Même « heure » que ecrire_heure() dans bot/dates.py.
 function composer({ type, texte }, e, user, enAttente) {
@@ -53,7 +42,7 @@ export default async (req, context) => {
   }
 
   const e = estId(message) ? await getEvenement(serveur, message) : null;
-  if (!e || !(await peutEcrire(user, e))) return json({ error: "evenement_introuvable" }, 404);
+  if (!e || !(await gereInscrits(user, e))) return json({ error: "evenement_introuvable" }, 404);
   const inscrits = classer(e, await getInscrits(serveur, message));
   if (req.method === "GET") {
     const { salon, titre, debut, fin, etat, places, questions = [], quotas = null, faction = null } = e;

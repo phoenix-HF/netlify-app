@@ -115,6 +115,12 @@
       "texte": "Ta réponse « {reponse} » à **{titre}** est retirée.\n{date}\n{lien}"
     },
     {
+      "id": "mp_retrait", "groupe": "mp", "nom": "Retrait par un organisateur",
+      "quand": "Quand un membre est retiré d'un évènement sur le site.",
+      "variables": ["titre", "date", "heure", "lien"],
+      "texte": "Tu as été retiré de **{titre}** par l'organisation.\n{date}\nTu peux te réinscrire sous l'évènement : {lien}"
+    },
+    {
       "id": "mp_rappel", "groupe": "mp", "nom": "Rappel automatique",
       "quand": "Une heure avant le début, aux présents.",
       "variables": ["titre", "delai", "date", "heure", "lien"],

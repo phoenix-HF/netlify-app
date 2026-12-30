@@ -93,7 +93,7 @@ Toutes les heures, tapées ou affichées, sont celles du serveur, où que soit l
 
 La page filtre les évènements à venir, les antérieurs (passés ou annulés) et les modèles, en liste, en cartes ou sur un calendrier. Le filtre est dans l'adresse (`#anterieurs`), l'affichage est retenu par le navigateur. On peut chercher par nom et par organisateur, et par date dans la liste et les cartes. Cliquer sur un jour du calendrier crée un évènement ce jour-là, et « Dupliquer » en reprend un existant, une semaine plus tard ou à la prochaine date possible.
 
-Un évènement a jusqu'à 10 organisateurs, des membres du serveur Discord trouvés avec le compte du bot. Ils sont affichés sur le site seulement. À la publication, le bot les inscrit d'office. Leur seul droit est d'écrire aux inscrits de leurs évènements : sans rôle de gestion, ils ne voient sur la page que les inscrits et le bouton **Envoyer un MP**. Sans organisateur enregistré, c'est le créateur de l'évènement.
+Un évènement a jusqu'à 10 organisateurs, des membres du serveur Discord trouvés avec le compte du bot. Ils sont affichés sur le site seulement. À la publication, le bot les inscrit d'office. Ils peuvent écrire aux inscrits de leurs évènements et en retirer : sans rôle de gestion, ils ne voient sur la page que les inscrits et le bouton **Envoyer un MP**. Sans organisateur enregistré, c'est le créateur de l'évènement.
 
 Un modèle (`/evenements/modeles/<id>`, magasin `discord-evenements-modeles`) garde le titre, la description, le maximum, le jour et l'heure habituels et l'image d'un évènement qui revient. Il n'est jamais publié dans Discord. On le crée de zéro ou depuis la page d'un évènement. Quand il sert, le navigateur remplit le formulaire avec la prochaine date qui convient, puis redessine l'image avec le jour et le titre du nouvel évènement ; la `composition` retient pour cela les mots écrits (`jour`, `titre`). Une image envoyée toute faite est copiée telle quelle.
 
@@ -117,6 +117,8 @@ Les fonds et les icônes viennent de `/bibliotheque`, propre à chaque serveur D
 Les évènements sont dans Netlify Blobs (magasins `discord-evenements`, `discord-evenements-brouillons`, `discord-evenements-images`, `discord-evenements-onglet` et `discord-evenements-inscrits`, ce dernier avec l'ID et le pseudo Discord des inscrits, et leurs réponses aux questions).
 
 **Envoyer un MP**, sur la page d'un évènement publié, écrit aux participants, à la liste d'attente ou aux deux, avec le compte du bot : un rappel, ou un message personnalisé signé du nom de l'expéditeur (`netlify/functions/messages.mjs`). Le navigateur envoie par groupes de 5 et montre qui n'a pas pu être joint : la page doit rester ouverte jusqu'à la fin.
+
+Le bouton × à côté d'un inscrit le retire (`netlify/functions/retraits.mjs`). Le bot lui écrit, reprend le rôle Discord de l'évènement et propose la place à la liste d'attente. La personne peut se réinscrire.
 
 ### Messages du bot
 

@@ -7,7 +7,7 @@ import time
 import aiohttp
 
 log = logging.getLogger("bot.site")
-VERSION = "9"  # à augmenter quand le site a besoin de savoir que le bot connaît une nouveauté
+VERSION = "10"  # à augmenter quand le site a besoin de savoir que le bot connaît une nouveauté
 
 
 def cle(jeton):
@@ -103,5 +103,6 @@ class Site:
                 for statut, membres in inscrits.items()
             },
             "ordre": evenement["ordre"],
+            "retraits": evenement["retraits"],
         })
         return reponse["evenement"] if reponse else None

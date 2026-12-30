@@ -1,7 +1,7 @@
 // Page d'un évènement (/evenements/:message) : onglets Paramètres, Inscriptions et Images.
 import { $, afficher, api, erreur, estAdmin, estProprietaire, gereEvenements, serveur, texteErreur, user } from "/common.js";
 import { installerAvance, recherche } from "/parametrage-avance.js";
-import { montrerReponses, BOT_ANCIEN, dateEtHeures, details, estBrouillon, etatPublication, ferme, groupes, heureFin, lienDiscord, lienOnglet, lienPermission, lireFormulaire, lirePublication, nomMembre, proposerFin, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
+import { montrerReponses, BOT_ANCIEN, dateEtHeures, details, estBrouillon, etatPublication, ferme, heureFin, lienDiscord, lienOnglet, lienPermission, lireFormulaire, lirePublication, nomMembre, proposerFin, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
 import { pourChamp } from "/fuseau.js";
 import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { compositionModele } from "/editeur-image.js";
@@ -28,11 +28,27 @@ function deplacer(de, vers) {
   afficherInscrits();
 }
 
+function brancherRetrait(bouton, m, enAttente = false) {
+  const nom = nomMembre(m);
+  bouton.hidden = ferme(evenement);
+  bouton.setAttribute("aria-label", `Retirer ${nom}`);
+  bouton.addEventListener("click", () => {
+    if (!confirm(`Retirer ${nom} de « ${evenement.titre} » ? ${nom} recevra un message privé et pourra se réinscrire.${enAttente ? "" : " Sa place sera proposée à la liste d'attente."}`)) return;
+    avec(bouton, async () => {
+      try {
+        await api(adresse.replace("/evenements/", "/retraits/"), { method: "POST", body: { id: m.id } });
+        afficher("succes", `${nom} n'est plus inscrit.`);
+      } catch (err) { erreur(err.message); }
+      await recharger().catch(() => {});
+    });
+  });
+}
+
 let glisse = null; // ID du membre en cours de déplacement
 function ligne(m, i) {
   const li = $("modele").content.firstElementChild.cloneNode(true);
   const q = (s) => li.querySelector(s);
-  const modifiable = !ferme(evenement);
+  const modifiable = gere && !ferme(evenement);
   q(".rang").textContent = i + 1;
   q(".nom").textContent = nomMembre(m);
   q(".detail").append(...details(evenement.inscrits.tableau.present.find((l) => l.id === m.id) || {}));
@@ -48,6 +64,7 @@ function ligne(m, i) {
       (boutons.querySelector(`${classe}:enabled`) || boutons.querySelector("button:enabled"))?.focus();
     });
   }
+  brancherRetrait(q(".retirer"), m);
   li.draggable = modifiable;
   li.addEventListener("dragstart", (e) => {
     glisse = m.id;
@@ -74,7 +91,8 @@ function ligneAttente(m, i) {
   li.querySelector(".rang").textContent = i + 1;
   li.querySelector(".nom").textContent = nomMembre(m);
   li.querySelector(".detail").append(...details(m));
-  for (const b of li.querySelectorAll("button")) b.remove();
+  for (const b of li.querySelectorAll(".monter, .descendre")) b.remove();
+  brancherRetrait(li.querySelector(".retirer"), m, true);
   return li;
 }
 
@@ -86,7 +104,7 @@ function afficherInscrits() {
   $("titre-inscrits").textContent = `Présents (${compte})`;
   $("presents").replaceChildren(...presents.map(ligne));
   $("aucun").hidden = presents.length > 0;
-  $("aide-ordre").hidden = ferme(evenement) || presents.length < 2;
+  $("aide-ordre").hidden = !gere || ferme(evenement) || presents.length < 2;
   $("ordre-actions").hidden = !ordreChange();
   $("attente").hidden = !attente.lignes.length;
   $("titre-attente").textContent = `Liste d'attente (${attente.compte})`;
@@ -261,17 +279,17 @@ $("envoyer-mp").addEventListener("click", ({ currentTarget }) => avec(currentTar
   try { ouvrirMp((await api(adresseMp)).evenement); } catch (err) { erreur(err.message); }
 }));
 
-// Un organisateur qui ne gère pas les évènements voit seulement le titre, la date, les inscrits et le bouton des messages privés.
+// Un organisateur qui ne gère pas les évènements voit le titre, la date et les inscrits. Il peut leur écrire et les retirer.
 async function chargerPourOrganisateur() {
   ({ evenement } = await api(adresseMp));
   document.title = `${evenement.titre} · Dashboard`;
   $("titre").textContent = titreComplet(evenement);
   $("quand").textContent = dateEtHeures(evenement);
   $("voir").href = lienDiscord(evenement);
-  montrerReponses($("resume-inscrits"), [...groupes(evenement), absents(evenement)]);
-  if ($("vue").hidden) {
-    for (const element of [$("en-modele"), $("annuler"), $("publier"), ...document.querySelectorAll(".onglets, [id^=panneau-]")]) element.remove();
-  }
+  presents = [...evenement.inscrits.present];
+  for (const element of [$("en-modele"), $("annuler"), $("publier"), $("panneau-parametres"), document.querySelector(".onglets")]) element.hidden = true;
+  $("panneau-inscriptions").hidden = false;
+  afficherInscrits();
 }
 
 async function charger() {
@@ -285,9 +303,11 @@ async function charger() {
   montrer(data.evenement, { garderOrdre: !!evenement && ordreChange() });
 }
 
+const recharger = () => (gere ? charger() : chargerPourOrganisateur());
+
 // De retour sur l'onglet, les inscriptions ont pu changer.
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && !$("vue").hidden) (gere ? charger : chargerPourOrganisateur)().catch(() => {});
+  if (!document.hidden && !$("vue").hidden) recharger().catch(() => {});
 });
 
 function refuser(texte) {
