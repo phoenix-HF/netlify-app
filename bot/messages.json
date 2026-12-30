@@ -73,6 +73,18 @@
       "texte": "📋 Tu organises **{titre}**. C'est complet : tu es en liste d'attente.\n{date}\n{lien}\nPour écrire aux inscrits : {page}"
     },
     {
+      "id": "mp_organisateur_role", "groupe": "mp", "nom": "Organisateur dont le rôle manque",
+      "quand": "À la publication, si l'évènement a des places par rôle.", "bouton": "📝 Mes réponses",
+      "variables": ["titre", "date", "heure", "lien", "page"],
+      "texte": "📋 Tu organises **{titre}**. Si tu viens, clique sur « Mes réponses » et choisis ton rôle : c'est ce qui t'inscrit. Sinon, réponds « Absent » sous l'évènement.\n{date}\n{lien}\nPour écrire aux inscrits : {page}"
+    },
+    {
+      "id": "mp_role", "groupe": "mp", "nom": "Rôle à choisir",
+      "quand": "Quand un membre répond « Présent » sans donner son rôle, si l'évènement a des places par rôle.", "bouton": "📝 Mes réponses",
+      "variables": ["titre", "date", "heure", "lien"],
+      "texte": "📝 Il manque ton rôle pour **{titre}** : tu n'as pas encore de place. Clique sur « Mes réponses » pour le choisir.\n{date}\n{lien}"
+    },
+    {
       "id": "mp_inscrit", "groupe": "mp", "nom": "Inscription",
       "quand": "Quand un membre répond « Présent ».",
       "variables": ["titre", "date", "heure", "lien"],

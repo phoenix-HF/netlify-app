@@ -7,7 +7,7 @@ import time
 import aiohttp
 
 log = logging.getLogger("bot.site")
-VERSION = "7"  # à augmenter quand le site a besoin de savoir que le bot connaît une nouveauté
+VERSION = "8"  # à augmenter quand le site a besoin de savoir que le bot connaît une nouveauté
 
 
 def cle(jeton):
@@ -66,8 +66,8 @@ class Site:
     async def lire(self, serveur_id, message_id):
         return (await self.appeler("GET", f"/{serveur_id}/{message_id}") or {}).get("evenement")
 
-    async def envoyer(self, evenement, inscrits):
-        """Envoie un évènement. Renvoie la version du site, ou None en cas d'échec."""
+    async def envoyer(self, evenement, inscrits, personnages):
+        """Envoie un évènement. personnages : {membre: [personnage…]}, voir questions.py. Renvoie la version du site, ou None en cas d'échec."""
         reponse = await self.appeler("PUT", f"/{evenement['serveur_id']}/{evenement['message_id']}", {
             "prioritaire": bool(evenement["a_envoyer"]),
             "evenement": {
@@ -81,7 +81,7 @@ class Site:
                 "etat": "annule" if evenement["etat"] == "annule" else "ouvert",
             },
             "inscrits": {
-                statut: [{"id": str(membre_id), "nom": nom} for membre_id, nom in membres]
+                statut: [{"id": str(membre_id), "nom": nom, "personnages": personnages.get(membre_id, [])} for membre_id, nom in membres]
                 for statut, membres in inscrits.items()
             },
             "ordre": evenement["ordre"],

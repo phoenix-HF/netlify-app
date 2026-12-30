@@ -1,6 +1,6 @@
 import { getBrouillon, marquerPublie, saveBrouillon } from "./brouillons-store.mjs";
 import { botApi } from "./discord.mjs";
-import { commence, messageEvenement } from "./evenements.mjs";
+import { classer, commence, messageEvenement } from "./evenements.mjs";
 import { getEvenement, saveEvenement, VIDE } from "./evenements-store.mjs";
 import { suivreOnglet } from "./onglet-discord.mjs";
 import { reglagesMessages } from "./textes-store.mjs";
@@ -40,7 +40,7 @@ export async function publier(serveur, id) {
   };
   // Avec ce nonce, Discord renvoie le message déjà envoyé si un essai précédent a été coupé juste après l'envoi.
   const res = await botApi("POST", `/channels/${brouillon.salon}/messages`, {
-    ...messageEvenement({ ...evenement, ...reglages }, VIDE), nonce: id, enforce_nonce: true,
+    ...messageEvenement({ ...evenement, ...reglages }, classer(evenement, VIDE)), nonce: id, enforce_nonce: true,
   }).catch((err) => { console.error("Échec évènement Discord", err); return null; });
   if (!res) return echec("bot_erreur");
   if (!res.ok) return echec(await codeDiscord(res));

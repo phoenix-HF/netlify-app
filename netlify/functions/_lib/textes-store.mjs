@@ -1,4 +1,5 @@
 import { getStore } from "@netlify/blobs";
+import { getVersionBot } from "./evenements-store.mjs";
 import { getFuseau } from "./fuseaux.mjs";
 
 // Les textes changés par les admins de chaque serveur, voir textes.mjs.
@@ -20,6 +21,6 @@ export async function saveTexte(serveur, id, texte) {
 
 // Ce qu'il faut pour écrire les messages d'un serveur : à joindre à un évènement avant messageEvenement().
 export async function reglagesMessages(serveur) {
-  const [fuseau, textes] = await Promise.all([getFuseau(serveur), getTextes(serveur)]);
-  return { fuseau, textes };
+  const [fuseau, textes, version] = await Promise.all([getFuseau(serveur), getTextes(serveur), getVersionBot()]);
+  return { fuseau, textes, botQuestions: version >= 8 }; // botQuestions : le bot connaît le bouton « Mes réponses »
 }

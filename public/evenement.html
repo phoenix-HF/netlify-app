@@ -59,6 +59,7 @@
             <input name="publierLe" type="datetime-local" step="300">
             <span class="muted petit">Laisse vide pour le publier toi-même.</span>
           </label>
+          <div id="avance"></div>
           <div id="organisateurs"></div>
           <label>Description <textarea name="description" rows="5" maxlength="2000" placeholder="Détails, point de rendez-vous…"></textarea></label>
           <div>
@@ -82,14 +83,17 @@
             <button id="ordre-enregistrer" class="btn discord petit" type="button">Enregistrer l'ordre</button>
           </div>
         </div>
+        <p id="composition" class="petit"></p>
+        <dl id="par-role" class="reponses"></dl>
         <p id="aide-ordre" class="muted petit">Glisse un nom ou utilise les flèches pour changer l'ordre.</p>
         <ol id="presents" class="ordre"></ol>
         <p id="aucun" class="muted">Personne pour le moment.</p>
         <div id="attente" hidden>
           <h3 id="titre-attente"></h3>
-          <p class="muted petit">Quand une place se libère, le bot les mentionne dans le fil de l'évènement. Le premier qui clique prend la place.</p>
+          <p class="muted petit">Quand une place se libère pour eux, le bot les mentionne dans le fil de l'évènement. Le premier qui clique prend la place.</p>
           <ol id="en-attente" class="ordre"></ol>
         </div>
+        <p id="aide-incomplet" class="muted petit" hidden>« Rôle à choisir » : ils ont cliqué sur « Présent » sans donner leur rôle, et n'ont donc pas encore de place.</p>
         <dl id="autres" class="reponses"></dl>
       </section>
       <section id="panneau-images" hidden></section>
@@ -106,6 +110,7 @@
     <li class="inscrit">
       <span class="rang"></span>
       <span class="nom"></span>
+      <span class="detail muted petit"></span>
       <button class="monter" type="button">↑</button>
       <button class="descendre" type="button">↓</button>
     </li>

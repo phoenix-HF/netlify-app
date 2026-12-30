@@ -1,13 +1,15 @@
 """Ce qui entoure un évènement publié : son fil, son rôle temporaire, l'annonce des places libres et des changements, le rappel et les messages privés."""
 import asyncio
+import json
 import logging
 import time
 from datetime import datetime
 
 import discord
 
-from base import ATTENTE, PRESENT, fin_de, rappel_inutile
+from base import ATTENTE, INCOMPLET, PRESENT, fin_de, rappel_inutile
 from dates import dans_combien, ecrire_heure, ecrire_moment, zone
+from questions import ROLES
 from textes import MAX, rediger
 
 log = logging.getLogger("bot.suivi")
@@ -15,10 +17,11 @@ log = logging.getLogger("bot.suivi")
 GARDE_ROLE = 48 * 3600  # le rôle est supprimé 48 h après la fin
 DELAI_CHANGEMENT = 30  # secondes : une date corrigée tout de suite ne prévient les inscrits qu'une fois
 DELAI_CONFIRMATION = 5  # secondes : plusieurs clics de suite ne donnent qu'un message privé
+DELAI_INCOMPLET = 180  # secondes : le temps de répondre aux questions avant une relance
 ENTRE_DEUX_MP = 1  # secondes : Discord bloque un bot qui écrit à trop de personnes d'un coup
 PAUSE_APRES_REFUS = 600
 PAR_MESSAGE = 50  # mentions, pour rester sous 2000 caractères
-NOMS = {"present": "Présent", "attente": "Présent, en liste d'attente", "absent": "Absent"}
+NOMS = {"present": "Présent", "attente": "Présent, en liste d'attente", "incomplet": "Présent, sans rôle", "absent": "Absent"}
 
 
 def moment(evenement):
@@ -31,12 +34,14 @@ def citer(ids):
 
 
 class Suivi:
-    def __init__(self, bot, bouton_place):
+    def __init__(self, bot, bouton_place, bouton_reponses):
         self.bot = bot
         self.bouton_place = bouton_place
+        self.bouton_reponses = bouton_reponses  # évènement → bouton « Mes réponses », ou None sans question
         self.base = bot.base
         self.verrous = {}
         self.confirmations = set()  # (évènement, membre) dont le message privé va partir
+        self.incomplets = set()  # (évènement, membre) à relancer si leur rôle manque toujours
         self.annonces = set()  # évènements dont une place libre va être annoncée
         self.changements = set()  # évènements annulés ou déplacés dont l'annonce va partir
         self.taches = set()
@@ -111,11 +116,11 @@ class Suivi:
                 continue  # il a déjà répondu lui-même
             self.base.repondre(numero, membre_id, PRESENT, nom, garder=True)
             inscrits = True
-            cle = "mp_organisateur_attente" if self.base.statut(numero, membre_id) == ATTENTE else "mp_organisateur"
+            cle = {ATTENTE: "mp_organisateur_attente", INCOMPLET: "mp_organisateur_role"}.get(self.base.statut(numero, membre_id), "mp_organisateur")
             adresse = self.bot.site.adresse
             page = adresse and f"{adresse}/evenements/{evenement['message_id']}?serveur={evenement['serveur_id']}"
             texte = self.texte(cle, evenement, page=page)
-            self.lancer(self.mp(membre_id, texte))
+            self.lancer(self.mp(membre_id, texte, self.bouton_reponses(evenement)))
         return inscrits
 
     def nom(self, evenement):
@@ -203,11 +208,11 @@ class Suivi:
 
     # ---- Messages privés ----
 
-    async def mp(self, membre_id, texte):
+    async def mp(self, membre_id, texte, vue=None):
         """Renvoie False si le message n'est pas arrivé, le plus souvent parce que le membre bloque les MP."""
         try:
             salon = await self.bot.create_dm(discord.Object(membre_id))
-            await salon.send(texte, suppress_embeds=True)
+            await salon.send(texte, suppress_embeds=True, **({"view": vue} if vue else {}))
             return True
         except discord.HTTPException as erreur:
             log.info("MP non reçu par %s : %s", membre_id, erreur)
@@ -227,20 +232,35 @@ class Suivi:
         finally:
             self.confirmations.discard((evenement_id, membre_id))
         apres = self.base.statut(evenement_id, membre_id)
-        if apres == avant:
+        if apres == avant and apres != INCOMPLET:
             return
+        if apres == INCOMPLET:
+            # Il répond peut-être aux questions en ce moment. Relancé une seule fois par clic.
+            if (evenement_id, membre_id) in self.incomplets:
+                return
+            self.incomplets.add((evenement_id, membre_id))
+            try:
+                await asyncio.sleep(DELAI_INCOMPLET)
+            finally:
+                self.incomplets.discard((evenement_id, membre_id))
+            if self.base.statut(evenement_id, membre_id) != INCOMPLET or not self.bot.accepte(self.base.evenement(evenement_id)):
+                return
         evenement = self.base.evenement(evenement_id)
         if apres is None:
             texte = self.texte("mp_retiree", evenement, reponse=NOMS[avant])
+        elif apres == INCOMPLET:
+            texte = self.texte("mp_role", evenement)
         elif apres == ATTENTE:
             texte = self.texte("mp_attente", evenement, rang=self.bot.attente(evenement_id, membre_id))
         elif apres == PRESENT:
             texte = self.texte("mp_inscrit", evenement)
         else:
-            texte = self.texte("mp_desinscrit" if avant in (PRESENT, ATTENTE) else "mp_absent", evenement)
-        if not await self.mp(membre_id, texte):
+            texte = self.texte("mp_desinscrit" if avant in (PRESENT, ATTENTE, INCOMPLET) else "mp_absent", evenement)
+        vue = self.bouton_reponses(evenement) if apres in (PRESENT, ATTENTE, INCOMPLET) else None
+        if not await self.mp(membre_id, texte, vue):
             # Les MP sont bloqués : la même confirmation, visible de lui seul dans le salon.
-            await interaction.followup.send(texte, ephemeral=True, suppress_embeds=True)
+            await interaction.followup.send(texte, ephemeral=True, suppress_embeds=True,
+                                            **({"view": vue} if vue else {}))
 
     # ---- Places libérées ----
 
@@ -251,29 +271,36 @@ class Suivi:
             self.lancer(self.inviter(evenement_id))
 
     def places_libres(self, evenement_id):
-        """Places libres pas encore annoncées, s'il y a des personnes en attente. Sans maximum, il y en a pour tous."""
+        """{rôle: (places, membres à prévenir)} pas encore annoncées. Le rôle est « » sans places par rôle."""
         evenement = self.base.evenement(evenement_id)
-        inscrits = self.base.inscrits(evenement_id)
-        attente = len(inscrits[ATTENTE])
-        libres = max(0, evenement["places"] - len(inscrits[PRESENT])) if evenement["places"] else attente
-        if libres < evenement["annoncees"]:
-            self.base.noter(evenement_id, annoncees=libres)
-        return libres if attente and libres > evenement["annoncees"] and self.bot.accepte(evenement) else 0
+        annoncees = {"": evenement["annoncees"], **json.loads(evenement["annoncees_roles"])}
+        libres = self.base.places_libres(evenement_id)
+        # Une place reprise pourra être annoncée de nouveau si elle se libère encore.
+        self.noter_annoncees(evenement_id, {role: min(n, libres.get(role, (0,))[0]) for role, n in annoncees.items()})
+        if not self.bot.accepte(evenement):
+            return {}
+        return {role: (n, membres) for role, (n, membres) in libres.items() if n > annoncees.get(role, 0)}
+
+    def noter_annoncees(self, evenement_id, annoncees):
+        self.base.noter(evenement_id, annoncees=annoncees.get("", 0),
+                        annoncees_roles=json.dumps({role: n for role, n in annoncees.items() if role}))
 
     async def inviter(self, evenement_id):
         try:
             await asyncio.sleep(DELAI_CONFIRMATION)
         finally:
             self.annonces.discard(evenement_id)
-        libres = self.places_libres(evenement_id)
+        a_annoncer = self.places_libres(evenement_id)
         evenement = self.base.evenement(evenement_id)
-        if not libres or not evenement["fil"]:
+        if not a_annoncer or not evenement["fil"]:
             return  # sans fil, réessayé chaque minute : la permission peut arriver
-        self.base.noter(evenement_id, annoncees=libres)
-        attente = [membre_id for membre_id, _ in self.base.inscrits(evenement_id)[ATTENTE]]
-        texte = self.texte("fil_place", evenement,
-                           places="Une place se libère" if libres == 1 else f"{libres} places se libèrent")
-        await self.ecrire_dans_le_fil(evenement, texte, citer(attente), self.bouton_place())
+        self.noter_annoncees(evenement_id, {"": evenement["annoncees"], **json.loads(evenement["annoncees_roles"]),
+                                            **{role: n for role, (n, _) in a_annoncer.items()}})
+        for role, (libres, attente) in a_annoncer.items():
+            sorte = f" de {ROLES[role]['nom']}" if role else ""
+            texte = self.texte("fil_place", evenement,
+                               places=f"Une place{sorte} se libère" if libres == 1 else f"{libres} places{sorte} se libèrent")
+            await self.ecrire_dans_le_fil(evenement, texte, citer(attente), self.bouton_place())
 
     # ---- Évènement annulé ou déplacé ----
 
@@ -302,16 +329,17 @@ class Suivi:
             self.base.noter(evenement_id, rappel=rappel)  # cette annonce le remplace
         avant = ecrire_moment(*connu, evenement["fuseau"])
         inscrits = self.base.inscrits(evenement_id)
-        presents, attente = ([membre_id for membre_id, _ in inscrits[statut]] for statut in (PRESENT, ATTENTE))
+        presents, attente, incomplets = ([membre_id for membre_id, _ in inscrits[statut]] for statut in (PRESENT, ATTENTE, INCOMPLET))
         nom = "annulation" if annule else "horaire"
-        self.lancer(self.prevenir_en_prive(evenement, f"mp_{nom}", avant, presents, attente))
+        self.lancer(self.prevenir_en_prive(evenement, f"mp_{nom}", avant, presents, attente, incomplets))
         if evenement["fil"]:
             texte = self.texte(f"fil_{nom}", evenement, ancienne_date=avant)
-            await self.ecrire_dans_le_fil(evenement, texte, citer(presents + attente))
+            await self.ecrire_dans_le_fil(evenement, texte, citer(presents + attente + incomplets))
 
-    async def prevenir_en_prive(self, evenement, cle, avant, presents, attente):
-        for membre_id in presents + attente:
-            situation = "Tu restes inscrit" if membre_id in presents else "Tu restes en liste d'attente"
+    async def prevenir_en_prive(self, evenement, cle, avant, presents, attente, incomplets):
+        for membre_id in presents + attente + incomplets:
+            situation = ("Tu restes inscrit" if membre_id in presents else "Tu restes en liste d'attente" if membre_id in attente
+                         else "Il manque toujours ton rôle pour t'inscrire")
             await self.mp(membre_id, self.texte(cle, evenement, ancienne_date=avant, situation=situation))
             await asyncio.sleep(ENTRE_DEUX_MP)
 

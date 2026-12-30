@@ -3,9 +3,12 @@ import json
 import sqlite3
 import time
 
+import questions as q
+
 # « peut_etre » a existé : ces réponses restent dans la base mais ne comptent plus.
-PRESENT, ATTENTE, ABSENT = "present", "attente", "absent"
-STATUTS = (PRESENT, ATTENTE, ABSENT)
+# INCOMPLET : a répondu « présent », mais son rôle manque pour lui donner une place.
+PRESENT, ATTENTE, INCOMPLET, ABSENT = "present", "attente", "incomplet", "absent"
+STATUTS = (PRESENT, ATTENTE, INCOMPLET, ABSENT)
 DUREE = 3 * 3600  # pour les évènements d'avant l'heure de fin
 AVANCE_RAPPEL = 3600
 
@@ -35,7 +38,11 @@ CREATE TABLE IF NOT EXISTS evenements (
   accueil INTEGER NOT NULL DEFAULT 0,
   role_presente INTEGER NOT NULL DEFAULT 0,
   fuseau TEXT NOT NULL DEFAULT 'Europe/Brussels',
-  annonce TEXT
+  annonce TEXT,
+  questions TEXT NOT NULL DEFAULT '[]',
+  quotas TEXT NOT NULL DEFAULT '{}',
+  faction TEXT,
+  annoncees_roles TEXT NOT NULL DEFAULT '{}'
 );
 -- Une seule ligne par personne et par évènement.
 CREATE TABLE IF NOT EXISTS inscriptions (
@@ -45,6 +52,7 @@ CREATE TABLE IF NOT EXISTS inscriptions (
   nom TEXT NOT NULL DEFAULT '',
   rang INTEGER,
   attente INTEGER NOT NULL DEFAULT 0,
+  personnages TEXT NOT NULL DEFAULT '[]',
   PRIMARY KEY (evenement_id, membre_id)
 );
 -- Textes des messages changés par les admins d'un serveur sur le site, {clé: texte}. Gardés ici si le site ne répond pas.
@@ -71,7 +79,9 @@ CREATE TABLE IF NOT EXISTS roles_donnes (
 # accueil : 1 quand les organisateurs ont été inscrits d'office. role_presente : 1 quand le fil a présenté le rôle.
 # fuseau : celui du serveur, réglé sur le site, pour écrire les heures.
 # annonce : ce que les inscrits savent, « début/fin » ou « annule ». Différent de l'évènement : ils sont à prévenir.
-# attente : 1 pour un « présent » en liste d'attente.
+# questions, quotas ({rôle: places}) et faction : le paramétrage avancé, réglé sur le site. annoncees_roles : comme annoncees, par rôle.
+# attente : 1 pour un « présent » en liste d'attente, 2 s'il lui manque son rôle ; il se déduit des places de ses personnages.
+# personnages : ceux avec qui il vient, voir questions.py. Vide pour les inscriptions d'avant : il en a un.
 AJOUTS = {
     "evenements": {
         "a_envoyer": "INTEGER NOT NULL DEFAULT 1", "a_synchroniser": "INTEGER NOT NULL DEFAULT 1",
@@ -80,8 +90,11 @@ AJOUTS = {
         "annoncees": "INTEGER NOT NULL DEFAULT 0",
         "annule_le": "INTEGER", "organisateurs": "TEXT", "accueil": "INTEGER NOT NULL DEFAULT 0",
         "role_presente": "INTEGER NOT NULL DEFAULT 0", "fuseau": "TEXT NOT NULL DEFAULT 'Europe/Brussels'", "annonce": "TEXT",
+        "questions": "TEXT NOT NULL DEFAULT '[]'", "quotas": "TEXT NOT NULL DEFAULT '{}'", "faction": "TEXT",
+        "annoncees_roles": "TEXT NOT NULL DEFAULT '{}'",
     },
-    "inscriptions": {"nom": "TEXT NOT NULL DEFAULT ''", "rang": "INTEGER", "attente": "INTEGER NOT NULL DEFAULT 0"},
+    "inscriptions": {"nom": "TEXT NOT NULL DEFAULT ''", "rang": "INTEGER", "attente": "INTEGER NOT NULL DEFAULT 0",
+                     "personnages": "TEXT NOT NULL DEFAULT '[]'"},
 }
 
 
@@ -188,12 +201,18 @@ class Base:
         return True
 
     def reprendre_reglages(self, evenement, d):
-        """Reprend le maximum, l'image, le fuseau et le classement, qui ne se changent que sur le site."""
-        places, image, fuseau = d.get("places"), d.get("image"), d.get("fuseau") or evenement["fuseau"]
-        change = (evenement["places"], evenement["image"], evenement["fuseau"]) != (places, image, fuseau)
+        """Reprend le maximum, l'image, le fuseau, le paramétrage avancé et le classement, qui ne se changent que sur le site."""
+        reglages = {
+            "places": d.get("places"), "image": d.get("image"), "fuseau": d.get("fuseau") or evenement["fuseau"],
+            "faction": d.get("faction"), "questions": json.dumps(d.get("questions") or []), "quotas": json.dumps(d.get("quotas") or {}),
+        }
+        change = any(evenement[colonne] != valeur for colonne, valeur in reglages.items())
         if change:
-            self.db.execute("UPDATE evenements SET places = ?, image = ?, fuseau = ? WHERE id = ?",
-                            (places, image, fuseau, evenement["id"]))
+            self.noter(evenement["id"], **reglages)
+            # Sans places par rôle, plus besoin du rôle : ceux qui ne l'avaient pas donné sont placés.
+            if not d.get("quotas"):
+                for membre_id, _ in self.inscrits(evenement["id"])[INCOMPLET]:
+                    self.placer(evenement["id"], membre_id, self.personnages(evenement["id"])[membre_id])
         if d.get("organisateurs") is not None:
             self.noter(evenement["id"], organisateurs=json.dumps([(int(o["id"]), o["nom"]) for o in d["organisateurs"]]))
         ordre = d.get("ordre")
@@ -245,20 +264,107 @@ class Base:
         de nouveau quand il y a une place.
         """
         avant = self.statut(evenement_id, membre_id)
-        attente = 0
-        if statut == PRESENT and avant != PRESENT:
-            places = self.evenement(evenement_id)["places"]
-            attente = int(bool(places) and len(self.inscrits(evenement_id)[PRESENT]) >= places)
+        ligne = self.db.execute("SELECT personnages FROM inscriptions WHERE evenement_id = ? AND membre_id = ?",
+                                (evenement_id, membre_id)).fetchone()
         if avant == statut and not garder:
             self.db.execute("DELETE FROM inscriptions WHERE evenement_id = ? AND membre_id = ?", (evenement_id, membre_id))
-        elif avant != statut and not (avant == ATTENTE and attente):  # toujours complet : il garde sa place dans la file
-            self.db.execute(
-                "INSERT INTO inscriptions (evenement_id, membre_id, statut, nom, rang, attente) VALUES (?, ?, ?, ?, ?, ?)"
-                " ON CONFLICT (evenement_id, membre_id) DO UPDATE SET statut = excluded.statut, nom = excluded.nom,"
-                " rang = excluded.rang, attente = excluded.attente",
-                (evenement_id, membre_id, statut, nom, self.rang_suivant(), attente),
-            )
+        elif statut == PRESENT:
+            # Ses réponses données avant un « absent » sont reprises, sans leur place.
+            persos = self.personnages(evenement_id).get(membre_id) or [
+                {**p, "place": None} for p in json.loads(ligne["personnages"] if ligne else "[]")] or [{"place": None}]
+            self.placer(evenement_id, membre_id, persos, nom, reclamer=True)
+        elif avant != statut:
+            self.ecrire(evenement_id, membre_id, statut, nom, 0, json.loads(ligne["personnages"] if ligne else "[]"), self.rang_suivant())
         self.db.execute("UPDATE evenements SET a_synchroniser = 1 WHERE id = ?", (evenement_id,))
+
+    def ecrire(self, evenement_id, membre_id, statut, nom, attente, persos, rang):
+        """nom ou rang vide : l'ancien est gardé."""
+        self.db.execute(
+            "INSERT INTO inscriptions (evenement_id, membre_id, statut, nom, rang, attente, personnages) VALUES (?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT (evenement_id, membre_id) DO UPDATE SET statut = excluded.statut, nom = IIF(excluded.nom = '', nom, excluded.nom),"
+            " rang = IFNULL(excluded.rang, rang), attente = excluded.attente, personnages = excluded.personnages",
+            (evenement_id, membre_id, statut, nom, rang, attente, json.dumps(persos)))
+
+    # ---- Personnages et places : chaque personnage en prend une ----
+
+    def reglages(self, evenement_id):
+        """Le paramétrage avancé, avec le maximum : { places, questions, quotas, faction }."""
+        e = self.evenement(evenement_id)
+        return {"places": e["places"], "faction": e["faction"], "questions": json.loads(e["questions"]), "quotas": json.loads(e["quotas"])}
+
+    def personnages(self, evenement_id):
+        """{membre: [personnage…]} de ceux qui ont répondu « présent », dans l'ordre d'inscription."""
+        questions = self.reglages(evenement_id)["questions"]
+        resultat = {}
+        for ligne in self.db.execute("SELECT membre_id, attente, personnages FROM inscriptions"
+                                     " WHERE evenement_id = ? AND statut = 'present' ORDER BY rang", (evenement_id,)):
+            # Inscrit avant que le bot connaisse les personnages : il en a un.
+            persos = json.loads(ligne["personnages"]) or [{"place": not ligne["attente"]}]
+            resultat[ligne["membre_id"]] = [{**q.lire(questions, p), "place": p.get("place")} for p in persos]
+        return resultat
+
+    def placer(self, evenement_id, membre_id, persos, nom="", reclamer=False):
+        """Donne une place, ou une attente, aux personnages qui n'en ont pas encore, et enregistre le tout.
+
+        reclamer : cherche aussi une place à ceux qui attendaient. Une place prise n'est jamais retirée ici.
+        Avec des places par rôle, un personnage sans rôle n'a ni place ni attente.
+        """
+        r = self.reglages(evenement_id)
+        prises = [p.get("role") for i, siens in self.personnages(evenement_id).items() if i != membre_id for p in siens if p["place"]]
+        prises += [p.get("role") for p in persos if p["place"]]
+        for p in persos:
+            role = p.get("role")
+            if p["place"] or (p["place"] is False and not reclamer):
+                continue
+            if r["quotas"] and not role:
+                p["place"] = None
+                continue
+            maximum = r["quotas"].get(role) if r["quotas"] else r["places"]
+            p["place"] = maximum is None or (prises.count(role) if r["quotas"] else len(prises)) < maximum
+            if p["place"]:
+                prises.append(role)
+        places = [p["place"] for p in persos]
+        statut = PRESENT if True in places else ATTENTE if False in places else INCOMPLET
+        change = statut != self.statut(evenement_id, membre_id)
+        self.ecrire(evenement_id, membre_id, PRESENT, nom, (PRESENT, ATTENTE, INCOMPLET).index(statut), persos,
+                    self.rang_suivant() if change else None)
+
+    def noter_reponse(self, evenement_id, membre_id, numero, question, valeur):
+        """Enregistre un choix d'un inscrit pour son personnage n° numero, ou le nombre de ses personnages."""
+        r, persos = self.reglages(evenement_id), self.personnages(evenement_id)[membre_id]
+        if question == "nombre":
+            while len(persos) < valeur:
+                # Le plus souvent, tous les personnages d'un joueur sont de la même faction.
+                persos.append({"place": None, **({"faction": persos[0]["faction"]} if "faction" in persos[0] else {})})
+            # Avec moins de personnages, ceux qui n'ont pas de place partent d'abord.
+            gardes = sorted(range(len(persos)), key=lambda n: not persos[n]["place"])[:valeur]
+            persos = [p for n, p in enumerate(persos) if n in gardes]
+        else:
+            avant = persos[numero]
+            p = {**avant, question: valeur}
+            if question == "classe":
+                p.pop("specialisation", None)
+            p = {**q.lire(r["questions"], p), "place": avant["place"]}
+            if r["quotas"] and p.get("role") != avant.get("role"):
+                p["place"] = None  # sa place était celle de l'ancien rôle
+            persos[numero] = p
+        self.placer(evenement_id, membre_id, persos)
+        self.db.execute("UPDATE evenements SET a_synchroniser = 1 WHERE id = ?", (evenement_id,))
+
+    def places_libres(self, evenement_id):
+        """{rôle: (places libres, [membres qui l'attendent])}, s'il y a des personnes en attente. Le rôle est « » sans places par rôle."""
+        r, personnages = self.reglages(evenement_id), self.personnages(evenement_id)
+        tous = [(i, p) for i, siens in personnages.items() for p in siens]
+        resultat = {}
+        for role in q.ROLES if r["quotas"] else [""]:
+            du_role = [(i, p) for i, p in tous if not role or p.get("role") == role]
+            attente = [i for i, p in du_role if p["place"] is False]
+            maximum = r["quotas"].get(role) if role else r["places"]
+            if attente:
+                # Sans maximum, il y en a pour tous.
+                libres = len(attente) if not maximum and maximum != 0 else max(0, maximum - sum(bool(p["place"]) for _, p in du_role))
+                resultat[role] = (libres, list(dict.fromkeys(attente)))
+        return resultat
 
     def statut(self, evenement_id, membre_id):
         for statut, membres in self.inscrits(evenement_id).items():
@@ -310,7 +416,7 @@ class Base:
         """{statut: [(id, nom), …]}, dans l'ordre d'inscription."""
         resultat = {s: [] for s in STATUTS}
         for ligne in self.db.execute(
-            "SELECT membre_id, IIF(statut = 'present' AND attente, 'attente', statut) AS statut, nom"
+            "SELECT membre_id, IIF(statut = 'present' AND attente, IIF(attente = 2, 'incomplet', 'attente'), statut) AS statut, nom"
             " FROM inscriptions WHERE evenement_id = ? ORDER BY rang", (evenement_id,)
         ):
             if ligne["statut"] in resultat:

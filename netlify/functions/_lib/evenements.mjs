@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { codes, lire, nomFaction, SANS_AVANCE, tableau } from "./questions.mjs";
 import { rediger } from "./textes.mjs";
 
 export const MAX = { titre: 200, description: 2000, places: 500 };
@@ -52,10 +53,27 @@ export function classer(e, recus) {
   // Avant la version 3 du bot, la liste d'attente était faite des présents au-delà du maximum.
   const inscrits = recus.attente ? recus
     : { ...recus, present: recus.present.slice(0, e.places || undefined), attente: e.places ? recus.present.slice(e.places) : [] };
+  return completer(e, trier(e, inscrits));
+}
+
+function trier(e, inscrits) {
   if (!e.ordre || (inscrits.ordre || 0) >= e.ordre.numero) return inscrits;
   const position = new Map(e.ordre.ids.map((id, i) => [id, i]));
   const rang = ({ id }) => position.get(id) ?? position.size;
   return { ...inscrits, present: [...inscrits.present].sort((a, b) => rang(a) - rang(b)) };
+}
+
+// Ajoute les réponses aux questions, et « tableau » : ce que montrent les cartes (voir questions.mjs).
+function completer(e, inscrits) {
+  const reglages = { ...SANS_AVANCE, ...e, questions: e.questions || [] };
+  const avecPersonnages = (membres, place) => membres.map((m) => ({
+    ...m, personnages: (m.personnages || [{ place }]).map((p) => lire(reglages.questions, p)), // un ancien bot n'en envoie pas
+  }));
+  const complets = {
+    ...inscrits, incomplet: inscrits.incomplet || [],
+    present: avecPersonnages(inscrits.present, true), attente: avecPersonnages(inscrits.attente, false),
+  };
+  return { ...complets, tableau: tableau(reglages, complets) };
 }
 
 const REPONSES = [
@@ -66,32 +84,48 @@ const REPONSES = [
 const numero = (n) => (n === 10 ? "🔟" : [...String(n)].map((chiffre) => `${chiffre}\ufe0f\u20e3`).join(""));
 const longueur = (texte) => [...texte].length; // en caractères, comme Python
 
-function listeMembres(membres, limite = 1000, numeros = false) {
-  if (!membres.length) return "Personne";
-  let texte = "";
-  for (const [i, { id }] of membres.entries()) {
-    const ligne = `${numeros ? `${numero(i + 1)} ` : ""}<@${id}>\n`;
-    const suite = `et ${membres.length - i} de plus`;
-    if (longueur(texte) + longueur(ligne) + suite.length > limite) return texte + suite;
-    texte += ligne;
+// Les textes courts servent quand les complets (detail) ne tiennent pas tous.
+function listeMembres(lignes, limite = 1000, numeros = false) {
+  if (!lignes.length) return "Personne";
+  let coupee;
+  for (const version of ["detail", "court"]) {
+    let texte = "";
+    coupee = null;
+    for (const [i, l] of lignes.entries()) {
+      const ligne = `${`${numeros ? `${numero(i + 1)} ` : ""}<@${l.id}> ${l[version] || ""}`.trimEnd()}\n`;
+      const suite = `et ${lignes.length - i} de plus`;
+      if (longueur(texte) + longueur(ligne) + suite.length > limite) { coupee = texte + suite; break; }
+      texte += ligne;
+    }
+    if (coupee === null) return texte.trimEnd();
   }
-  return texte.trimEnd();
+  return coupee;
 }
 
-function champsReponses({ places }, { present, attente, absent }) {
-  const compte = places ? `${present.length}/${places}` : present.length;
+function champsReponses({ titre, description, questions, faction }, { tableau: t, incomplet, absent }, aide) {
+  const avecQuestions = !!questions?.length;
+  // Un message entier ne peut pas dépasser 6000 caractères : la liste d'attente est plus courte, et les absents aussi quand il y a des questions.
+  const reste = 3600 - longueur(titre) - longueur(description || "") - longueur(aide);
+  const parRole = (g) => Math.min(950, Math.floor(reste * (g.nom.includes("DPS") ? 0.4 : 0.2)));
   return [
-    { name: `✅ Présent (${compte})`, value: listeMembres(present, 1000, true), inline: true },
-    // Plus court : un message entier ne peut pas dépasser 6000 caractères.
-    ...(attente.length ? [{ name: `⏳ Liste d'attente (${attente.length})`, value: listeMembres(attente, 400, true), inline: true }] : []),
-    { name: `❌ Absent (${absent.length})`, value: listeMembres(absent), inline: true },
+    ...(faction ? [{ name: "Faction", value: `${nomFaction(faction)} uniquement`, inline: false }] : []),
+    ...(t.roles
+      ? [{ name: `✅ Présent (${t.compte})`, value: t.bilan, inline: false },
+        ...t.roles.map((g) => ({ name: `${g.nom} (${g.compte})`, value: listeMembres(g.lignes, parRole(g), true), inline: true }))]
+      // Avec des réponses, les lignes sont longues : toute la largeur leur est donnée.
+      : [{ name: `✅ Présent (${t.compte})`, value: listeMembres(t.present, avecQuestions ? 950 : 1000, true), inline: !avecQuestions }]),
+    ...(t.attente.lignes.length ? [{ name: `${t.attente.nom} (${t.attente.compte})`, value: listeMembres(t.attente.lignes, 400, true), inline: true }] : []),
+    ...(incomplet.length ? [{ name: `📝 Rôle à choisir (${incomplet.length})`, value: listeMembres(incomplet, 200), inline: true }] : []),
+    { name: `❌ Absent (${absent.length})`, value: listeMembres(absent, avecQuestions ? 400 : 1000), inline: true },
   ];
 }
 
 // Le message Discord d'un évènement, avec les réglages de son serveur (reglagesMessages dans textes-store.mjs). Même contenu que fabriquer_embed() dans bot/bot.py, qui le met ensuite à jour,
 // et mêmes custom_id que ses boutons : c'est le bot qui reçoit les clics.
+// inscrits : ceux que renvoie classer().
 export function messageEvenement(e, inscrits) {
   const annule = e.etat === "annule";
+  const aide = rediger("evenement_aide", e.textes || {});
   return {
     allowed_mentions: { parse: [] },
     embeds: [{
@@ -100,16 +134,21 @@ export function messageEvenement(e, inscrits) {
       color: annule ? 0x607d8b : 0xf0803c,
       fields: [
         { name: "Quand", value: ecrireMoment(e), inline: false },
-        ...champsReponses(e, inscrits),
+        ...champsReponses(e, inscrits, aide),
       ],
       ...(e.image && { image: { url: e.image } }),
-      footer: { text: annule ? "Cet évènement est annulé." : rediger("evenement_aide", e.textes || {}) },
+      footer: { text: annule ? "Cet évènement est annulé." : aide },
     }],
     components: annule ? [] : [{
       type: 1,
-      components: REPONSES.map(([statut, emoji, label, style]) => ({
-        type: 2, style, label, emoji: { name: emoji }, custom_id: `inscription:${statut}`,
-      })),
+      components: [
+        ...REPONSES.map(([statut, emoji, label, style]) => ({
+          type: 2, style, label, emoji: { name: emoji }, custom_id: `inscription:${statut}`,
+        })),
+        // Un ancien bot ne répondrait pas à ce bouton ; le nouveau l'ajoute à son premier démarrage.
+        ...(e.questions?.length && e.botQuestions !== false
+          ? [{ type: 2, style: 2, label: "Mes réponses", emoji: { name: "📝" }, custom_id: `reponses:${codes(e.questions)}` }] : []),
+      ],
     }],
   };
 }

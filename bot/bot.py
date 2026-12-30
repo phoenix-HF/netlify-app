@@ -12,8 +12,10 @@ import discord
 from discord import app_commands
 from discord.ext import tasks
 
-from base import ABSENT, ATTENTE, PRESENT, Base
+import questions as q
+from base import ABSENT, ATTENTE, INCOMPLET, PRESENT, Base
 from dates import FUSEAU, lire_fin, lire_moment, zone
+from formulaire import BoutonReponses, Question, bouton_reponses, demander, dire
 from site_web import Site
 from suivi import Suivi, moment
 from textes import rediger
@@ -43,22 +45,31 @@ def numero(n):
     return "🔟" if n == 10 else "".join(f"{chiffre}\ufe0f\u20e3" for chiffre in str(n))
 
 
-def liste_membres(ids, limite=1000, numeros=False):
-    """Mentions des membres, coupées pour tenir dans un champ Discord (1024 caractères)."""
-    if not ids:
+def liste_membres(lignes, limite=1000, numeros=False):
+    """Mentions des membres, coupées pour tenir dans un champ Discord (1024 caractères).
+
+    lignes : [(id, texte complet, texte court)]. Les textes courts servent quand les complets ne tiennent pas tous.
+    """
+    if not lignes:
         return "Personne"
-    texte = ""
-    for i, membre_id in enumerate(ids):
-        ligne = (f"{numero(i + 1)} " if numeros else "") + f"<@{membre_id}>\n"
-        suite = f"et {len(ids) - i} de plus"
-        if len(texte) + len(ligne) + len(suite) > limite:
-            return texte + suite
-        texte += ligne
-    return texte.rstrip()
+    for version in (1, 2):
+        texte = ""
+        for i, ligne in enumerate(lignes):
+            ajout = (f"{numero(i + 1)} " if numeros else "") + f"<@{ligne[0]}> {ligne[version]}".rstrip() + "\n"
+            suite = f"et {len(lignes) - i} de plus"
+            if len(texte) + len(ajout) + len(suite) > limite:
+                break
+            texte += ajout
+        else:
+            return texte.rstrip()
+    return texte + suite
 
 
-def fabriquer_embed(evenement, inscrits, textes=None):
-    """textes : ceux du serveur. Même message que messageEvenement() dans netlify/functions/_lib/evenements.mjs."""
+SANS_REGLAGE = {"questions": [], "quotas": {}, "faction": None}
+
+
+def fabriquer_embed(evenement, inscrits, textes=None, reglages=None, personnages=None):
+    """textes : ceux du serveur. reglages et personnages : voir tableau() dans questions.py. Même message que messageEvenement() dans netlify/functions/_lib/evenements.mjs."""
     etat = evenement["etat"]
     prefixe = {"annule": "[Annulé] ", "commence": ""}.get(etat, "")
     couleur = discord.Color.from_str("#f0803c") if etat == "ouvert" else discord.Color.dark_grey()
@@ -66,17 +77,35 @@ def fabriquer_embed(evenement, inscrits, textes=None):
         title=prefixe + evenement["titre"], description=evenement["description"] or None, color=couleur
     )
     embed.add_field(name="Quand", value=moment(evenement), inline=False)
+    reglages = {**(reglages or SANS_REGLAGE), "places": evenement["places"]}
     ids = {statut: [membre_id for membre_id, _ in membres] for statut, membres in inscrits.items()}
-    compte = f"{len(ids[PRESENT])}/{evenement['places']}" if evenement["places"] else len(ids[PRESENT])
-    embed.add_field(name=f"✅ Présent ({compte})", value=liste_membres(ids[PRESENT], numeros=True))
-    if ids[ATTENTE]:
-        # Plus court : un message entier ne peut pas dépasser 6000 caractères.
-        embed.add_field(name=f"⏳ Liste d'attente ({len(ids[ATTENTE])})", value=liste_membres(ids[ATTENTE], 400, True))
-    embed.add_field(name=f"❌ Absent ({len(ids[ABSENT])})", value=liste_membres(ids[ABSENT]))
+    if personnages is None:
+        personnages = {i: [{"place": statut == PRESENT}] for statut in (PRESENT, ATTENTE) for i in ids[statut]}
+    t = q.tableau(reglages, ids, personnages)
+    aide = rediger("evenement_aide", textes or {}, {})
+    if reglages["faction"]:
+        embed.add_field(name="Faction", value=f"{q.FACTIONS[reglages['faction']]['nom']} uniquement", inline=False)
+    # Un message entier ne peut pas dépasser 6000 caractères : la liste d'attente est plus courte, et les absents aussi quand il y a des questions.
+    if t["roles"] is None:
+        # Avec des réponses, les lignes sont longues : toute la largeur leur est donnée.
+        embed.add_field(name=f"✅ Présent ({t['compte']})", value=liste_membres(t["present"], 950 if reglages["questions"] else 1000, True),
+                        inline=not reglages["questions"])
+    else:
+        embed.add_field(name=f"✅ Présent ({t['compte']})", value=t["bilan"], inline=False)
+        reste = 3600 - len(evenement["titre"]) - len(evenement["description"]) - len(aide)
+        for groupe in t["roles"]:
+            part = 0.4 if "DPS" in groupe["nom"] else 0.2
+            embed.add_field(name=f"{groupe['nom']} ({groupe['compte']})", value=liste_membres(groupe["lignes"], min(950, int(reste * part)), True))
+    if t["attente"]["lignes"]:
+        embed.add_field(name=f"{t['attente']['nom']} ({t['attente']['compte']})", value=liste_membres(t["attente"]["lignes"], 400, True))
+    if ids.get(INCOMPLET):
+        embed.add_field(name=f"📝 Rôle à choisir ({len(ids[INCOMPLET])})", value=liste_membres([(i, "", "") for i in ids[INCOMPLET]], 200))
+    embed.add_field(name=f"❌ Absent ({len(ids[ABSENT])})",
+                    value=liste_membres([(i, "", "") for i in ids[ABSENT]], 400 if reglages["questions"] else 1000))
     if evenement["image"]:
         embed.set_image(url=evenement["image"])
     embed.set_footer(text={
-        "ouvert": rediger("evenement_aide", textes or {}, {}),
+        "ouvert": aide,
         "commence": "Les inscriptions sont fermées.",
         "annule": "Cet évènement est annulé.",
     }[etat])
@@ -88,15 +117,23 @@ def signature(embed):
     return (embed.title, embed.description or "", embed.footer.text, embed.image.url, tuple((c.name, c.value) for c in embed.fields))
 
 
+def codes_vus(message):
+    """Les questions annoncées par le bouton « Mes réponses » d'un message, « » sans ce bouton."""
+    cles = [bouton.custom_id or "" for rangee in message.components for bouton in rangee.children]
+    return next((cle.split(":")[1] for cle in cles if cle.startswith("reponses:")), "")
+
+
 class Inscription(discord.ui.View):
     """Boutons sous un évènement. Sans délai, ils marchent encore après un redémarrage."""
 
-    def __init__(self):
+    def __init__(self, questions=()):
         super().__init__(timeout=None)
         for statut, (emoji, nom, style) in REPONSES.items():
             bouton = discord.ui.Button(label=nom, emoji=emoji, style=style, custom_id=f"inscription:{statut}")
             bouton.callback = self.repondre(statut)
             self.add_item(bouton)
+        if questions:
+            self.add_item(BoutonReponses(q.codes(questions)))
 
     @staticmethod
     def repondre(statut):
@@ -131,9 +168,13 @@ async def enregistrer(interaction, message_id, statut, garder=False):
         return await dire(interaction, "Les inscriptions sont fermées.")
     numero, membre = evenement["id"], interaction.user
     avant = bot.base.statut(numero, membre.id)
+    questions = bot.base.reglages(numero)["questions"]
     bot.base.repondre(numero, membre.id, statut, membre.display_name, garder)
     apres, place = bot.base.statut(numero, membre.id), bot.attente(numero, membre.id)
     bot.suivi.confirmer(interaction, numero, avant)
+    if questions and apres in (PRESENT, ATTENTE, INCOMPLET):
+        await demander(interaction, numero)  # avant le reste, qui attend Discord et le site
+        return await bot.rafraichir(numero)
     await bot.rafraichir(numero)
     if apres == ATTENTE:
         await dire(interaction, f"C'est {'toujours ' if avant == ATTENTE else ''}complet : tu es en liste d'attente, à la place {place}."
@@ -150,7 +191,7 @@ class Bot(discord.Client):
         super().__init__(intents=intents, allowed_mentions=discord.AllowedMentions.none())
         self.base = base
         self.site = site
-        self.suivi = Suivi(self, Invitation)
+        self.suivi = Suivi(self, Invitation, bouton_reponses)
         self.tree = app_commands.CommandTree(self)
         self.tree.add_command(Evenement(self))
         self.a_rafraichir = set()
@@ -160,6 +201,7 @@ class Bot(discord.Client):
     async def setup_hook(self):
         self.add_view(Inscription())
         self.add_view(Invitation())
+        self.add_dynamic_items(BoutonReponses, Question)
         await self.tree.sync()
         self.chaque_minute.start()
 
@@ -184,7 +226,7 @@ class Bot(discord.Client):
         return bool(evenement) and evenement["etat"] == "ouvert" and evenement["debut"] > time.time()
 
     def attente(self, evenement_id, membre_id):
-        """Place du membre dans la liste d'attente, ou 0 s'il n'y est pas."""
+        """Place du membre dans la liste d'attente, tous rôles compris, ou 0 s'il n'y est pas."""
         ids = [i for i, _ in self.base.inscrits(evenement_id)[ATTENTE]]
         return ids.index(membre_id) + 1 if membre_id in ids else 0
 
@@ -193,7 +235,9 @@ class Bot(discord.Client):
         return salon.get_partial_message(evenement["message_id"]) if salon else None
 
     def embed(self, evenement):
-        return fabriquer_embed(evenement, self.base.inscrits(evenement["id"]), self.base.textes(evenement["serveur_id"]))
+        numero = evenement["id"]
+        return fabriquer_embed(evenement, self.base.inscrits(numero), self.base.textes(evenement["serveur_id"]),
+                               self.base.reglages(numero), self.base.personnages(numero))
 
     async def rafraichir(self, evenement_id):
         """Met à jour le message, puis le site. Des réponses simultanées ne donnent qu'une modification, la plus récente."""
@@ -209,8 +253,9 @@ class Bot(discord.Client):
                 if message:
                     embed = self.embed(evenement)
                     self.vus[evenement_id].append(signature(embed))
+                    vue = Inscription(self.base.reglages(evenement_id)["questions"]) if evenement["etat"] == "ouvert" else None
                     try:
-                        await message.edit(embed=embed, view=Inscription() if evenement["etat"] == "ouvert" else None)
+                        await message.edit(embed=embed, view=vue)
                     except discord.NotFound:
                         if evenement["etat"] == "ouvert":
                             self.base.changer_etat(evenement_id, "annule")
@@ -228,7 +273,7 @@ class Bot(discord.Client):
         """Envoie l'évènement et ses inscrits au site. Renvoie True si le site avait des changements."""
         evenement = self.base.evenement(evenement_id)
         self.base.marquer(evenement_id, 0, 0)
-        definition = await self.site.envoyer(evenement, self.base.inscrits(evenement_id))
+        definition = await self.site.envoyer(evenement, self.base.inscrits(evenement_id), self.base.personnages(evenement_id))
         if definition is None:
             # À refaire plus tard, sans oublier un changement arrivé pendant l'envoi.
             a_envoyer = evenement["a_envoyer"] or self.base.evenement(evenement_id)["a_envoyer"]
@@ -277,7 +322,8 @@ class Bot(discord.Client):
             return
         vue = signature(payload.message.embeds[0])
         attendue = signature(self.embed(evenement))
-        if vue == attendue:
+        # Un changement de questions peut ne se voir que dans le bouton « Mes réponses ».
+        if vue == attendue and codes_vus(payload.message) == q.codes(self.base.reglages(evenement["id"])["questions"]):
             return
         # Un contenu déjà vu est une ancienne modification du bot, ou un retour en arrière fait sur le site.
         # Le message n'est alors refait que si le site a vraiment changé, pour ne jamais tourner en boucle.
@@ -452,14 +498,6 @@ class Evenement(app_commands.Group):
     async def on_error(self, interaction, error):
         log.error("Commande en erreur", exc_info=error)
         await dire(interaction, "Quelque chose n'a pas marché. Le détail est dans le journal du bot.")
-
-
-async def dire(interaction, texte):
-    """Répond à la personne seule, que la commande ait déjà reçu une réponse ou non."""
-    if interaction.response.is_done():
-        await interaction.followup.send(texte, ephemeral=True)
-    else:
-        await interaction.response.send_message(texte, ephemeral=True)
 
 
 def main():

@@ -461,3 +461,21 @@ button.organisateur:hover { background: #5865f233; }
 .apercu-vide { display: grid; place-content: center; height: 5rem; margin-top: .4rem; border-radius: 4px; background: #80848e33; color: #b5bac1; font-size: .85rem; }
 @media (max-width: 1050px) { #messages-editeur { grid-template-columns: minmax(0, 1fr); } .messages-apercu { position: static; } }
 @media (max-width: 800px) { .messages { grid-template-columns: minmax(0, 1fr); } }
+
+/* Paramétrage avancé d'un évènement */
+.avance summary { cursor: pointer; font-weight: 600; }
+.avance[open] summary { margin-bottom: .75rem; }
+.avance fieldset { display: grid; gap: .5rem; }
+.avance fieldset + fieldset { margin-top: .75rem; }
+.avance fieldset p { margin: 0; }
+.avance input:disabled, .formulaire input[name="places"]:disabled { opacity: .6; }
+.places-role { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; }
+.places-role label, .avance .faction { display: grid; gap: .3rem; font-size: .9rem; font-weight: 600; }
+.places-role input { box-sizing: border-box; width: 100%; }
+.inscrit .detail { flex: 1.5; min-width: 0; overflow-wrap: anywhere; }
+.inscrit .detail:empty { display: none; }
+.reponses .lignes { white-space: pre-line; }
+@media (max-width: 600px) {
+  .inscrit { flex-wrap: wrap; }
+  .inscrit .detail { order: 1; flex-basis: 100%; }
+}

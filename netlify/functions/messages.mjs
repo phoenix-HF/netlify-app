@@ -56,8 +56,8 @@ export default async (req, context) => {
   if (!e || !(await peutEcrire(user, e))) return json({ error: "evenement_introuvable" }, 404);
   const inscrits = classer(e, await getInscrits(serveur, message));
   if (req.method === "GET") {
-    const { salon, titre, debut, fin, etat, places } = e;
-    return json({ evenement: { serveur, message, salon, titre, debut, fin, etat, places, inscrits } });
+    const { salon, titre, debut, fin, etat, places, questions = [], quotas = null, faction = null } = e;
+    return json({ evenement: { serveur, message, salon, titre, debut, fin, etat, places, questions, quotas, faction, inscrits } });
   }
   if (req.method !== "POST") return json({ error: "methode" }, 405);
   // Un autre site ne peut pas envoyer de JSON sans pré-vérification CORS.
@@ -79,7 +79,7 @@ export default async (req, context) => {
   for (const [i, id] of [...new Set(ids)].entries()) {
     const enAttente = inscrits.attente.some((m) => m.id === id);
     // Seulement des inscrits : ce bouton n'écrit pas à n'importe qui.
-    if (!enAttente && !inscrits.present.some((m) => m.id === id)) { echecs.push({ id, raison: "parti" }); continue; }
+    if (!enAttente && ![...inscrits.present, ...inscrits.incomplet].some((m) => m.id === id)) { echecs.push({ id, raison: "parti" }); continue; }
     if (ralentir) { echecs.push({ id, raison: "attente" }); continue; }
     if (i) await new Promise((suite) => setTimeout(suite, PAUSE_MS));
     const raison = await envoyerMp(id, composer({ type, texte }, aEcrire, user, enAttente));
