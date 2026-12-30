@@ -3,40 +3,10 @@
 import { $, afficher, api, erreur, serveur, texteErreur, user } from "/common.js";
 import { estIcone, nomElement, pourcentage, remplirImage } from "/collections.js";
 import { EXTENSIONS } from "/extensions.js";
+import { mettreEnForme } from "/mise-en-forme.js";
+import { ORIGINE_ELEMENT, ORIGINE_HAUT_FAIT, TYPES, VARIABLES_ELEMENT, VARIABLES_HAUT_FAIT } from "/partage-modeles.js";
+import { remplacer } from "/textes-commun.js";
 
-// Les hauts faits ont leurs propres variables, donc leur propre message de base.
-const ORIGINE_ELEMENT = {
-  texte: "Partagé par {pseudo}",
-  titre: "{nom}",
-  message: `**Type :** {type}
-**Moyen d'obtention :** {source}
-**Détail :** {detail}
-**Extension :** {extension}
-
-📊 **{taux}** des joueurs de {serveur} l'ont ({possesseurs} sur {joueurs})`,
-  image: true,
-};
-const ORIGINE_HAUT_FAIT = {
-  texte: "Partagé par {pseudo}",
-  titre: "{nom}",
-  message: `{description}
-
-**Catégorie :** {categorie}
-**Points :** {points}
-**Récompense :** {recompense}
-
-📊 **{taux}** des joueurs de {serveur} l'ont ({possesseurs} sur {joueurs})`,
-  image: true,
-};
-const TYPES = { mounts: "Monture", pets: "Mascotte", toys: "Jouet", decor: "Décoration", achievements: "Haut fait" };
-const VARIABLES_COMMUNES = {
-  taux: "Taux d'obtention", possesseurs: "Joueurs qui l'ont", joueurs: "Joueurs comptés",
-  serveur: "Serveur", pseudo: "Mon pseudo", lien: "Lien de la fiche",
-};
-const VARIABLES_ELEMENT = { nom: "Nom", type: "Type", source: "Moyen d'obtention", detail: "Détail", extension: "Extension", ...VARIABLES_COMMUNES };
-const VARIABLES_HAUT_FAIT = {
-  nom: "Nom", type: "Type", description: "Description", categorie: "Catégorie", points: "Points", recompense: "Récompense", ...VARIABLES_COMMUNES,
-};
 const estHautFait = () => element.type === "achievements";
 const origine = () => (estHautFait() ? ORIGINE_HAUT_FAIT : ORIGINE_ELEMENT);
 
@@ -113,50 +83,9 @@ function calculerValeurs({ item, type, source, taux }) {
   };
 }
 
-// Remplace les {variables}. Une ligne dont une variable est vide disparaît : pas de « Détail : » sans rien derrière.
-function remplacer(modele) {
-  return modele.split("\n").map((ligne) => {
-    let vide = false;
-    const texte = ligne.replace(/\{(\w+)\}/g, (tout, nom) => {
-      const cle = nom.toLowerCase();
-      if (!Object.hasOwn(valeurs, cle)) return tout;
-      if (!valeurs[cle]) vide = true;
-      return valeurs[cle];
-    });
-    return vide ? null : texte;
-  }).filter((ligne) => ligne !== null).join("\n").replace(/\n{3,}/g, "\n\n").trim();
-}
-
-// Mise en forme courante de Discord, pour l'aperçu. Tout passe par textContent, jamais par du HTML.
-const C = "((?:\\\\.|[^\\\\])+?)"; // contenu, en sautant les caractères précédés d'un \
-const STYLES = new RegExp([
-  "\\\\([\\\\*_~`|])", `\\*\\*${C}\\*\\*`, `__${C}__`, `~~${C}~~`, `\\*${C}\\*`, `(?<!\\w)_${C}_(?!\\w)`,
-  "`([^`]+)`", "\\[([^\\]]+)\\]\\((https?://[^\\s)]+)\\)", "(https?://[^\\s<]+)",
-].join("|"), "s");
-function mettreEnForme(texte) {
-  const noeuds = [];
-  let reste = texte;
-  for (let m; (m = STYLES.exec(reste)); reste = reste.slice(m.index + m[0].length)) {
-    noeuds.push(reste.slice(0, m.index));
-    const [, echappe, gras, souligne, barre, ital1, ital2, code, lien, adresse, url] = m;
-    if (echappe) { noeuds.push(echappe); continue; }
-    const balise = gras ? "strong" : souligne ? "u" : barre ? "s" : ital1 || ital2 ? "em" : code ? "code" : "a";
-    const el = document.createElement(balise);
-    if (balise === "a") {
-      el.href = adresse || url;
-      el.target = "_blank";
-      el.rel = "noopener";
-    }
-    if (code || url) el.textContent = code || url;
-    else el.append(...mettreEnForme(gras || souligne || barre || ital1 || ital2 || lien));
-    noeuds.push(el);
-  }
-  return [...noeuds, reste];
-}
-
 function montrerApercu() {
   for (const nom of CHAMPS) {
-    const texte = remplacer(champ(nom).value);
+    const texte = remplacer(champ(nom).value, valeurs);
     $(`apercu-${nom}`).replaceChildren(...mettreEnForme(texte));
     $(`apercu-${nom}`).hidden = !texte;
   }
@@ -207,7 +136,7 @@ $("partage-formulaire").addEventListener("submit", async (e) => {
   $("partage-envoyer").disabled = true;
   etat("");
   try {
-    const textes = Object.fromEntries(Object.entries(lireChamps()).map(([nom, modele]) => [nom, remplacer(modele)]));
+    const textes = Object.fromEntries(Object.entries(lireChamps()).map(([nom, modele]) => [nom, remplacer(modele, valeurs)]));
     await api(`/api/partage/${serveur.id}`, {
       method: "POST",
       body: {

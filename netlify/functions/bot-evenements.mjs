@@ -1,5 +1,6 @@
 import { estId, estLeBot, MAX } from "./_lib/evenements.mjs";
 import { getFuseau } from "./_lib/fuseaux.mjs";
+import { reglagesMessages } from "./_lib/textes-store.mjs";
 import { salonsDuBot } from "./_lib/discord.mjs";
 import { suivreOnglet } from "./_lib/onglet-discord.mjs";
 import { getEvenement, listEvenements, saveEvenement, saveInscrits, saveVersionBot, VIDE } from "./_lib/evenements-store.mjs";
@@ -13,8 +14,8 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { "C
 // PUT /api/bot/evenements/:serveur/:message   { evenement, prioritaire, inscrits, ordre } enregistre les inscrits, et renvoie
 //     l'évènement du site. Celui du bot ne le remplace que s'il est prioritaire (changé dans Discord) ou inconnu ici.
 //     Le maximum, l'image, le classement et l'affichage dans l'onglet « Évènements » ne viennent que du site : le bot ne les change jamais.
-// Chaque évènement renvoyé porte aussi le fuseau de son serveur.
-const avecFuseau = async (e) => ({ ...e, fuseau: await getFuseau(e.serveur) });
+// Chaque évènement renvoyé porte aussi le fuseau et les textes changés de son serveur.
+const avecReglages = async (e) => ({ ...e, ...(await reglagesMessages(e.serveur)) });
 
 export default async (req, context) => {
   if (!estLeBot(req)) return json({ error: "bot_inconnu" }, 401);
@@ -23,13 +24,13 @@ export default async (req, context) => {
 
   if (!serveur) {
     if (req.method !== "GET") return json({ error: "methode" }, 405);
-    return json({ evenements: await Promise.all((await listEvenements()).filter((e) => e.etat === "ouvert").map(avecFuseau)) });
+    return json({ evenements: await Promise.all((await listEvenements()).filter((e) => e.etat === "ouvert").map(avecReglages)) });
   }
   if (estId(serveur) && !message) return req.method === "GET" ? json({ fuseau: await getFuseau(serveur) }) : json({ error: "methode" }, 405);
   if (!estId(serveur) || !estId(message)) return json({ error: "evenement_introuvable" }, 404);
 
   let evenement = await getEvenement(serveur, message);
-  if (req.method === "GET") return evenement ? json({ evenement: await avecFuseau(evenement) }) : json({ error: "evenement_introuvable" }, 404);
+  if (req.method === "GET") return evenement ? json({ evenement: await avecReglages(evenement) }) : json({ error: "evenement_introuvable" }, 404);
   if (req.method !== "PUT") return json({ error: "methode" }, 405);
 
   const body = (await req.json().catch(() => null)) || {};
@@ -59,7 +60,7 @@ export default async (req, context) => {
   }
   await saveInscrits(serveur, message, inscrits);
   await suivreOnglet(evenement);
-  return json({ evenement: await avecFuseau(evenement) });
+  return json({ evenement: await avecReglages(evenement) });
 };
 
 export const config = { path: ["/api/bot/evenements", "/api/bot/evenements/:serveur", "/api/bot/evenements/:serveur/:message"] };

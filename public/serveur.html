@@ -40,6 +40,7 @@
         <button role="tab" type="button" data-onglet="general">Général</button>
         <button role="tab" type="button" data-onglet="canaux">Canaux</button>
         <button role="tab" type="button" data-onglet="roles">Rôles</button>
+        <button role="tab" type="button" data-onglet="messages">Messages</button>
       </div>
       <div id="panneau-general" hidden>
         <section id="fuseau" class="card" hidden>
@@ -98,6 +99,17 @@
             <div id="roles" class="roles"></div>
             <button class="btn discord petit" type="submit">Enregistrer</button>
           </form>
+        </section>
+      </div>
+      <div id="panneau-messages" hidden>
+        <section class="card">
+          <h2>Messages du bot</h2>
+          <p class="muted petit">Choisis un message pour changer son texte. Les changements valent pour tout le serveur, à partir du prochain envoi.</p>
+          <p id="messages-bot" class="info petit encart-bot" hidden></p>
+          <div class="messages">
+            <nav id="messages-liste" class="messages-liste" aria-label="Messages"></nav>
+            <form id="messages-editeur" class="formulaire" hidden></form>
+          </div>
         </section>
       </div>
     </section>

@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { rediger } from "./textes.mjs";
 
 export const MAX = { titre: 200, description: 2000, places: 500 };
 export const estId = (v) => typeof v === "string" && /^\d{15,20}$/.test(v);
@@ -24,14 +25,17 @@ const horloge = (timeZone) => new Intl.DateTimeFormat("en-GB", {
 });
 // « mercredi 30 décembre 2026, de 17 h 00 à 20 h 00 », à l'heure du serveur (_lib/fuseaux.mjs). En toutes lettres : Discord affiche ses propres
 // horodatages dans la langue de chaque lecteur. Même texte que ecrire_moment() dans bot/dates.py.
+const lireHorloge = (s, fuseau) => Object.fromEntries(horloge(fuseau).formatToParts(s * 1000).map((p) => [p.type, p.value]));
+export function ecrireHeure(s, fuseau) {
+  const { hour, minute } = lireHorloge(s, fuseau);
+  return `${hour} h ${minute}`;
+}
 export function ecrireMoment({ debut, fin, fuseau }) {
-  const format = horloge(fuseau);
-  const lire = (s) => Object.fromEntries(format.formatToParts(s * 1000).map((p) => [p.type, p.value]));
-  const d = lire(debut);
-  const heure = ({ hour, minute }) => `${hour} h ${minute}`;
+  const d = lireHorloge(debut, fuseau);
   const semaine = new Date(Date.UTC(d.year, d.month - 1, d.day)).getUTCDay();
   const jour = `${JOURS[semaine]} ${Number(d.day) === 1 ? "1er" : Number(d.day)} ${MOIS[d.month - 1]} ${d.year}`;
-  return fin ? `${jour}, de ${heure(d)} à ${heure(lire(fin))}` : `${jour} à ${heure(d)}`;
+  const heure = ecrireHeure(debut, fuseau);
+  return fin ? `${jour}, de ${heure} à ${ecrireHeure(fin, fuseau)}` : `${jour} à ${heure}`;
 }
 
 // Le bot et le site ont le même jeton Discord : chacun en tire cette clé, le jeton n'est jamais envoyé.
@@ -84,7 +88,7 @@ function champsReponses({ places }, { present, attente, absent }) {
   ];
 }
 
-// Le message Discord d'un évènement, avec le fuseau de son serveur dans e.fuseau. Même contenu que fabriquer_embed() dans bot/bot.py, qui le met ensuite à jour,
+// Le message Discord d'un évènement, avec les réglages de son serveur (reglagesMessages dans textes-store.mjs). Même contenu que fabriquer_embed() dans bot/bot.py, qui le met ensuite à jour,
 // et mêmes custom_id que ses boutons : c'est le bot qui reçoit les clics.
 export function messageEvenement(e, inscrits) {
   const annule = e.etat === "annule";
@@ -99,7 +103,7 @@ export function messageEvenement(e, inscrits) {
         ...champsReponses(e, inscrits),
       ],
       ...(e.image && { image: { url: e.image } }),
-      footer: { text: annule ? "Cet évènement est annulé." : "Choisis deux fois la même réponse pour la retirer." },
+      footer: { text: annule ? "Cet évènement est annulé." : rediger("evenement_aide", e.textes || {}) },
     }],
     components: annule ? [] : [{
       type: 1,

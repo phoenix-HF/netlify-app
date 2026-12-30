@@ -22,6 +22,7 @@ Les évènements se créent aussi sur la page **Évènements** du site. Les deux
 - **Rappel** : une heure avant, le bot mentionne le rôle dans le fil et écrit à chaque présent. Un évènement publié moins d'une heure avant n'a pas de rappel.
 - **Annulation ou changement d'horaire** : le bot mentionne les présents et la liste d'attente dans le fil, et leur écrit en privé, avec l'ancien et le nouvel horaire. Un changement de date part après 30 secondes, pour laisser le temps de corriger une erreur. Le nom du fil et le rappel suivent la nouvelle date.
 - **Messages privés** : le bot confirme chaque réponse et chaque changement, quelques secondes après le clic. Si un membre bloque les messages privés, la confirmation s'affiche pour lui seul dans le salon.
+- **Textes** : les admins changent ces messages sur le site, dans **Gérer le serveur > Messages**. Le bot en garde une copie, pour quand le site ne répond pas.
 
 Le bot a besoin de « Gérer les rôles », « Créer des fils publics » et « Envoyer des messages dans les fils » : rouvre son lien d'invitation (étape 5). Si le salon des évènements a ses propres permissions, vérifie qu'elles ne lui refusent pas les fils. Sans ces permissions, les inscriptions et les messages privés marchent quand même.
 

@@ -8,6 +8,7 @@ import discord
 
 from base import ATTENTE, PRESENT, fin_de, rappel_inutile
 from dates import dans_combien, ecrire_heure, ecrire_moment, zone
+from textes import MAX, rediger
 
 log = logging.getLogger("bot.suivi")
 
@@ -22,16 +23,6 @@ NOMS = {"present": "Présent", "attente": "Présent, en liste d'attente", "absen
 
 def moment(evenement):
     return ecrire_moment(evenement["debut"], evenement["fin"], evenement["fuseau"])
-
-
-def presenter(evenement):
-    """Deux lignes communes à tous les messages privés : quand, et le lien vers l'évènement."""
-    lien = f"https://discord.com/channels/{evenement['serveur_id']}/{evenement['salon_id']}/{evenement['message_id']}"
-    return f"{moment(evenement)}\n{lien}"
-
-
-def titre_de(evenement):
-    return f"**{discord.utils.escape_markdown(evenement['titre'])}**"
 
 
 def citer(ids):
@@ -67,6 +58,16 @@ class Suivi:
         if texte not in self.signales:
             self.signales.add(texte)
             log.warning(texte)
+
+    def texte(self, cle, evenement, **valeurs):
+        """Le message de messages.json, ou celui que les admins du serveur ont écrit sur le site."""
+        return rediger(cle, self.base.textes(evenement["serveur_id"]), {
+            "titre": discord.utils.escape_markdown(evenement["titre"]),
+            "date": moment(evenement),
+            "heure": ecrire_heure(evenement["debut"], evenement["fuseau"]),
+            "lien": f"https://discord.com/channels/{evenement['serveur_id']}/{evenement['salon_id']}/{evenement['message_id']}",
+            **valeurs,
+        })
 
     def presents(self, evenement):
         """Ceux qui ont une place, sans la liste d'attente."""
@@ -110,12 +111,10 @@ class Suivi:
                 continue  # il a déjà répondu lui-même
             self.base.repondre(numero, membre_id, PRESENT, nom, garder=True)
             inscrits = True
-            suite = ("C'est complet : tu es en liste d'attente." if self.base.statut(numero, membre_id) == ATTENTE
-                     else "Je t'ai inscrit d'office. Si tu ne viens pas, réponds « Absent » sous l'évènement.")
-            page = f"{self.bot.site.adresse}/evenements/{evenement['message_id']}?serveur={evenement['serveur_id']}"
-            texte = f"📋 Tu organises {titre_de(evenement)}. {suite}\n{presenter(evenement)}"
-            if self.bot.site.adresse:
-                texte += f"\nPour écrire aux inscrits : {page}"
+            cle = "mp_organisateur_attente" if self.base.statut(numero, membre_id) == ATTENTE else "mp_organisateur"
+            adresse = self.bot.site.adresse
+            page = adresse and f"{adresse}/evenements/{evenement['message_id']}?serveur={evenement['serveur_id']}"
+            texte = self.texte(cle, evenement, page=page)
             self.lancer(self.mp(membre_id, texte))
         return inscrits
 
@@ -200,7 +199,7 @@ class Suivi:
             return
         self.base.noter(evenement["id"], role_presente=1)
         # Silencieux : la mention fait entrer les porteurs du rôle dans le fil sans les faire sonner.
-        await self.ecrire_dans_le_fil(evenement, "Ce rôle est dédié à l'évènement :", [f"<@&{evenement['role_id']}>"], silencieux=True)
+        await self.ecrire_dans_le_fil(evenement, self.texte("fil_role", evenement), [f"<@&{evenement['role_id']}>"], silencieux=True)
 
     # ---- Messages privés ----
 
@@ -231,19 +230,14 @@ class Suivi:
         if apres == avant:
             return
         evenement = self.base.evenement(evenement_id)
-        titre = titre_de(evenement)
         if apres is None:
-            texte = f"Ta réponse « {NOMS[avant]} » à {titre} est retirée."
+            texte = self.texte("mp_retiree", evenement, reponse=NOMS[avant])
         elif apres == ATTENTE:
-            texte = (f"⏳ {titre} est complet : tu es en liste d'attente, à la place {self.bot.attente(evenement_id, membre_id)}."
-                     " Si une place se libère, je te mentionne dans le fil de l'évènement.")
+            texte = self.texte("mp_attente", evenement, rang=self.bot.attente(evenement_id, membre_id))
         elif apres == PRESENT:
-            texte = f"✅ Tu es inscrit à {titre}."
-        elif avant in (PRESENT, ATTENTE):
-            texte = f"❌ Tu es désinscrit de {titre}. Ta réponse est maintenant « Absent »."
+            texte = self.texte("mp_inscrit", evenement)
         else:
-            texte = f"❌ Ta réponse à {titre} est enregistrée : « Absent »."
-        texte += f"\n{presenter(evenement)}"
+            texte = self.texte("mp_desinscrit" if avant in (PRESENT, ATTENTE) else "mp_absent", evenement)
         if not await self.mp(membre_id, texte):
             # Les MP sont bloqués : la même confirmation, visible de lui seul dans le salon.
             await interaction.followup.send(texte, ephemeral=True, suppress_embeds=True)
@@ -277,8 +271,8 @@ class Suivi:
             return  # sans fil, réessayé chaque minute : la permission peut arriver
         self.base.noter(evenement_id, annoncees=libres)
         attente = [membre_id for membre_id, _ in self.base.inscrits(evenement_id)[ATTENTE]]
-        texte = (f"🎟️ {'Une place se libère' if libres == 1 else f'{libres} places se libèrent'} pour {titre_de(evenement)} !"
-                 " Les premiers qui cliquent sont inscrits, les autres restent en liste d'attente.")
+        texte = self.texte("fil_place", evenement,
+                           places="Une place se libère" if libres == 1 else f"{libres} places se libèrent")
         await self.ecrire_dans_le_fil(evenement, texte, citer(attente), self.bouton_place())
 
     # ---- Évènement annulé ou déplacé ----
@@ -307,25 +301,18 @@ class Suivi:
         if not annule and (rappel := rappel_inutile(evenement["debut"])):
             self.base.noter(evenement_id, rappel=rappel)  # cette annonce le remplace
         avant = ecrire_moment(*connu, evenement["fuseau"])
-        if annule:
-            texte = f"🚫 {titre_de(evenement)} est annulé. C'était prévu {avant}."
-        else:
-            texte = f"📅 {titre_de(evenement)} change d'horaire.\nAvant : {avant}\nMaintenant : {moment(evenement)}"
         inscrits = self.base.inscrits(evenement_id)
         presents, attente = ([membre_id for membre_id, _ in inscrits[statut]] for statut in (PRESENT, ATTENTE))
-        self.lancer(self.prevenir_en_prive(evenement, texte, presents, attente))
+        nom = "annulation" if annule else "horaire"
+        self.lancer(self.prevenir_en_prive(evenement, f"mp_{nom}", avant, presents, attente))
         if evenement["fil"]:
-            suite = "" if annule else "\nVos réponses sont gardées. Si vous ne pouvez plus venir, répondez « Absent » sous l'évènement."
-            await self.ecrire_dans_le_fil(evenement, texte + suite, citer(presents + attente))
+            texte = self.texte(f"fil_{nom}", evenement, ancienne_date=avant)
+            await self.ecrire_dans_le_fil(evenement, texte, citer(presents + attente))
 
-    async def prevenir_en_prive(self, evenement, texte, presents, attente):
-        lien = presenter(evenement).split("\n")[1]
+    async def prevenir_en_prive(self, evenement, cle, avant, presents, attente):
         for membre_id in presents + attente:
-            suite = ""
-            if evenement["etat"] != "annule":
-                place = "Tu restes inscrit" if membre_id in presents else "Tu restes en liste d'attente"
-                suite = f"\n{place}. Si tu ne peux plus venir, réponds « Absent ».\n{lien}"
-            await self.mp(membre_id, texte + suite)
+            situation = "Tu restes inscrit" if membre_id in presents else "Tu restes en liste d'attente"
+            await self.mp(membre_id, self.texte(cle, evenement, ancienne_date=avant, situation=situation))
             await asyncio.sleep(ENTRE_DEUX_MP)
 
     # ---- Rappel, une heure avant ----
@@ -353,20 +340,26 @@ class Suivi:
         # Le rôle ne suffit que si tous les présents l'ont reçu.
         complet = role and set(presents) <= self.base.roles_donnes(evenement["id"])
         await self.ecrire_dans_le_fil(
-            evenement, f"⏰ {titre_de(evenement)} commence {dans_combien(evenement['debut'])}, à {ecrire_heure(evenement['debut'], evenement['fuseau'])}.",
+            evenement, self.texte("fil_rappel", evenement, delai=dans_combien(evenement["debut"])),
             [role.mention] if complet else citer(presents))
 
     async def ecrire_dans_le_fil(self, evenement, texte, mentions, vue=None, silencieux=False):
         fil = self.bot.get_partial_messageable(evenement["message_id"], guild_id=evenement["serveur_id"])
+        if not mentions:
+            return  # personne à prévenir
+        if len(texte) + 1 + len(mentions[0]) <= MAX:
+            envois = [f"{texte}\n{mentions[0]}", *mentions[1:]]
+        else:
+            envois = [texte, *mentions]
         try:
-            for i, mention in enumerate(mentions):
-                await fil.send(f"{texte}\n{mention}" if i == 0 else mention, **({"view": vue} if vue and i == 0 else {}), silent=silencieux,
+            for i, envoi in enumerate(envois):
+                await fil.send(envoi, **({"view": vue} if vue and i == 0 else {}), silent=silencieux,
                                allowed_mentions=discord.AllowedMentions(everyone=False, users=True, roles=True))
         except discord.HTTPException:
             log.exception("Message non envoyé dans le fil de l'évènement %s", evenement["id"])
 
     async def rappeler_en_prive(self, evenement, presents):
-        texte = f"⏰ {titre_de(evenement)} commence {dans_combien(evenement['debut'])}.\n{presenter(evenement)}"
+        texte = self.texte("mp_rappel", evenement, delai=dans_combien(evenement["debut"]))
         for membre_id in presents:
             await self.mp(membre_id, texte)
             await asyncio.sleep(ENTRE_DEUX_MP)

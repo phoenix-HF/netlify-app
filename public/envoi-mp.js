@@ -29,7 +29,7 @@ document.body.insertAdjacentHTML("beforeend", `
       </fieldset>
       <label id="mp-texte">Ton message
         <textarea name="texte" rows="5" maxlength="1400"></textarea>
-        <span class="muted petit">Ton nom, le titre, la date et le lien de l'évènement sont ajoutés.</span>
+        <span class="muted petit">Le modèle du serveur est ajouté autour : d'origine, ton nom, le titre, la date et le lien de l'évènement.</span>
       </label>
       <p id="mp-etat" class="partage-etat" role="status"></p>
       <ul id="mp-echecs" class="petit" hidden></ul>

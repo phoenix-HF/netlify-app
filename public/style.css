@@ -164,10 +164,10 @@ h2 { margin: 0; font-size: 1.2rem; }
 .variables .vide { background: none; color: #80848e; border-style: dashed; }
 .apercu { padding: 1rem; border-radius: 8px; background: #313338; color: #dbdee1; font-size: .95rem; line-height: 1.4; }
 .apercu p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.apercu a, #apercu-titre { color: #00a8fc; }
+.apercu a, #apercu-titre, .apercu-titre { color: #00a8fc; }
 .apercu-carte { display: grid; gap: .75rem; margin-top: .4rem; padding: .75rem 1rem; border-left: 4px solid #5865f2; border-radius: 4px; background: #2b2d31; font-size: .9rem; }
 .apercu-corps { display: grid; gap: .4rem; }
-#apercu-titre { font-size: 1rem; font-weight: 600; }
+#apercu-titre, .apercu-titre { font-size: 1rem; font-weight: 600; }
 .apercu-image img { display: block; width: 100%; border-radius: 4px; }
 .vignette .apercu-carte { grid-template-columns: minmax(0, 1fr) auto; }
 .apercu-image img.icone { width: 56px; }
@@ -435,3 +435,23 @@ button.organisateur:hover { background: #5865f233; }
 #mp-echecs { margin: 0; padding-left: 1.2rem; }
 #resume-inscrits { margin-top: 1.25rem; }
 #resume-inscrits:empty { display: none; }
+
+/* Onglet Messages de « Gérer le serveur ». */
+.messages { display: grid; grid-template-columns: minmax(13rem, 18rem) minmax(0, 1fr); gap: 1.5rem; align-items: start; margin-top: 1rem; }
+.messages-liste { display: grid; gap: .15rem; }
+.messages-liste h3 { margin: .75rem 0 .25rem; color: #80848e; }
+.messages-liste h3:first-child { margin-top: 0; }
+.messages-liste button { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .5rem .7rem; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: .95rem; text-align: left; cursor: pointer; }
+.messages-liste button:hover { background: #80848e22; }
+.messages-liste [aria-current] { background: #5865f233; font-weight: 600; }
+#messages-editeur { scroll-margin-top: 5rem; }
+#messages-editeur h3, #messages-editeur h4 { margin: 0 0 .3rem; }
+.apercu-message .apercu-auteur { margin-bottom: .25rem; }
+.apercu-auteur span { padding: .05rem .3rem; border-radius: 4px; background: #5865f2; color: #fff; font-size: .7rem; font-weight: 600; }
+.apercu .mention { padding: 0 .15rem; border-radius: 3px; background: #5865f24d; color: #c9cdfb; }
+.apercu-boutons { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; }
+.apercu-boutons span { padding: .35rem .9rem; border-radius: 6px; color: #fff; font-size: .9rem; }
+.apercu-boutons .vert { background: #248046; }
+.apercu-boutons .rouge { background: #da373c; }
+.apercu-vide { display: grid; place-content: center; height: 5rem; margin-top: .4rem; border-radius: 4px; background: #80848e33; color: #b5bac1; font-size: .85rem; }
+@media (max-width: 800px) { .messages { grid-template-columns: minmax(0, 1fr); } }

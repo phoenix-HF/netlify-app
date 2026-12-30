@@ -47,6 +47,11 @@ CREATE TABLE IF NOT EXISTS inscriptions (
   attente INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (evenement_id, membre_id)
 );
+-- Textes des messages changés par les admins d'un serveur sur le site, {clé: texte}. Gardés ici si le site ne répond pas.
+CREATE TABLE IF NOT EXISTS textes (
+  serveur_id INTEGER PRIMARY KEY,
+  textes TEXT NOT NULL
+);
 -- Qui a reçu le rôle de l'évènement dans Discord.
 CREATE TABLE IF NOT EXISTS roles_donnes (
   evenement_id INTEGER NOT NULL REFERENCES evenements(id) ON DELETE CASCADE,
@@ -144,8 +149,20 @@ class Base:
             "UPDATE evenements SET etat = ?, a_envoyer = 1, a_synchroniser = 1 WHERE id = ?", (etat, evenement_id)
         )
 
+    def textes(self, serveur_id):
+        ligne = self.db.execute("SELECT textes FROM textes WHERE serveur_id = ?", (serveur_id,)).fetchone()
+        return json.loads(ligne["textes"]) if ligne else {}
+
+    def garder_textes(self, d):
+        """Reprend les textes du serveur, joints à chaque évènement du site."""
+        if isinstance(d.get("textes"), dict):
+            self.db.execute("INSERT INTO textes (serveur_id, textes) VALUES (?, ?)"
+                            " ON CONFLICT (serveur_id) DO UPDATE SET textes = excluded.textes",
+                            (int(d["serveur"]), json.dumps(d["textes"])))
+
     def importer(self, d):
         """Ajoute un évènement créé sur le site, ou reprend ses changements. Renvoie True si quelque chose a changé."""
+        self.garder_textes(d)
         actuel = self.par_message(int(d["message"]))
         if not actuel:
             self.db.execute(
