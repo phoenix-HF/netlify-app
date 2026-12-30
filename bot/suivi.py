@@ -1,4 +1,4 @@
-"""Ce qui entoure un évènement publié : son fil, son rôle temporaire, l'annonce des places libres, le rappel et les messages privés."""
+"""Ce qui entoure un évènement publié : son fil, son rôle temporaire, l'annonce des places libres et des changements, le rappel et les messages privés."""
 import asyncio
 import logging
 import time
@@ -6,16 +6,17 @@ from datetime import datetime
 
 import discord
 
-from base import ATTENTE, PRESENT, fin_de
+from base import ATTENTE, PRESENT, fin_de, rappel_inutile
 from dates import dans_combien, ecrire_heure, ecrire_moment, zone
 
 log = logging.getLogger("bot.suivi")
 
 GARDE_ROLE = 48 * 3600  # le rôle est supprimé 48 h après la fin
+DELAI_CHANGEMENT = 30  # secondes : une date corrigée tout de suite ne prévient les inscrits qu'une fois
 DELAI_CONFIRMATION = 5  # secondes : plusieurs clics de suite ne donnent qu'un message privé
 ENTRE_DEUX_MP = 1  # secondes : Discord bloque un bot qui écrit à trop de personnes d'un coup
 PAUSE_APRES_REFUS = 600
-PAR_MESSAGE = 70  # mentions, pour rester sous 2000 caractères
+PAR_MESSAGE = 50  # mentions, pour rester sous 2000 caractères
 NOMS = {"present": "Présent", "attente": "Présent, en liste d'attente", "absent": "Absent"}
 
 
@@ -46,6 +47,7 @@ class Suivi:
         self.verrous = {}
         self.confirmations = set()  # (évènement, membre) dont le message privé va partir
         self.annonces = set()  # évènements dont une place libre va être annoncée
+        self.changements = set()  # évènements annulés ou déplacés dont l'annonce va partir
         self.taches = set()
         self.pauses = {}  # évènement → heure du prochain essai, après un refus de Discord
         self.signales = set()
@@ -279,13 +281,60 @@ class Suivi:
                  " Les premiers qui cliquent sont inscrits, les autres restent en liste d'attente.")
         await self.ecrire_dans_le_fil(evenement, texte, citer(attente), self.bouton_place())
 
+    # ---- Évènement annulé ou déplacé ----
+
+    def annoncer_changement(self, evenement_id):
+        if evenement_id not in self.changements and evenement_id in self.base.a_annoncer():
+            self.changements.add(evenement_id)
+            self.lancer(self.prevenir(evenement_id))
+
+    async def prevenir(self, evenement_id):
+        """Prévient les présents et la liste d'attente, dans le fil et en privé."""
+        try:
+            if self.base.evenement(evenement_id)["etat"] != "annule":
+                await asyncio.sleep(DELAI_CHANGEMENT)
+        finally:
+            self.changements.discard(evenement_id)
+        if evenement_id not in self.base.a_annoncer():
+            return  # l'ancienne date a été remise
+        evenement = self.base.evenement(evenement_id)
+        annule = evenement["etat"] == "annule"
+        # Noté avant l'envoi, comme le rappel.
+        self.base.noter(evenement_id, annonce="annule" if annule else f"{evenement['debut']}/{evenement['fin'] or ''}")
+        connu = [int(s) if s else None for s in evenement["annonce"].split("/")]
+        if max(connu[0], evenement["debut"]) <= time.time():
+            return  # déjà passé : il n'y a plus personne à prévenir
+        if not annule and (rappel := rappel_inutile(evenement["debut"])):
+            self.base.noter(evenement_id, rappel=rappel)  # cette annonce le remplace
+        avant = ecrire_moment(*connu, evenement["fuseau"])
+        if annule:
+            texte = f"🚫 {titre_de(evenement)} est annulé. C'était prévu {avant}."
+        else:
+            texte = f"📅 {titre_de(evenement)} change d'horaire.\nAvant : {avant}\nMaintenant : {moment(evenement)}"
+        inscrits = self.base.inscrits(evenement_id)
+        presents, attente = ([membre_id for membre_id, _ in inscrits[statut]] for statut in (PRESENT, ATTENTE))
+        self.lancer(self.prevenir_en_prive(evenement, texte, presents, attente))
+        if evenement["fil"]:
+            suite = "" if annule else "\nVos réponses sont gardées. Si vous ne pouvez plus venir, répondez « Absent » sous l'évènement."
+            await self.ecrire_dans_le_fil(evenement, texte + suite, citer(presents + attente))
+
+    async def prevenir_en_prive(self, evenement, texte, presents, attente):
+        lien = presenter(evenement).split("\n")[1]
+        for membre_id in presents + attente:
+            suite = ""
+            if evenement["etat"] != "annule":
+                place = "Tu restes inscrit" if membre_id in presents else "Tu restes en liste d'attente"
+                suite = f"\n{place}. Si tu ne peux plus venir, réponds « Absent ».\n{lien}"
+            await self.mp(membre_id, texte + suite)
+            await asyncio.sleep(ENTRE_DEUX_MP)
+
     # ---- Rappel, une heure avant ----
 
     async def rappeler(self, evenement_id):
         if await self.bot.synchroniser(evenement_id):  # la date a pu changer sur le site
             await self.bot.rafraichir(evenement_id)
-        if evenement_id not in self.base.a_rappeler():
-            return
+        if evenement_id not in self.base.a_rappeler() or evenement_id in self.base.a_annoncer():
+            return  # si la date vient de changer, l'annonce part d'abord
         evenement = self.base.evenement(evenement_id)
         # Noté avant l'envoi : mieux vaut un rappel perdu dans une panne que deux rappels.
         self.base.noter(evenement_id, rappel=evenement["debut"])
@@ -326,6 +375,8 @@ class Suivi:
         # Une erreur imprévue ici ne doit pas arrêter la boucle du bot.
         for evenement in self.base.ouverts():
             self.annoncer_places(evenement["id"])
+        for evenement_id in self.base.a_annoncer():
+            self.annoncer_changement(evenement_id)
         for liste, etape in ((self.base.a_suivre, self.accompagner), (self.base.a_rappeler, self.rappeler)):
             for evenement_id in liste():
                 try:

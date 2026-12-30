@@ -218,6 +218,7 @@ class Bot(discord.Client):
             self.en_cours.discard(evenement_id)
         await self.suivi.accompagner(evenement_id)
         self.suivi.annoncer_places(evenement_id)
+        self.suivi.annoncer_changement(evenement_id)
 
     async def synchroniser(self, evenement_id):
         """Envoie l'évènement et ses inscrits au site. Renvoie True si le site avait des changements."""
@@ -277,6 +278,7 @@ class Bot(discord.Client):
         evenement = self.base.par_message(payload.message_id)
         if evenement and evenement["etat"] == "ouvert":
             self.base.changer_etat(evenement["id"], "annule")
+            self.suivi.annoncer_changement(evenement["id"])
             await self.synchroniser(evenement["id"])
 
     @tasks.loop(minutes=1)

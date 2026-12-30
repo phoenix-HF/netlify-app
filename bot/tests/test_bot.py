@@ -89,6 +89,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(client, "get_channel", lambda _id: salon)
     monkeypatch.setattr(suivi, "DELAI_CONFIRMATION", 0)
     monkeypatch.setattr(suivi, "ENTRE_DEUX_MP", 0)
+    monkeypatch.setattr(suivi, "DELAI_CHANGEMENT", 0)
 
     # Un serveur où le bot a toutes les permissions, ses fils et les messages privés.
     client.publie.create_thread = AsyncMock()
@@ -528,7 +529,7 @@ def test_rappel_une_heure_avant_aux_presents(client):
         client.mp.clear()
         await module.Bot.chaque_minute.coro(client)
         client.fil.send.assert_not_awaited()
-        client.base.db.execute("UPDATE evenements SET debut = debut - 3660")
+        client.base.db.execute("UPDATE evenements SET debut = debut - 3660, annonce = (debut - 3660) || '/'")  # une heure passe
         client.site.definition["debut"] -= 3660
         for _ in range(2):
             await module.Bot.chaque_minute.coro(client)
@@ -628,6 +629,120 @@ def test_commande_modifier_au_fuseau_du_serveur(client):
         await finir(client)
     asyncio.run(scenario())
     assert client.base.evenement(numero)["debut"] == instant(2099, 1, 6, 2, 0)
+
+
+def avec_attente(client, debut):
+    """1 et 2 présents, 3 en attente, 4 absent."""
+    client.site.definition = {**definition(debut=debut), "places": 2, "fin": debut + 7200}
+    client.base.importer(client.site.definition)
+    numero = client.base.par_message(50)["id"]
+    client.base.noter(numero, accueil=1, role_presente=1)
+    for membre, statut in ((1, PRESENT), (2, PRESENT), (3, PRESENT), (4, ABSENT)):
+        client.base.repondre(numero, membre, statut)
+    return numero
+
+
+def dans_le_fil(client):
+    return [a.args[0] for a in client.fil.send.await_args_list]
+
+
+def test_evenement_annule_previent_les_inscrits(client):
+    numero = avec_attente(client, instant(2099, 1, 5, 21, 0))
+
+    async def scenario():
+        await client.rafraichir(numero)
+        client.site.definition = {**client.site.definition, "etat": "annule"}
+        await client.synchroniser(numero)
+        for _ in range(2):  # une seule annonce
+            await client.rafraichir(numero)
+            await client.suivi.chaque_minute()
+            await finir(client)
+    asyncio.run(scenario())
+    texte = "🚫 **Raid du site** est annulé. C'était prévu lundi 5 janvier 2099, de 21 h 00 à 23 h 00."
+    assert dans_le_fil(client) == [f"{texte}\n<@1> <@2> <@3>"]
+    assert client.mp == [(i, texte) for i in (1, 2, 3)]
+
+
+def test_message_supprime_dans_discord_previent_les_inscrits(client):
+    avec_attente(client, instant(2099, 1, 5, 21, 0))
+
+    async def scenario():
+        await client.on_raw_message_delete(SimpleNamespace(message_id=50))
+        await finir(client)
+    asyncio.run(scenario())
+    assert [i for i, _ in client.mp] == [1, 2, 3]
+
+
+def test_changement_d_horaire_previent_les_inscrits(client):
+    numero = avec_attente(client, instant(2099, 1, 5, 21, 0))
+    client.base.noter(numero, rappel=instant(2099, 1, 5, 21, 0))
+    nouveau = instant(2099, 1, 6, 20, 30)
+
+    async def scenario():
+        await client.rafraichir(numero)
+        client.site.definition = {**client.site.definition, "debut": nouveau, "fin": nouveau + 7200}
+        await client.synchroniser(numero)
+        for _ in range(2):
+            await client.rafraichir(numero)
+            await finir(client)
+    asyncio.run(scenario())
+    horaires = ("📅 **Raid du site** change d'horaire.\nAvant : lundi 5 janvier 2099, de 21 h 00 à 23 h 00"
+                "\nMaintenant : mardi 6 janvier 2099, de 20 h 30 à 22 h 30\n")
+    assert len(dans_le_fil(client)) == 1 and dans_le_fil(client)[0].startswith(horaires)
+    assert dans_le_fil(client)[0].endswith("\n<@1> <@2> <@3>")
+    assert [i for i, _ in client.mp] == [1, 2, 3] and all(t.startswith(horaires) for _, t in client.mp)
+    assert "Tu restes inscrit" in client.mp[0][1] and "Tu restes en liste d'attente" in client.mp[2][1]
+    # Le fil et le rappel suivent.
+    assert client.http.edit_channel.await_args.kwargs["name"] == "06/01 Raid du site"
+    e = client.base.evenement(numero)
+    assert e["rappel"] != e["debut"]
+
+
+def test_date_corrigee_aussitot_ou_autre_changement(client):
+    """Rien à annoncer si l'ancienne date est remise, ou si seul le titre, le fuseau ou une réponse change."""
+    debut = instant(2099, 1, 5, 21, 0)
+    numero = avec_attente(client, debut)
+
+    async def scenario():
+        client.base.modifier(numero, "Raid", "", debut + 3600, debut + 7200)
+        client.suivi.annoncer_changement(numero)
+        client.base.modifier(numero, "Autre titre", "", debut, debut + 7200)
+        client.base.noter(numero, fuseau="America/Toronto")
+        await finir(client)
+        await client.rafraichir(numero)
+        await client.suivi.chaque_minute()
+        await finir(client)
+    asyncio.run(scenario())
+    assert dans_le_fil(client) == [] and client.mp == []
+
+
+def test_avance_a_moins_d_une_heure_un_seul_message(client):
+    numero = avec_attente(client, int(time.time()) + 86400)
+    bientot = int(time.time()) + 1800
+    client.site.definition = {**client.site.definition, "debut": bientot, "fin": bientot + 7200}
+
+    async def scenario():
+        await client.synchroniser(numero)
+        for _ in range(2):
+            await client.suivi.chaque_minute()
+            await finir(client)
+    asyncio.run(scenario())
+    assert [t[0] for t in dans_le_fil(client)] == ["📅"] and len(client.mp) == 3
+
+
+def test_mise_a_jour_du_bot_n_annonce_rien(tmp_path):
+    base = Base(tmp_path / "bot.db")
+    for n, etat in enumerate(("ouvert", "annule", "commence")):
+        base.lier_message(base.creer(1, 2, 3, "Raid", "", 4000000000), 50 + n)
+        base.db.execute("UPDATE evenements SET etat = ? WHERE message_id = ?", (etat, 50 + n))
+    base.db.execute("ALTER TABLE evenements DROP COLUMN annonce")
+    assert Base(tmp_path / "bot.db").a_annoncer() == []
+
+
+def test_annonces_du_fil_sous_2000_caracteres():
+    moment = ecrire_moment(instant(2026, 9, 30, 17, 0), instant(2026, 9, 30, 20, 0), "Europe/Brussels")
+    fixe = len(moment) * 2 + 200 + 2 * 200  # phrases, et un titre fait seulement de caractères à protéger
+    assert fixe + max(len(t) for t in suivi.citer([10**19 + i for i in range(300)])) < 2000
 
 
 def test_liste_d_attente_de_la_version_2_reprise(tmp_path):

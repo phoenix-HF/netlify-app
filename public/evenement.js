@@ -109,6 +109,7 @@ function montrer(e, { garderOrdre = false } = {}) {
   $("brouillon").hidden = !brouillon;
   $("brouillon").textContent = brouillon ? `Ce brouillon n'est pas visible dans Discord. ${etatPublication(e)}` : "";
   $("publication").hidden = !brouillon;
+  $("aide-horaire").hidden = brouillon || estFerme;
   // Personne ne peut s'inscrire avant la publication.
   const inscriptions = document.querySelector('[data-onglet="inscriptions"]');
   inscriptions.hidden = inscriptions.disabled = brouillon;
@@ -215,7 +216,7 @@ $("annuler").addEventListener("click", ({ currentTarget }) => {
     });
     return;
   }
-  if (!confirm(`Annuler « ${evenement.titre} » ? Les inscriptions seront fermées dans Discord.`)) return;
+  if (!confirm(`Annuler « ${evenement.titre} » ? Les inscriptions seront fermées, et les présents et la liste d'attente prévenus dans Discord.`)) return;
   avec(currentTarget, async () => {
     const code = await envoyer("", { method: "DELETE" }, "Évènement annulé.", false);
     if (code) erreur(code);

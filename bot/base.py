@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS evenements (
   organisateurs TEXT,
   accueil INTEGER NOT NULL DEFAULT 0,
   role_presente INTEGER NOT NULL DEFAULT 0,
-  fuseau TEXT NOT NULL DEFAULT 'Europe/Brussels'
+  fuseau TEXT NOT NULL DEFAULT 'Europe/Brussels',
+  annonce TEXT
 );
 -- Une seule ligne par personne et par évènement.
 CREATE TABLE IF NOT EXISTS inscriptions (
@@ -64,6 +65,7 @@ CREATE TABLE IF NOT EXISTS roles_donnes (
 # organisateurs : [[id, nom]…] venus du site, vide si seul le créateur est connu.
 # accueil : 1 quand les organisateurs ont été inscrits d'office. role_presente : 1 quand le fil a présenté le rôle.
 # fuseau : celui du serveur, réglé sur le site, pour écrire les heures.
+# annonce : ce que les inscrits savent, « début/fin » ou « annule ». Différent de l'évènement : ils sont à prévenir.
 # attente : 1 pour un « présent » en liste d'attente.
 AJOUTS = {
     "evenements": {
@@ -72,7 +74,7 @@ AJOUTS = {
         "fin": "INTEGER", "fil": "TEXT", "role_id": "INTEGER", "rappel": "INTEGER",
         "annoncees": "INTEGER NOT NULL DEFAULT 0",
         "annule_le": "INTEGER", "organisateurs": "TEXT", "accueil": "INTEGER NOT NULL DEFAULT 0",
-        "role_presente": "INTEGER NOT NULL DEFAULT 0", "fuseau": "TEXT NOT NULL DEFAULT 'Europe/Brussels'",
+        "role_presente": "INTEGER NOT NULL DEFAULT 0", "fuseau": "TEXT NOT NULL DEFAULT 'Europe/Brussels'", "annonce": "TEXT",
     },
     "inscriptions": {"nom": "TEXT NOT NULL DEFAULT ''", "rang": "INTEGER", "attente": "INTEGER NOT NULL DEFAULT 0"},
 }
@@ -85,6 +87,9 @@ def fin_de(evenement):
 def rappel_inutile(debut):
     """Publié moins d'une heure avant : pas de rappel, la date est déjà sous les yeux de ceux qui s'inscrivent."""
     return debut if debut - time.time() <= AVANCE_RAPPEL else None
+
+
+ANNONCE = "IIF(etat = 'annule', 'annule', debut || '/' || IFNULL(fin, ''))"
 
 
 class Base:
@@ -103,6 +108,7 @@ class Base:
                     if nom in ("accueil", "role_presente"):  # fil ou rôle créé par la version 3 : trop tard
                         self.db.execute(f"UPDATE evenements SET {nom} = 1 WHERE fil IS NOT NULL OR role_id IS NOT NULL")
         self.db.execute("UPDATE inscriptions SET rang = rowid WHERE rang IS NULL")
+        self.db.execute(f"UPDATE evenements SET annonce = {ANNONCE} WHERE annonce IS NULL")
 
     def reprendre_attente(self):
         """Avant cette colonne, les présents au-delà du maximum étaient en liste d'attente."""
@@ -115,9 +121,9 @@ class Base:
 
     def creer(self, serveur_id, salon_id, createur_id, titre, description, debut, fin=None):
         return self.db.execute(
-            "INSERT INTO evenements (serveur_id, salon_id, createur_id, titre, description, debut, fin, rappel)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (serveur_id, salon_id, createur_id, titre, description, debut, fin, rappel_inutile(debut)),
+            "INSERT INTO evenements (serveur_id, salon_id, createur_id, titre, description, debut, fin, rappel, annonce)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (serveur_id, salon_id, createur_id, titre, description, debut, fin, rappel_inutile(debut), f"{debut}/{fin or ''}"),
         ).lastrowid
 
     def lier_message(self, evenement_id, message_id):
@@ -149,6 +155,7 @@ class Base:
                  d["titre"], d["description"], d["debut"], d["etat"], d.get("fin"), rappel_inutile(d["debut"])),
             )
             self.reprendre_reglages(self.par_message(int(d["message"])), d)
+            self.db.execute(f"UPDATE evenements SET annonce = {ANNONCE} WHERE message_id = ?", (int(d["message"]),))
             return True
         change = self.reprendre_reglages(actuel, d)
         # Un changement fait ici et pas encore envoyé passe avant ; un évènement fermé ne rouvre pas.
@@ -263,6 +270,11 @@ class Base:
         return [ligne["id"] for ligne in self.db.execute(
             "SELECT id FROM evenements WHERE etat = 'ouvert' AND message_id IS NOT NULL AND debut > ? AND debut <= ?"
             " AND rappel IS NOT debut", (maintenant, maintenant + AVANCE_RAPPEL))]
+
+    def a_annoncer(self):
+        """Évènements annulés ou déplacés dont les inscrits ne sont pas encore prévenus."""
+        return [ligne["id"] for ligne in self.db.execute(
+            f"SELECT id FROM evenements WHERE message_id IS NOT NULL AND etat != 'commence' AND annonce IS NOT {ANNONCE}")]
 
     def noter(self, evenement_id, **valeurs):
         """Retient ce que le bot a fait pour un évènement : fil, rôle, rappel, etc."""
