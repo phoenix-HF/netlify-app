@@ -25,7 +25,7 @@ function montrer(m) {
   $("utiliser").href = `/evenements#utiliser-${m.id}`;
   montrerImages(m);
   if (formulaireTouche) return;
-  for (const champ of ["titre", "description", "places", "salon", "jour", "heure"]) formulaire[champ].value = m[champ] ?? "";
+  for (const champ of ["titre", "description", "places", "jour", "heure"]) formulaire[champ].value = m[champ] ?? "";
   formulaire.onglet.checked = m.onglet;
   organisateurs.montrer(m.organisateurs || []); // absents des premiers modèles
 }
@@ -56,7 +56,6 @@ formulaire.addEventListener("submit", (envoi) => {
     titre: f.titre.value,
     description: f.description.value,
     places: f.places.value ? Number(f.places.value) : null,
-    salon: f.salon.value || null,
     onglet: f.onglet.checked,
     organisateurs: organisateurs.ids(),
     jour: f.jour.value ? Number(f.jour.value) : null,
@@ -84,12 +83,6 @@ $("supprimer").addEventListener("click", ({ currentTarget }) => {
   });
 });
 
-function proposerSalons(salons, choisi) {
-  formulaire.salon.append(...salons.map((s) => new Option(`#${s.nom}`, s.id)));
-  // Un salon supprimé, ou que le bot ne voit plus, reste choisi tant que l'admin ne le change pas.
-  if (choisi && !salons.some((s) => s.id === choisi)) formulaire.salon.append(new Option("Salon indisponible", choisi));
-}
-
 function refuser(texte) {
   $("absent-texte").textContent = texte;
   $("absent").hidden = false;
@@ -100,13 +93,10 @@ else {
   else {
     try {
       if (nouveau) {
-        proposerSalons((await api(`/api/evenements/${serveur.id}`)).salons);
         document.querySelector('[data-onglet="images"]').disabled = true;
         document.querySelector('[data-onglet="images"]').title = "Enregistre d'abord le modèle.";
       } else {
-        const data = await api(adresse);
-        proposerSalons(data.salons, data.modele.salon);
-        montrer(data.modele);
+        montrer((await api(adresse)).modele);
       }
       installerOnglets(document.querySelector(".onglets"));
       $("vue").hidden = false;

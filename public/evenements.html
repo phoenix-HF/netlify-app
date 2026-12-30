@@ -36,6 +36,7 @@
       <p id="etat-bot" class="info petit" hidden>
         <span></span>
         <a id="inviter-bot" class="btn discord petit" target="_blank" rel="noopener" hidden>Inviter le bot</a>
+        <a id="choisir-salon" class="btn discord petit" href="/serveur.html" hidden>Choisir le salon</a>
       </p>
       <p id="bot-ancien" class="info petit" hidden></p>
       <div class="barre-evenements">
@@ -63,7 +64,13 @@
       </div>
       <p id="aucun" class="muted" hidden></p>
       <ul id="cartes" class="evenements" hidden></ul>
-      <ul id="liste" class="evenements-liste" hidden></ul>
+      <table id="liste" class="evenements-liste" hidden>
+        <thead><tr>
+          <th scope="col">Titre</th><th scope="col">Date</th><th scope="col">Heure</th><th scope="col">Organisateur</th><th scope="col">Présences</th>
+          <th scope="col"><span class="visually-hidden">Actions</span></th>
+        </tr></thead>
+        <tbody id="lignes"></tbody>
+      </table>
       <section id="calendrier" aria-labelledby="mois" hidden>
         <div class="titre-section">
           <h2 id="mois" aria-live="polite"></h2>
@@ -96,10 +103,9 @@
       </label>
       <div id="organisateurs"></div>
       <label>Description <textarea name="description" rows="5" maxlength="2000" placeholder="Détails, point de rendez-vous…"></textarea></label>
-      <label>Salon Discord <select name="salon"></select></label>
       <div>
         <label class="case"><input name="onglet" type="checkbox"> Afficher aussi dans l'onglet « Évènements » de Discord</label>
-        <p id="onglet-prive" class="muted petit" hidden>Ce salon est privé : dans l'onglet, tout le serveur verra le titre, la date, la description et l'image.</p>
+        <p id="onglet-prive" class="muted petit" hidden>Le salon des évènements est privé : dans l'onglet, tout le serveur verra le titre, la date, la description et l'image.</p>
         <p id="onglet-permission" class="info petit" hidden>
           <span></span>
           <a class="btn discord petit" target="_blank" rel="noopener">Donner la permission</a>
@@ -140,7 +146,6 @@
       <div>
         <h3></h3>
         <p class="quand"></p>
-        <p class="muted petit salon"></p>
         <p class="muted petit organises"></p>
       </div>
       <p class="description"></p>
@@ -154,20 +159,18 @@
   </template>
 
   <template id="ligne">
-    <li class="ligne-evenement">
-      <p class="quand"></p>
-      <div>
-        <h3></h3>
-        <p class="muted petit salon"></p>
-        <p class="muted petit organises"></p>
-      </div>
-      <p class="petit compte-reponses"></p>
-      <div class="actions">
+    <tr>
+      <th scope="row" class="titre"></th>
+      <td class="date"></td>
+      <td class="heure"></td>
+      <td class="organisateurs-ligne"></td>
+      <td class="presences"><span class="compte-reponses"></span><span class="muted petit autres"></span></td>
+      <td><div class="actions">
         <a class="bouton-icone gerer" title="Paramètres"><svg width="20" height="20" aria-hidden="true"><use href="#icone-roue"/></svg></a>
         <a class="bouton-icone voir" title="Voir dans Discord" target="_blank" rel="noopener"><svg width="20" height="20" aria-hidden="true"><use href="#icone-discord"/></svg></a>
         <button class="bouton-icone dupliquer" type="button" title="Dupliquer"><svg width="20" height="20" aria-hidden="true"><use href="#icone-copie"/></svg></button>
-      </div>
-    </li>
+      </div></td>
+    </tr>
   </template>
   <script src="/evenements.js" type="module"></script>
 </body>

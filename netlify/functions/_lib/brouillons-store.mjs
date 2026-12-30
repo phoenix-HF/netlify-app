@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { getStore } from "@netlify/blobs";
+import { salonChoisi } from "./salon-evenements.mjs";
 
 // Évènements pas encore publiés dans Discord, rangés sous serveur/id. Ils sont à part : le bot ne les voit jamais.
 // Un brouillon a les champs d'un évènement, avec etat "brouillon", et son id à la place de l'ID du message (« message »).
@@ -7,14 +8,16 @@ import { getStore } from "@netlify/blobs";
 // Une fois publié, il ne reste que { publie: ID du message, salon, le }, pour renvoyer vers la page de l'évènement.
 const brouillons = () => getStore({ name: "discord-evenements-brouillons", consistency: "strong" });
 const cle = (serveur, id) => `${serveur}/${id}`;
+// Un brouillon suit le salon des évènements du serveur, même changé après sa création.
+const suivreSalon = (b, salon) => (salon && b.etat === "brouillon" ? { ...b, salon } : b);
 
 // Même forme qu'un ID Discord : l'adresse d'un brouillon ressemble à celle d'un évènement.
 export const nouvelId = () => (((BigInt(Date.now()) - 1420070400000n) << 22n) | BigInt(crypto.randomInt(2 ** 22))).toString();
 
 // { brouillon, etag }, ou null. L'etag sert à n'enregistrer que si personne n'a changé le brouillon entre-temps.
 export async function getBrouillon(serveur, id) {
-  const lu = await brouillons().getWithMetadata(cle(serveur, id), { type: "json" });
-  return lu?.data && !lu.data.supprime ? { brouillon: lu.data, etag: lu.etag } : null;
+  const [lu, salon] = await Promise.all([brouillons().getWithMetadata(cle(serveur, id), { type: "json" }), salonChoisi(serveur)]);
+  return lu?.data && !lu.data.supprime ? { brouillon: suivreSalon(lu.data, salon), etag: lu.etag } : null;
 }
 
 const ecrire = async (serveur, id, donnees, etag) => {
@@ -37,8 +40,10 @@ async function lireTous(serveur) {
   const { blobs } = await brouillons().list(serveur ? { prefix: `${serveur}/` } : {});
   return Promise.all(blobs.map(async ({ key }) => ({ key, b: await brouillons().get(key, { type: "json" }) })));
 }
-export const listBrouillons = async (serveur) =>
-  (await lireTous(serveur)).map(({ b }) => b).filter((b) => b?.etat === "brouillon");
+export async function listBrouillons(serveur) {
+  const [tous, salon] = await Promise.all([lireTous(serveur), salonChoisi(serveur)]);
+  return tous.map(({ b }) => b).filter((b) => b?.etat === "brouillon").map((b) => suivreSalon(b, salon));
+}
 
 // Le renvoi vers l'évènement publié n'est utile qu'aux pages encore ouvertes.
 const RENVOI_MS = 7 * 24 * 60 * 60 * 1000;

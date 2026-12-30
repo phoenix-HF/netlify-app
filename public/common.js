@@ -31,6 +31,7 @@ const messages = {
   evenement_date: "Choisis une date et une heure.",
   evenement_passe: "Cette date est déjà passée.",
   evenement_salon: "Le bot ne peut pas publier dans ce salon. Choisis-en un autre.",
+  salon_a_choisir: "Aucun salon utilisable pour les évènements. Un admin doit en choisir un dans « Gérer le serveur ».",
   evenement_places: "Le maximum doit être un nombre entre 1 et 500. Laisse vide pour ne pas limiter.",
   evenement_ordre: "Cet ordre n'est pas valable. Recharge la page.",
   image_invalide: "Ce fichier n'est pas une image que Discord sait afficher (JPEG, PNG, GIF ou WebP).",
