@@ -1,0 +1,9 @@
+services:
+  bot:
+    build: .
+    container_name: bot-phoenix
+    restart: unless-stopped
+    env_file: config.env
+    volumes:
+      # Les évènements et les inscriptions restent dans ce dossier du NAS.
+      - ./data:/app/data

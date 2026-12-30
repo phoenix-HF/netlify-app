@@ -1,3 +1,8 @@
 node_modules
 .env
 .netlify
+bot/config.env
+bot/data/*
+!bot/data/.gitkeep
+__pycache__
+.pytest_cache
