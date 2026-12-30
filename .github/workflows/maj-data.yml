@@ -11,7 +11,10 @@ on:
     - cron: "17 3 * * *"
       timezone: Europe/Brussels
     - cron: "47 2,4 * * *" # en UTC : 3 h 47 et 5 h 47 à Bruxelles en hiver, une heure plus tard en été
+  # Sur les branches seulement : la fusion apporte à main les données déjà relues. Les relire aussitôt
+  # dépasserait la limite d'appels de Blizzard (36 000 par heure, une lecture complète en demande environ 27 000).
   push:
+    branches-ignore: [main]
     paths:
       - scripts/maj-data.mjs
       - scripts/etapes.mjs
