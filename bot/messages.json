@@ -30,6 +30,12 @@
       "texte": "Choisis deux fois la même réponse pour la retirer."
     },
     {
+      "id": "sondage_aide", "groupe": "salon", "nom": "Ligne d'aide sous un sondage",
+      "quand": "En bas de chaque sondage en cours. Un changement vaut pour les prochains sondages publiés. La mise en forme de Discord n'y marche pas.",
+      "variables": [],
+      "texte": "Vote avec les réactions 🇦, 🇧… Plusieurs réponses sont possibles, et tout le monde voit les votes."
+    },
+    {
       "id": "partage_joueur", "groupe": "salon", "nom": "Hauts faits partagés par un joueur",
       "quand": "Au-dessus de l'image, quand un membre partage ses hauts faits.",
       "variables": ["pseudo", "hauts_faits"],

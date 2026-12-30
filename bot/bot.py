@@ -1,4 +1,4 @@
-"""Bot Discord de la communauté : évènements avec inscription par boutons, reliés au site."""
+"""Bot Discord de la communauté : évènements avec inscription par boutons, et sondages, reliés au site."""
 import asyncio
 import logging
 import os
@@ -18,6 +18,7 @@ from dates import FUSEAU, lire_fin, lire_moment, zone
 from formulaire import BoutonReponses, Question, bouton_reponses, demander, dire
 from icones import preparer_icones
 from site_web import Site
+from sondages import Sondages, est_sondage
 from suivi import Suivi, moment
 from textes import rediger
 
@@ -33,6 +34,7 @@ REPONSES = {
 PERMISSIONS = discord.Permissions(
     view_channel=True, send_messages=True, embed_links=True, read_message_history=True,
     attach_files=True,  # utilisée par le site, pour l'image du planning de la semaine
+    add_reactions=True,  # pour voter dans les sondages
     create_events=True,  # utilisée par le site, pour l'onglet « Évènements » du serveur
     create_public_threads=True, send_messages_in_threads=True, manage_roles=True,  # voir suivi.py
 )
@@ -185,11 +187,12 @@ async def enregistrer(interaction, message_id, statut, garder=False):
 class Bot(discord.Client):
     def __init__(self, base, site):
         intents = discord.Intents.none()
-        intents.guilds = intents.guild_messages = True
+        intents.guilds = intents.guild_messages = intents.guild_reactions = True
         super().__init__(intents=intents, allowed_mentions=discord.AllowedMentions.none())
         self.base = base
         self.site = site
         self.suivi = Suivi(self, Invitation, bouton_reponses)
+        self.sondages = Sondages(self)
         self.tree = app_commands.CommandTree(self)
         self.tree.add_command(Evenement(self))
         self.essai_icones = 0  # heure du prochain essai, None quand les icônes sont prêtes
@@ -219,6 +222,7 @@ class Bot(discord.Client):
             self.base.importer(definition)
         for evenement in self.base.ouverts():
             await self.rafraichir(evenement["id"])
+        await self.sondages.reprendre()
 
     @staticmethod
     def accepte(evenement):
@@ -304,9 +308,11 @@ class Bot(discord.Client):
             self.base.importer(definition)
 
     async def on_message(self, message):
-        """Le site publie avec le compte du bot : un message inconnu du bot est un évènement créé là-bas."""
+        """Le site publie avec le compte du bot : un message inconnu du bot est un évènement ou un sondage créé là-bas."""
         if message.author.id != self.user.id or not message.embeds or not message.guild:
             return
+        if est_sondage(message):
+            return await self.sondages.decouvrir(message.id)
         for attente in (3, 15):  # le site enregistre l'évènement juste après l'avoir publié
             await asyncio.sleep(attente)
             if self.base.par_message(message.id):
@@ -317,6 +323,8 @@ class Bot(discord.Client):
 
     async def on_raw_message_edit(self, payload):
         """Le site modifie aussi le message : le bot reprend alors les changements."""
+        if self.sondages.connu(payload.message_id):
+            return await self.sondages.message_modifie(payload)
         evenement = self.base.par_message(payload.message_id)
         if not evenement or not payload.message.embeds:
             return
@@ -332,7 +340,21 @@ class Bot(discord.Client):
         if await self.synchroniser(evenement["id"]) or not deja_vu:
             await self.rafraichir(evenement["id"])
 
+    async def on_raw_reaction_add(self, payload):
+        self.sondages.voter(payload, True)
+
+    async def on_raw_reaction_remove(self, payload):
+        self.sondages.voter(payload, False)
+
+    async def on_raw_reaction_clear(self, payload):
+        await self.sondages.recompter(payload.message_id)
+
+    async def on_raw_reaction_clear_emoji(self, payload):
+        await self.sondages.recompter(payload.message_id)
+
     async def on_raw_message_delete(self, payload):
+        if self.sondages.connu(payload.message_id):
+            return await self.sondages.message_supprime(payload.message_id)
         evenement = self.base.par_message(payload.message_id)
         if evenement and evenement["etat"] == "ouvert":
             self.base.changer_etat(evenement["id"], "annule")
@@ -353,6 +375,7 @@ class Bot(discord.Client):
             if evenement_id not in self.en_cours and await self.synchroniser(evenement_id):
                 await self.rafraichir(evenement_id)
         await self.suivi.chaque_minute()
+        await self.sondages.chaque_minute()
         if self.essai_icones is not None and self.essai_icones <= time.time():
             self.essai_icones = time.time() + 600
             self.suivi.lancer(preparer_icones(self))

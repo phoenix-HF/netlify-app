@@ -116,6 +116,27 @@ async function montrerSalonEvenements(g) {
   $("salon-evenements").hidden = false;
 }
 
+async function montrerSalonSondages(g) {
+  const { salon, salons } = await api(`/api/salon-sondages/${g.id}`);
+  const choix = $("choix-salon-sondages");
+  choix.replaceChildren(Object.assign(new Option("Choisis un salon", ""), { disabled: true }),
+    ...salons.map((s) => Object.assign(new Option(`#${s.nom}${s.prive ? " (privé)" : ""}`, s.id), { disabled: !s.reactions })));
+  choix.value = salon || "";
+  $("salon-sondages-permission").hidden = salons.every((s) => s.reactions);
+  $("salon-sondages-permission").lastElementChild.href = `/api/admin/invite-bot?guild_id=${g.id}`;
+  let enregistre = choix.value;
+  choix.onchange = async () => {
+    choix.disabled = true;
+    try {
+      await api(`/api/salon-sondages/${g.id}`, { method: "PUT", body: { salon: choix.value } });
+      enregistre = choix.value;
+      afficher("succes", "Salon des sondages enregistré.");
+    } catch (err) { choix.value = enregistre; erreur(err.message); }
+    choix.disabled = false;
+  };
+  $("salon-sondages").hidden = false;
+}
+
 function montrerSalonPlanning(g, planning, salons) {
   const choix = $("choix-salon-planning");
   choix.replaceChildren(new Option("Aucun salon (image pas envoyée)", ""),
@@ -246,7 +267,7 @@ async function ouvrirServeur(g) {
   $("onglets").hidden = !admin;
   if (admin) installerOnglets($("onglets"));
   else $("panneau-canaux").hidden = false;
-  if (admin) for (const bloc of [montrerSalonEvenements, montrerFuseau, montrerRoles, montrerSemaine, montrerMessages]) bloc(g).catch((err) => erreur(err.message));
+  if (admin) for (const bloc of [montrerSalonEvenements, montrerSalonSondages, montrerFuseau, montrerRoles, montrerSemaine, montrerMessages]) bloc(g).catch((err) => erreur(err.message));
   try {
     const { webhooks, role, bot } = await api(`/api/webhooks?serveur=${g.id}`);
     $("liste").replaceChildren(...webhooks.map((w) => rendu(w, role === "admin")));

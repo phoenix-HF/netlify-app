@@ -9,7 +9,7 @@ const COLONNES = {
   faction: [["horde", "Horde"], ["alliance", "Alliance"]],
 };
 
-const el = (nom, proprietes = {}, ...enfants) => {
+export const el = (nom, proprietes = {}, ...enfants) => {
   const e = Object.assign(document.createElement(nom), proprietes);
   e.append(...enfants);
   return e;
@@ -48,7 +48,7 @@ export function dessinerDescription(texte) {
 }
 
 // « mercredi 30 décembre 2026, de 17 h 00 à 20 h 00 »
-function ecrireMoment({ jour, heure, fin }) {
+export function ecrireMoment({ jour, heure, fin }) {
   if (!jour) return "Date à choisir";
   const [annee, mois, numero] = jour.split("-").map(Number);
   const date = `${JOURS[new Date(Date.UTC(annee, mois - 1, numero)).getUTCDay()]} ${numero === 1 ? "1er" : numero} ${MOIS[mois - 1]} ${annee}`;
