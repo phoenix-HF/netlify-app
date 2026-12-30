@@ -29,6 +29,7 @@
         <h1>Évènements</h1>
         <div class="actions-evenement">
           <a class="btn secondaire petit" href="/bibliotheque">Bibliothèque d'images</a>
+          <button id="publier-semaine" class="btn secondaire petit" type="button" hidden>Publier la semaine</button>
           <button id="creer" class="btn discord petit" type="button" hidden>Créer un évènement</button>
         </div>
       </div>
@@ -89,6 +90,10 @@
       <label>Titre <input name="titre" maxlength="200" required></label>
       <label>Date et heure <input name="debut" type="datetime-local" required></label>
       <label>Nombre maximum d'inscrits <input name="places" type="number" min="1" max="500" step="1" placeholder="Sans limite"></label>
+      <label>Publier automatiquement le
+        <input name="publierLe" type="datetime-local" step="300">
+        <span class="muted petit">Laisse vide pour le publier toi-même, seul ou avec « Publier la semaine ».</span>
+      </label>
       <div id="organisateurs"></div>
       <label>Description <textarea name="description" rows="5" maxlength="2000" placeholder="Détails, point de rendez-vous…"></textarea></label>
       <label>Salon Discord <select name="salon"></select></label>
@@ -101,8 +106,25 @@
         </p>
       </div>
       <p id="formulaire-erreur" class="erreur partage-etat" role="alert"></p>
-      <div><button class="btn discord" type="submit">Publier dans Discord</button></div>
+      <div><button class="btn discord" type="submit">Enregistrer le brouillon</button></div>
       <p id="aide-image" class="muted petit">Tu pourras créer son image juste après.</p>
+    </form>
+  </dialog>
+
+  <dialog id="dialogue-semaine" class="dialogue dialogue-evenement" aria-labelledby="semaine-titre">
+    <form method="dialog" class="dialogue-entete">
+      <h2 id="semaine-titre">Publier la semaine</h2>
+      <button class="fermer" aria-label="Fermer">×</button>
+    </form>
+    <div class="semaine-choix">
+      <button id="semaine-avant" class="btn secondaire petit" type="button" aria-label="Semaine précédente">←</button>
+      <strong id="semaine-nom" aria-live="polite"></strong>
+      <button id="semaine-apres" class="btn secondaire petit" type="button" aria-label="Semaine suivante">→</button>
+    </div>
+    <form id="semaine">
+      <p id="semaine-vide" class="muted">Aucun brouillon à publier cette semaine-là.</p>
+      <ul id="semaine-liste" class="semaine-liste"></ul>
+      <button id="semaine-publier" class="btn discord" type="submit"></button>
     </form>
   </dialog>
 

@@ -30,12 +30,14 @@
           <p id="quand" class="muted"></p>
         </div>
         <div class="actions-evenement">
+          <button id="publier" class="btn discord petit" type="button" hidden>Publier maintenant</button>
           <a id="voir" class="btn secondaire petit" target="_blank" rel="noopener">Voir dans Discord</a>
           <button id="en-modele" class="btn secondaire petit" type="button">Enregistrer comme modèle</button>
           <button id="annuler" class="btn danger petit" type="button">Annuler l'évènement</button>
         </div>
       </div>
       <p id="bot-ancien" class="info petit" hidden></p>
+      <p id="brouillon" class="info petit" hidden></p>
       <p id="ferme" class="info petit" hidden></p>
 
       <div class="onglets" role="tablist" aria-label="Gestion de l'évènement">
@@ -48,6 +50,10 @@
           <label>Nombre maximum d'inscrits <input name="places" type="number" min="1" max="500" step="1" placeholder="Sans limite"></label>
           <label>Titre <input name="titre" maxlength="200" required></label>
           <label>Date et heure <input name="debut" type="datetime-local" required></label>
+          <label id="publication" hidden>Publier automatiquement le
+            <input name="publierLe" type="datetime-local" step="300">
+            <span class="muted petit">Laisse vide pour le publier toi-même.</span>
+          </label>
           <div id="organisateurs"></div>
           <label>Description <textarea name="description" rows="5" maxlength="2000" placeholder="Détails, point de rendez-vous…"></textarea></label>
           <div>

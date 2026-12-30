@@ -49,8 +49,14 @@ const messages = {
   modeles_pleins: "Il y a déjà 50 modèles. Supprimes-en un avant d'en ajouter.",
   modeles_indisponibles: "Les modèles d'évènement sont indisponibles pour le moment.",
   modele_sans_image: "Le modèle n'a pas pu être enregistré avec son image. Réessaie.",
-  image_modele: "Évènement publié, mais son image n'a pas pu être ajoutée. Ajoute-la dans l'onglet « Images ».",
+  image_modele: "Évènement enregistré, mais son image n'a pas pu être ajoutée. Ajoute-la dans l'onglet « Images ».",
   image_a_verifier: "Une image ou une icône du modèle n'est plus dans la bibliothèque : vérifie le jour et le titre écrits sur l'image.",
+  evenement_change: "Cet évènement vient d'être modifié par quelqu'un d'autre. Recharge la page.",
+  publication_date: "La date de publication n'est pas valable.",
+  publication_passee: "Cette date de publication est déjà passée.",
+  publication_tardive: "La publication doit être avant le début de l'évènement.",
+  publication_en_cours: "Cet évènement est en cours de publication. Recharge la page dans une minute.",
+  deja_publie: "Cet évènement vient d'être publié. Recharge la page.",
   evenement_ferme: "Cet évènement est déjà commencé ou annulé.",
   evenement_introuvable: "Cet évènement n'existe pas.",
   evenement_supprime: "Le message a été supprimé dans Discord : l'évènement est annulé.",
@@ -73,7 +79,7 @@ const messages = {
   battlenet_profil: "Impossible de lire ton compte Battle.net. Réessaie.",
   battlenet_wow: "Impossible de lire tes données World of Warcraft. Réessaie.",
 };
-const succes = { webhook_ajoute: "Salon connecté.", battlenet_relie: "Compte Battle.net relié.", evenement_publie: "Évènement publié dans Discord.", modele_cree: "Modèle enregistré. Tu peux lui ajouter une image." };
+const succes = { webhook_ajoute: "Salon connecté.", battlenet_relie: "Compte Battle.net relié.", evenement_publie: "Évènement publié dans Discord.", brouillon_cree: "Brouillon enregistré. Il n'est pas encore dans Discord.", brouillon_supprime: "Brouillon supprimé.", modele_cree: "Modèle enregistré. Tu peux lui ajouter une image." };
 
 // Notification en bas à droite, qui disparaît seule (les erreurs restent un peu plus longtemps).
 // Le délai est suspendu tant que la souris ou le focus est dessus.
