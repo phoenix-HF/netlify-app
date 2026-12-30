@@ -24,6 +24,21 @@ const messages = {
   reserve_proprietaire: "Seul le propriétaire du site peut modifier cette fiche.",
   detail_trop_long: "Le détail dépasse 2000 caractères.",
   categorie_invalide: "Ce moyen d'obtention n'est pas valable. Choisis-en un autre ou change son nom.",
+  evenements_reserves: "Seuls les admins du serveur peuvent gérer les évènements.",
+  evenements_indisponibles: "Les évènements sont indisponibles pour le moment.",
+  evenement_sans_titre: "Donne un titre à l'évènement.",
+  evenement_trop_long: "Le titre ou la description est trop long.",
+  evenement_date: "Choisis une date et une heure.",
+  evenement_passe: "Cette date est déjà passée.",
+  evenement_salon: "Le bot ne peut pas publier dans ce salon. Choisis-en un autre.",
+  evenement_ferme: "Cet évènement est déjà commencé ou annulé.",
+  evenement_introuvable: "Cet évènement n'existe pas.",
+  evenement_supprime: "Le message a été supprimé dans Discord : l'évènement est annulé.",
+  bot_non_configure: "Le bot n'est pas configuré sur le site.",
+  bot_jeton: "Discord refuse le jeton du bot enregistré sur Netlify.",
+  bot_absent: "Le bot n'est pas sur ce serveur.",
+  bot_erreur: "Discord ne répond pas. Réessaie dans un instant.",
+  bot_sans_acces: "Le bot n'a plus accès à ce salon.",
   partage_reserve: "Seuls les admins du serveur peuvent partager sur Discord.",
   partage_vide: "Écris au moins un titre ou un message.",
   etapes_indisponibles: "Les étapes sont indisponibles pour le moment.",
@@ -94,7 +109,8 @@ export const estAdmin = (g) => g.admin !== false;
 // Navbar, identique sur toutes les pages (texte fixe ; les données sont posées avec textContent).
 $("navbar").innerHTML = `
   <a class="marque" href="/">Dashboard</a>
-  <nav class="pages" aria-label="World of Warcraft">
+  <nav class="pages" aria-label="Pages">
+    <a id="nav-evenements" href="/evenements" hidden>Évènements</a>
     <a href="/personnages">Personnages</a>
     <a href="/mascottes">Mascottes</a>
     <a href="/jouets">Jouets</a>
@@ -187,6 +203,7 @@ if (user && !user.guilds) {
 
   if (serveur) {
     localStorage.setItem("serveur", serveur.id);
+    $("nav-evenements").hidden = !estAdmin(serveur);
     $("lien-serveur").textContent = estAdmin(serveur) ? "Gérer le serveur" : "Voir le serveur";
     $("lien-serveur").hidden = location.pathname === "/serveur.html";
   }

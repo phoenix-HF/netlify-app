@@ -1,8 +1,10 @@
-"""Bot Discord de la communauté : évènements avec inscription par boutons ou par emojis."""
+"""Bot Discord de la communauté : évènements avec inscription par boutons, reliés au site."""
+import asyncio
 import logging
 import os
 import sys
 import time
+from collections import defaultdict, deque
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -13,26 +15,24 @@ from discord.ext import tasks
 
 from base import ABSENT, PEUT_ETRE, PRESENT, Base
 from dates import lire_moment
+from site_web import Site
 
 log = logging.getLogger("bot")
+ADRESSE_SITE = "https://phoenix-managment-app.netlify.app"
 
 REPONSES = {
     PRESENT: ("✅", "Présent", discord.ButtonStyle.success),
     PEUT_ETRE: ("❔", "Peut-être", discord.ButtonStyle.secondary),
     ABSENT: ("❌", "Absent", discord.ButtonStyle.danger),
 }
-PAR_EMOJI = {emoji: statut for statut, (emoji, _, _) in REPONSES.items()}
 
-# « Gérer les messages » sert à retirer l'emoji d'un membre une fois sa réponse enregistrée.
 # Les mêmes permissions sont demandées par netlify/functions/invite-bot.mjs.
 PERMISSIONS = discord.Permissions(
-    view_channel=True, send_messages=True, embed_links=True,
-    read_message_history=True, add_reactions=True, manage_messages=True,
+    view_channel=True, send_messages=True, embed_links=True, read_message_history=True,
 )
 NOMS_PERMISSIONS = {
     "view_channel": "Voir le salon", "send_messages": "Envoyer des messages",
     "embed_links": "Intégrer des liens", "read_message_history": "Voir les anciens messages",
-    "add_reactions": "Ajouter des réactions", "manage_messages": "Gérer les messages",
 }
 
 
@@ -51,6 +51,7 @@ def liste_membres(ids, limite=1024):
 
 
 def fabriquer_embed(evenement, inscrits):
+    """Même message que messageEvenement() dans netlify/functions/_lib/evenements.mjs."""
     etat = evenement["etat"]
     prefixe = {"annule": "[Annulé] ", "commence": ""}.get(etat, "")
     couleur = discord.Color.from_str("#f0803c") if etat == "ouvert" else discord.Color.dark_grey()
@@ -60,14 +61,19 @@ def fabriquer_embed(evenement, inscrits):
     debut = evenement["debut"]
     embed.add_field(name="Quand", value=f"<t:{debut}:F> (<t:{debut}:R>)", inline=False)
     for statut, (emoji, nom, _) in REPONSES.items():
-        ids = inscrits[statut]
+        ids = [membre_id for membre_id, _ in inscrits[statut]]
         embed.add_field(name=f"{emoji} {nom} ({len(ids)})", value=liste_membres(ids))
     embed.set_footer(text={
-        "ouvert": "Réponds avec un bouton ou un emoji. Choisis deux fois la même réponse pour la retirer.",
+        "ouvert": "Choisis deux fois la même réponse pour la retirer.",
         "commence": "Les inscriptions sont fermées.",
         "annule": "Cet évènement est annulé.",
     }[etat])
     return embed
+
+
+def signature(embed):
+    """Ce que montre un message d'évènement, pour voir s'il a été changé ailleurs que par le bot."""
+    return (embed.title, embed.description or "", embed.footer.text, tuple((c.name, c.value) for c in embed.fields))
 
 
 class Inscription(discord.ui.View):
@@ -84,39 +90,56 @@ class Inscription(discord.ui.View):
     def repondre(statut):
         async def callback(interaction):
             bot = interaction.client
-            evenement = bot.base.par_message(interaction.message.id)
-            if not bot.accepte(evenement):
-                await interaction.response.send_message("Les inscriptions sont fermées.", ephemeral=True)
-                return
-            bot.base.basculer(evenement["id"], interaction.user.id, statut)
+            message_id = interaction.message.id
             await interaction.response.defer()
-            await bot.rafraichir(evenement["id"])
+            if not bot.base.par_message(message_id):
+                await bot.importer(interaction.guild_id, message_id)
+            evenement = bot.base.par_message(message_id)
+            if not evenement:
+                await dire(interaction, "Je ne retrouve pas cet évènement. Réessaie dans quelques minutes.")
+            elif not bot.accepte(evenement):
+                await dire(interaction, "Les inscriptions sont fermées.")
+            else:
+                bot.base.basculer(evenement["id"], interaction.user.id, statut, interaction.user.display_name)
+                await bot.rafraichir(evenement["id"])
 
         return callback
 
 
 class Bot(discord.Client):
-    def __init__(self, base, fuseau):
+    def __init__(self, base, fuseau, site):
         intents = discord.Intents.none()
-        intents.guilds = intents.guild_messages = intents.guild_reactions = True
+        intents.guilds = intents.guild_messages = True
         super().__init__(intents=intents, allowed_mentions=discord.AllowedMentions.none())
         self.base = base
         self.fuseau = fuseau
+        self.site = site
         self.tree = app_commands.CommandTree(self)
         self.tree.add_command(Evenement(self))
         self.a_rafraichir = set()
         self.en_cours = set()
+        self.vus = defaultdict(lambda: deque(maxlen=20))  # derniers contenus posés ou déjà traités, par évènement
 
     async def setup_hook(self):
         self.add_view(Inscription())
         await self.tree.sync()
-        self.fermer_commences.start()
+        self.chaque_minute.start()
+
+    async def close(self):
+        await self.site.fermer()
+        await super().close()
 
     async def on_ready(self):
         log.info("Connecté : %s, sur %d serveur(s)", self.user, len(self.guilds))
         log.info("Lien d'invitation : %s", discord.utils.oauth_url(self.application_id, permissions=PERMISSIONS))
+        # Ce qui a changé sur le site pendant que le bot était éteint.
+        definitions = await self.site.lister()
+        if definitions is not None:
+            log.info("Site relié : %d évènement(s) ouvert(s)", len(definitions))
+        for definition in definitions or []:
+            self.base.importer(definition)
         for evenement in self.base.ouverts():
-            await self.rattraper(evenement)
+            await self.rafraichir(evenement["id"])
 
     @staticmethod
     def accepte(evenement):
@@ -127,7 +150,7 @@ class Bot(discord.Client):
         return salon.get_partial_message(evenement["message_id"]) if salon else None
 
     async def rafraichir(self, evenement_id):
-        """Met à jour le message. Des réponses simultanées ne donnent qu'une modification, la plus récente."""
+        """Met à jour le message, puis le site. Des réponses simultanées ne donnent qu'une modification, la plus récente."""
         self.a_rafraichir.add(evenement_id)
         if evenement_id in self.en_cours:
             return
@@ -136,72 +159,85 @@ class Bot(discord.Client):
             while evenement_id in self.a_rafraichir:
                 self.a_rafraichir.discard(evenement_id)
                 evenement = self.base.evenement(evenement_id)
-                message = self.message(evenement) if evenement else None
-                if not message:
-                    return
-                embed = fabriquer_embed(evenement, self.base.inscrits(evenement_id))
-                await message.edit(embed=embed, view=Inscription() if evenement["etat"] == "ouvert" else None)
-        except discord.NotFound:
-            self.base.changer_etat(evenement_id, "annule")
-        except discord.HTTPException:
-            log.exception("Message de l'évènement %s non mis à jour", evenement_id)
+                message = self.message(evenement)
+                if message:
+                    embed = fabriquer_embed(evenement, self.base.inscrits(evenement_id))
+                    self.vus[evenement_id].append(signature(embed))
+                    try:
+                        await message.edit(embed=embed, view=Inscription() if evenement["etat"] == "ouvert" else None)
+                    except discord.NotFound:
+                        if evenement["etat"] == "ouvert":
+                            self.base.changer_etat(evenement_id, "annule")
+                    except discord.HTTPException:
+                        log.exception("Message de l'évènement %s non mis à jour", evenement_id)
+                if await self.synchroniser(evenement_id):
+                    self.a_rafraichir.add(evenement_id)
         finally:
             self.en_cours.discard(evenement_id)
 
-    async def rattraper(self, evenement):
-        """Prend en compte les emojis posés pendant que le bot était éteint."""
-        partiel = self.message(evenement)
-        if not partiel:
-            return
-        try:
-            message = await partiel.fetch()
-            for reaction in message.reactions:
-                statut = PAR_EMOJI.get(str(reaction.emoji))
-                if not statut:
-                    continue
-                async for membre in reaction.users():
-                    if membre.bot:
-                        continue
-                    if self.accepte(evenement):
-                        self.base.inscrire(evenement["id"], membre.id, statut)
-                    await message.remove_reaction(reaction.emoji, membre)
-        except discord.NotFound:
-            self.base.changer_etat(evenement["id"], "annule")
-            return
-        except discord.HTTPException:
-            log.exception("Emojis de l'évènement %s non relus", evenement["id"])
-        await self.rafraichir(evenement["id"])
+    async def synchroniser(self, evenement_id):
+        """Envoie l'évènement et ses inscrits au site. Renvoie True si le site avait des changements."""
+        evenement = self.base.evenement(evenement_id)
+        self.base.marquer(evenement_id, 0, 0)
+        definition = await self.site.envoyer(evenement, self.base.inscrits(evenement_id))
+        if definition is None:
+            # À refaire plus tard, sans oublier un changement arrivé pendant l'envoi.
+            a_envoyer = evenement["a_envoyer"] or self.base.evenement(evenement_id)["a_envoyer"]
+            self.base.marquer(evenement_id, a_envoyer, 1)
+            return False
+        return self.base.importer(definition)
 
-    async def on_raw_reaction_add(self, payload):
-        statut = PAR_EMOJI.get(str(payload.emoji))
-        if not statut or payload.user_id == self.user.id or (payload.member and payload.member.bot):
+    async def importer(self, serveur_id, message_id):
+        """Va chercher sur le site un évènement que le bot ne connaît pas."""
+        definition = await self.site.lire(serveur_id, message_id)
+        if definition:
+            self.base.importer(definition)
+
+    async def on_message(self, message):
+        """Le site publie avec le compte du bot : un message inconnu du bot est un évènement créé là-bas."""
+        if message.author.id != self.user.id or not message.embeds or not message.guild:
             return
+        for attente in (3, 15):  # le site enregistre l'évènement juste après l'avoir publié
+            await asyncio.sleep(attente)
+            if self.base.par_message(message.id):
+                return
+            await self.importer(message.guild.id, message.id)
+
+    async def on_raw_message_edit(self, payload):
+        """Le site modifie aussi le message : le bot reprend alors les changements."""
         evenement = self.base.par_message(payload.message_id)
-        if not evenement:
+        if not evenement or not payload.message.embeds:
             return
-        if self.accepte(evenement):
-            self.base.basculer(evenement["id"], payload.user_id, statut)
-            await self.rafraichir(evenement["id"])
-        message = self.message(evenement)
-        if message:
-            try:
-                await message.remove_reaction(payload.emoji, discord.Object(payload.user_id))
-            except discord.HTTPException as erreur:
-                log.warning("Emoji non retiré : %s", erreur)
+        vue = signature(payload.message.embeds[0])
+        attendue = signature(fabriquer_embed(evenement, self.base.inscrits(evenement["id"])))
+        # Ignore ses propres modifications. Un même contenu n'est traité qu'une fois, pour ne jamais tourner en boucle.
+        if vue == attendue or vue in self.vus[evenement["id"]]:
+            return
+        self.vus[evenement["id"]].append(vue)
+        await self.synchroniser(evenement["id"])
+        await self.rafraichir(evenement["id"])
 
     async def on_raw_message_delete(self, payload):
         evenement = self.base.par_message(payload.message_id)
         if evenement and evenement["etat"] == "ouvert":
             self.base.changer_etat(evenement["id"], "annule")
+            await self.synchroniser(evenement["id"])
 
     @tasks.loop(minutes=1)
-    async def fermer_commences(self):
+    async def chaque_minute(self):
         for evenement in self.base.ouverts():
-            if evenement["debut"] <= time.time():
+            if evenement["debut"] > time.time():
+                continue
+            await self.synchroniser(evenement["id"])  # l'heure a pu changer sur le site
+            evenement = self.base.evenement(evenement["id"])
+            if evenement["etat"] == "ouvert" and evenement["debut"] <= time.time():
                 self.base.changer_etat(evenement["id"], "commence")
-                await self.rafraichir(evenement["id"])
+            await self.rafraichir(evenement["id"])
+        for evenement_id in self.base.en_attente():
+            if evenement_id not in self.en_cours and await self.synchroniser(evenement_id):
+                await self.rafraichir(evenement_id)
 
-    @fermer_commences.before_loop
+    @chaque_minute.before_loop
     async def attendre(self):
         await self.wait_until_ready()
 
@@ -251,6 +287,9 @@ class Evenement(app_commands.Group):
         manque = [nom for cle, nom in NOMS_PERMISSIONS.items() if not getattr(droits, cle)]
         if manque:
             return await dire(interaction, f"Il me manque des permissions dans {salon.mention} : {', '.join(manque)}.")
+        titre, description = titre.strip(), description.strip()
+        if not titre:
+            return await dire(interaction, "Donne un titre à l'évènement.")
         try:
             debut = self.moment(date, heure)
         except ValueError as erreur:
@@ -267,8 +306,7 @@ class Evenement(app_commands.Group):
             base.supprimer(numero)
             raise
         base.lier_message(numero, message.id)
-        for emoji in PAR_EMOJI:
-            await message.add_reaction(emoji)
+        await self.bot.synchroniser(numero)
         await dire(interaction, f"C'est publié : {message.jump_url}")
 
     @app_commands.command(name="modifier", description="Changer un évènement, les inscriptions sont gardées")
@@ -289,8 +327,8 @@ class Evenement(app_commands.Group):
             except ValueError as erreur:
                 return await dire(interaction, str(erreur))
         self.bot.base.modifier(
-            actuel["id"], titre or actuel["titre"],
-            actuel["description"] if description is None else description, debut,
+            actuel["id"], (titre or "").strip() or actuel["titre"],
+            actuel["description"] if description is None else description.strip(), debut,
         )
         await interaction.response.defer(ephemeral=True)
         await self.bot.rafraichir(actuel["id"])
@@ -335,7 +373,8 @@ def main():
         sys.exit("DISCORD_BOT_TOKEN est vide : colle le jeton du bot dans config.env.")
     dossier = Path(__file__).parent / "data"
     dossier.mkdir(exist_ok=True)
-    bot = Bot(Base(dossier / "bot.db"), ZoneInfo(os.environ.get("FUSEAU") or "Europe/Brussels"))
+    bot = Bot(Base(dossier / "bot.db"), ZoneInfo(os.environ.get("FUSEAU") or "Europe/Brussels"),
+              Site(os.environ.get("SITE_URL", ADRESSE_SITE), jeton))
     try:
         bot.run(jeton, log_handler=None)
     except discord.LoginFailure:

@@ -255,3 +255,18 @@ a.hf-barre:hover { border-color: #5865f2; }
   .card:has(.hf) { padding: 1.25rem 1rem; }
   .hf-liste li { padding: .6rem; gap: .6rem; }
 }
+
+/* Évènements */
+.evenements { list-style: none; margin: .75rem 0 1.5rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); gap: 1rem; }
+.evenement { display: grid; gap: .75rem; align-content: start; padding: 1rem; border: 1px solid var(--bord); border-radius: 10px; overflow-wrap: anywhere; }
+.evenement h3, .evenement p { margin: 0; }
+.evenement .quand { font-weight: 600; margin: .2rem 0; }
+.evenement .description { white-space: pre-line; }
+.evenement .description:empty { display: none; }
+.reponses { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; font-size: .9rem; }
+.reponses dt { font-weight: 600; }
+.reponses dd { margin: .2rem 0 0; color: #80848e; }
+.evenement .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.dialogue-evenement { box-sizing: border-box; width: min(34rem, calc(100% - 2rem)); }
+#bloc-passes summary { cursor: pointer; font-weight: 600; }
+#vue .titre-section { flex-wrap: wrap; }

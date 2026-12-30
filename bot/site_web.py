@@ -1,0 +1,81 @@
+"""Échanges avec le site Netlify. Le site ne peut pas joindre le NAS : c'est toujours le bot qui appelle."""
+import hashlib
+import hmac
+import logging
+import time
+
+import aiohttp
+
+log = logging.getLogger("bot.site")
+
+
+def cle(jeton):
+    """Clé que le site calcule aussi, à partir du même jeton Discord : le jeton lui-même n'est jamais envoyé."""
+    return hmac.new(jeton.encode(), b"phoenix-bot-site", hashlib.sha256).hexdigest()
+
+
+class Site:
+    def __init__(self, adresse, jeton):
+        self.adresse = adresse.strip().rstrip("/")
+        self.cle = cle(jeton)
+        self.session = None
+        self.echecs = 0
+        self.pause = 0
+
+    async def fermer(self):
+        if self.session:
+            await self.session.close()
+
+    async def appeler(self, methode, chemin="", corps=None):
+        """Réponse JSON, ou None si le site ne répond pas bien. Après un échec, attend de plus en plus longtemps."""
+        if not self.adresse or time.time() < self.pause:
+            return None
+        if not self.session:
+            self.session = aiohttp.ClientSession(
+                timeout=aiohttp.ClientTimeout(total=10), headers={"Authorization": f"Bearer {self.cle}"})
+        try:
+            async with self.session.request(
+                methode, f"{self.adresse}/api/bot/evenements{chemin}", json=corps, allow_redirects=False
+            ) as reponse:
+                if reponse.status == 404 and methode == "GET":
+                    return {}
+                if reponse.status == 200:
+                    donnees = await reponse.json()
+                    self.echecs = 0
+                    return donnees
+                probleme = f"code {reponse.status}"
+                if reponse.status == 401:
+                    probleme = "DISCORD_BOT_TOKEN n'est pas le même sur Netlify et dans config.env"
+        except (aiohttp.ClientError, TimeoutError, ValueError) as erreur:
+            probleme = repr(erreur)
+        self.pause = time.time() + min(60 * 2**self.echecs, 1800)
+        self.echecs = min(self.echecs + 1, 10)
+        log.warning("Le site n'est pas à jour, nouvel essai plus tard : %s", probleme)
+        return None
+
+    async def lister(self):
+        """Évènements ouverts sur le site, ou None s'il ne répond pas."""
+        return (await self.appeler("GET") or {}).get("evenements")
+
+    async def lire(self, serveur_id, message_id):
+        return (await self.appeler("GET", f"/{serveur_id}/{message_id}") or {}).get("evenement")
+
+    async def envoyer(self, evenement, inscrits):
+        """Envoie un évènement. Renvoie la version du site, ou None en cas d'échec."""
+        reponse = await self.appeler("PUT", f"/{evenement['serveur_id']}/{evenement['message_id']}", {
+            "prioritaire": bool(evenement["a_envoyer"]),
+            "evenement": {
+                "salon": str(evenement["salon_id"]),
+                "createur": str(evenement["createur_id"]),
+                "titre": evenement["titre"],
+                "description": evenement["description"],
+                "debut": evenement["debut"],
+                # Le site déduit lui-même de l'heure qu'un évènement a commencé.
+                "etat": "annule" if evenement["etat"] == "annule" else "ouvert",
+            },
+            "inscrits": {
+                statut: [{"id": str(membre_id), "nom": nom} for membre_id, nom in membres]
+                for statut, membres in inscrits.items()
+            },
+        })
+        return reponse["evenement"] if reponse else None
