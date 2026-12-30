@@ -538,3 +538,12 @@ button.organisateur:hover { background: #5865f233; }
 .zone-texte textarea { min-height: 16rem; resize: vertical; line-height: 1.5; }
 .zone-texte .partage-actions { margin-top: 0; }
 .autre-version p { margin: .4rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.places li { display: flex; align-items: center; gap: .3rem; min-width: 0; }
+.places .place { flex: 1; min-width: 0; }
+.couronne { flex-shrink: 0; width: 2rem; height: 2rem; padding: 0; border: 0; border-radius: 6px; background: none; font: inherit; cursor: pointer; filter: grayscale(1); opacity: .35; }
+.couronne:hover, .couronne:focus-visible { opacity: .8; }
+.couronne:focus-visible { outline: 2px solid #5865f2; }
+.couronne[aria-pressed="true"] { filter: none; opacity: 1; }
+li:has(> .couronne[aria-pressed="true"]) .place { border-color: #e0a72e; font-weight: 600; }
+.groupe.grand { grid-column: 1 / -1; } /* 40 personnes : toute la largeur, sur plusieurs colonnes */
+.grand .places { grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }

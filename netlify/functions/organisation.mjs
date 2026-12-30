@@ -9,11 +9,11 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { "C
 
 // Groupes, notes et feedback d'un évènement. Ouvert à ceux qui gèrent les évènements, et aux organisateurs pour les leurs ; personne d'autre ne les voit.
 // GET /api/organisation/:serveur/:message           { groupes, notes, feedback }, voir organisation-store.mjs
-// PUT /api/organisation/:serveur/:message/groupes   { groupes: [{ taille, membres }], version }
+// PUT /api/organisation/:serveur/:message/groupes   { groupes: [{ taille, membres, chef }], version }
 // PUT /api/organisation/:serveur/:message/notes     { texte, version } ; pareil pour /feedback, une fois l'évènement fini
 //   version : celle qui a été lue. Renvoie la partie enregistrée, ou « organisation_change » si quelqu'un d'autre l'a changée depuis.
 // Un brouillon n'a que des notes.
-const TAILLES = [4, 5, 10, 15, 20];
+const TAILLES = [4, 5, 10, 15, 20, 40]; // 4 : les groupes créés avant que la page propose 40
 const GROUPES_MAX = 50;
 const TEXTE_MAX = 20000;
 
@@ -26,8 +26,9 @@ function lireGroupes({ groupes }) {
       if (typeof m !== "string" || !/^\d{15,20}:\d{1,2}$/.test(m) || places.has(m)) return null;
       places.add(m);
     }
+    if ((g.chef ?? null) !== null && !g.membres.includes(g.chef)) return null;
   }
-  return { groupes: groupes.map(({ taille, membres }) => ({ taille, membres })) };
+  return { groupes: groupes.map(({ taille, membres, chef = null }) => ({ taille, membres, chef })) };
 }
 
 export default async (req, context) => {
