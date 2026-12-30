@@ -264,7 +264,7 @@ class Bot(discord.Client):
         finally:
             self.en_cours.discard(evenement_id)
         await self.suivi.accompagner(evenement_id)
-        self.suivi.demander_role(evenement_id)
+        self.suivi.prevenir_du_site(evenement_id)
         self.suivi.annoncer_places(evenement_id)
         self.suivi.annoncer_changement(evenement_id)
 

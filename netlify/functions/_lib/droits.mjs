@@ -1,6 +1,6 @@
 import { getStore } from "@netlify/blobs";
 import { guildRole } from "./admin.mjs";
-import { botApi } from "./discord.mjs";
+import { botApi, salonsDuBot } from "./discord.mjs";
 
 // Qui peut gérer les évènements d'un serveur : ses admins, et les membres qui ont un des rôles Discord choisis par eux
 // dans « Gérer le serveur ». Ces rôles ne donnent rien d'autre.
@@ -44,6 +44,17 @@ export async function accesEvenements(user, serveur) {
   if (!choisis.length) return null;
   const siens = await rolesDuMembre(serveur, user.id);
   return choisis.some((r) => siens.includes(r)) ? "role" : null;
+}
+
+export const organise = (user, e) => (e.organisateurs ? e.organisateurs.some((o) => o.id === user.id) : e.createur === user.id);
+
+// Écrire aux inscrits d'un évènement et les retirer : ceux qui gèrent les évènements, et ses organisateurs.
+export async function gereInscrits(user, e) {
+  if (!guildRole(user, e.serveur)) return false;
+  if (organise(user, e)) return true;
+  const acces = await accesEvenements(user, e.serveur);
+  if (acces !== "role") return acces === "admin";
+  return (await salonsDuBot(e.serveur, user.id)).salons.some((s) => s.id === e.salon);
 }
 
 // Les rôles des membres ne servent que quelques minutes.

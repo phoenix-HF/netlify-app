@@ -264,9 +264,11 @@ class Suivi:
             await interaction.followup.send(texte, ephemeral=True, suppress_embeds=True,
                                             **({"view": vue} if vue else {}))
 
-    def demander_role(self, evenement_id):
-        """Prévient ceux qui ne sont plus inscrits parce que le site demande maintenant le rôle."""
+    def prevenir_du_site(self, evenement_id):
+        """Prévient ceux qu'un organisateur a retirés sur le site, et ceux à qui le site demande maintenant leur rôle."""
         membres, evenement = self.base.a_relancer.pop(evenement_id, []), self.base.evenement(evenement_id)
+        for membre_id in self.base.a_prevenir.pop(evenement_id, []):
+            self.lancer(self.mp(membre_id, self.texte("mp_retrait", evenement)))
         if self.bot.accepte(evenement):
             for membre_id in membres:
                 if self.base.statut(evenement_id, membre_id) == INCOMPLET:

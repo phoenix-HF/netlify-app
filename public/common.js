@@ -74,6 +74,8 @@ const messages = {
   publication_tardive: "La publication doit être avant le début de l'évènement.",
   publication_en_cours: "Cet évènement est en cours de publication. Recharge la page dans une minute.",
   deja_publie: "Cet évènement vient d'être publié. Recharge la page.",
+  retrait_parti: "Cette personne n'est déjà plus inscrite.",
+  retrait_bot_ancien: "Le bot du NAS doit d'abord être mis à jour pour pouvoir retirer quelqu'un.",
   evenement_ferme: "Cet évènement est déjà commencé ou annulé.",
   evenement_introuvable: "Cet évènement n'existe pas.",
   evenement_supprime: "Le message a été supprimé dans Discord : l'évènement est annulé.",

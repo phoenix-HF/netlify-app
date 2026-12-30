@@ -435,8 +435,6 @@ button.organisateur:hover { background: #5865f233; }
 .choix-mp { display: grid; gap: .4rem; margin: 0; padding: 0; border: 0; }
 .choix-mp legend { margin-bottom: .3rem; padding: 0; font-size: .9rem; font-weight: 600; }
 #mp-echecs { margin: 0; padding-left: 1.2rem; }
-#resume-inscrits { margin-top: 1.25rem; }
-#resume-inscrits:empty { display: none; }
 
 /* Onglet Messages de « Gérer le serveur ». */
 .messages { display: grid; grid-template-columns: minmax(13rem, 18rem) minmax(0, 1fr); gap: 1.5rem; align-items: start; margin-top: 1rem; }

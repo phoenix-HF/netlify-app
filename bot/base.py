@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS roles_donnes (
 # a_envoyer : titre, description, date ou état changés ici, à imposer au site.
 # a_synchroniser : il y a quelque chose à envoyer au site, inscriptions comprises.
 # places (vide : sans limite), image et ordre viennent du site, seul endroit où ils se règlent.
-# ordre : numéro du dernier classement du site appliqué ici. rang : place d'un membre dans l'ordre d'inscription.
+# ordre : numéro du dernier classement du site appliqué ici. retraits : celui de la dernière personne retirée sur le site. rang : place d'un membre dans l'ordre d'inscription.
 # fin : vide pour les évènements d'avant l'heure de fin. fil : nom du fil une fois créé, son ID est celui du message.
 # rappel : début pour lequel le rappel est déjà parti ; si la date change, un nouveau rappel part.
 # annoncees : places libres déjà annoncées à la liste d'attente.
@@ -91,7 +91,7 @@ AJOUTS = {
         "annule_le": "INTEGER", "organisateurs": "TEXT", "accueil": "INTEGER NOT NULL DEFAULT 0",
         "role_presente": "INTEGER NOT NULL DEFAULT 0", "fuseau": "TEXT NOT NULL DEFAULT 'Europe/Brussels'", "annonce": "TEXT",
         "questions": "TEXT NOT NULL DEFAULT '[]'", "quotas": "TEXT NOT NULL DEFAULT '{}'", "faction": "TEXT",
-        "annoncees_roles": "TEXT NOT NULL DEFAULT '{}'",
+        "annoncees_roles": "TEXT NOT NULL DEFAULT '{}'", "retraits": "INTEGER NOT NULL DEFAULT 0",
     },
     "inscriptions": {"nom": "TEXT NOT NULL DEFAULT ''", "rang": "INTEGER", "attente": "INTEGER NOT NULL DEFAULT 0",
                      "personnages": "TEXT NOT NULL DEFAULT '[]'"},
@@ -114,6 +114,7 @@ class Base:
     def __init__(self, chemin):
         self.db = sqlite3.connect(chemin, isolation_level=None)
         self.db.row_factory = sqlite3.Row
+        self.a_prevenir = {}  # {évènement: [membres retirés sur le site]}
         self.a_relancer = {}  # {évènement: [membres qui ne sont plus inscrits, faute de rôle]}
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.executescript(SCHEMA)
@@ -212,6 +213,11 @@ class Base:
             self.noter(evenement["id"], **reglages)
         if d.get("organisateurs") is not None:
             self.noter(evenement["id"], organisateurs=json.dumps([(int(o["id"]), o["nom"]) for o in d["organisateurs"]]))
+        for retrait in d.get("retraits") or []:
+            if retrait["numero"] > evenement["retraits"]:
+                change = True
+                self.retirer(evenement["id"], int(retrait["id"]))
+                self.noter(evenement["id"], retraits=retrait["numero"])
         change = self.ajuster(evenement["id"]) or change
         ordre = d.get("ordre")
         if ordre and ordre["numero"] > evenement["ordre"]:
@@ -219,6 +225,12 @@ class Base:
             self.db.execute("UPDATE evenements SET ordre = ? WHERE id = ?", (ordre["numero"], evenement["id"]))
             change = True
         return change
+
+    def retirer(self, evenement_id, membre_id):
+        """Un organisateur l'a retiré sur le site. Rien ne l'empêche de répondre à nouveau."""
+        if self.db.execute("DELETE FROM inscriptions WHERE evenement_id = ? AND membre_id = ? AND statut = 'present'",
+                           (evenement_id, membre_id)).rowcount:
+            self.a_prevenir.setdefault(evenement_id, []).append(membre_id)
 
     def ajuster(self, evenement_id):
         """Applique la règle du rôle après un changement de questions ou d'organisateurs : sans rôle, pas de place, sauf la réserve d'un organisateur.

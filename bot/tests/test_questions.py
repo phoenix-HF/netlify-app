@@ -213,6 +213,28 @@ def test_place_reservee_a_un_organisateur_sans_role(client):
     asyncio.run(scenario())
 
 
+def test_retire_sur_le_site(client):
+    numero = publier(client, questions=[], places=1)
+
+    async def scenario():
+        for membre in (1, 2, 3):
+            await cliquer(client, membre, PRESENT)
+        await finir(client)
+        client.mp.clear()
+        client.site.definition = {**client.site.definition, "retraits": [{"id": "1", "numero": 10}, {"id": "3", "numero": 11}, {"id": "4", "numero": 12}]}
+        await client.rafraichir(numero)
+        await finir(client)
+        assert sorted(client.mp)[0][0] == 1 and [m for m, _ in client.mp] == [1, 3] and "Tu as été retiré de" in client.mp[0][1]
+        assert client.base.statut(numero, 1) is None and client.base.statut(numero, 2) == ATTENTE
+        assert len(dans_le_fil(client)) == 1 and dans_le_fil(client)[0].endswith("<@2>")  # la place est proposée
+        assert client.base.evenement(numero)["retraits"] == 12
+        # Le même retrait ne sert qu'une fois : la personne peut se réinscrire.
+        await cliquer(client, 1, PRESENT)
+        await finir(client)
+        assert client.base.statut(numero, 1) == PRESENT
+    asyncio.run(scenario())
+
+
 def test_absent_garde_ses_reponses_pas_sa_place(client):
     numero = publier(client, **QUOTAS)
 

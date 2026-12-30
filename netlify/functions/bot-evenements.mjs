@@ -13,7 +13,7 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { "C
 // PUT /api/bot/evenements                     { emojis: { icône: ID } }, les emojis du bot pour les icônes du jeu
 // GET /api/bot/evenements/:serveur            { fuseau }, pour lire les heures tapées dans une commande
 // GET /api/bot/evenements/:serveur/:message   { evenement }
-// PUT /api/bot/evenements/:serveur/:message   { evenement, prioritaire, inscrits, ordre } enregistre les inscrits, et renvoie
+// PUT /api/bot/evenements/:serveur/:message   { evenement, prioritaire, inscrits, ordre, retraits } enregistre les inscrits, et renvoie
 //     l'évènement du site. Celui du bot ne le remplace que s'il est prioritaire (changé dans Discord) ou inconnu ici.
 //     Le maximum, l'image, le paramétrage avancé, le classement et l'affichage dans l'onglet « Évènements » ne viennent que du site : le bot ne les change jamais.
 // Chaque évènement renvoyé porte aussi le fuseau et les textes changés de son serveur.
@@ -51,6 +51,7 @@ export default async (req, context) => {
   }
 
   inscrits.ordre = Number(body.ordre) || 0; // dernier classement du site que le bot a appliqué
+  inscrits.retraits = Number(body.retraits) || 0; // dernière personne retirée sur le site, pour le bot
 
   if (!evenement || body.prioritaire) {
     const { salon, createur, titre, description, debut, fin, etat } = body.evenement || {};
