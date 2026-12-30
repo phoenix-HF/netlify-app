@@ -77,19 +77,30 @@ export function sessionGuilds(guilds, activeIds = new Set(), max = 25) {
 
 // Nom d'un salon. Le webhook ne donne que l'ID du salon : pour lire son nom, il faut le bot
 // de l'appli (variable DISCORD_BOT_TOKEN) présent sur le serveur, avec accès au salon.
-// Renvoie { name } si trouvé, { status: "non_configure" | "absent" | "erreur" } sinon.
+// Renvoie { name } si trouvé, sinon { status } :
+//   "non_configure" (pas de jeton), "jeton" (jeton refusé), "invisible" (403 : le bot ne voit pas ce salon,
+//   ou n'est pas sur le serveur, à départager avec botSurServeur), "supprime" (404 : salon effacé), "erreur".
 export async function channelName(channelId) {
-  const token = process.env.DISCORD_BOT_TOKEN;
-  if (!token) return { status: "non_configure" };
-  const res = await fetch(`${API}/channels/${channelId}`, {
-    headers: { Authorization: `Bot ${token}`, "User-Agent": UA },
-  }).catch(() => null);
+  if (!process.env.DISCORD_BOT_TOKEN?.trim()) return { status: "non_configure" };
+  const res = await botApi("GET", `/channels/${channelId}`).catch(() => null);
   if (!res) return { status: "erreur" };
   if (res.ok) return { name: (await res.json()).name };
-  // 403 / 404 : le bot n'est pas sur le serveur, ou ne voit pas ce salon.
-  if (res.status === 403 || res.status === 404) return { status: "absent" };
-  console.error("Échec lecture salon", channelId, res.status, await res.text());
+  const code = (await res.json().catch(() => ({}))).code;
+  if (res.status === 401) return { status: "jeton" };
+  if (res.status === 404 || code === 10003) return { status: "supprime" }; // Unknown Channel
+  if (res.status === 403) return { status: "invisible" }; // Missing Access
+  console.error("Échec lecture salon", channelId, res.status, code);
   return { status: "erreur" };
+}
+
+// Le bot est-il membre du serveur ? true, false, ou null si Discord ne répond pas.
+export async function botSurServeur(guildId) {
+  const res = await botApi("GET", `/guilds/${guildId}`).catch(() => null);
+  if (!res) return null;
+  if (res.ok) return true;
+  if (res.status === 403 || res.status === 404) return false;
+  console.error("Échec lecture du serveur", guildId, res.status);
+  return null;
 }
 
 // Appel à l'API Discord avec le compte du bot. Renvoie la réponse fetch.
