@@ -29,6 +29,7 @@ const messages = {
   evenement_sans_titre: "Donne un titre à l'évènement.",
   evenement_trop_long: "Le titre ou la description est trop long.",
   evenement_date: "Choisis une date et une heure.",
+  evenement_fin: "Choisis une heure de fin. Si tu ne vois pas ce champ, recharge la page.",
   evenement_passe: "Cette date est déjà passée.",
   evenement_salon: "Le bot ne peut pas publier dans ce salon. Choisis-en un autre.",
   salon_a_choisir: "Aucun salon utilisable pour les évènements. Un admin doit en choisir un dans « Gérer le serveur ».",

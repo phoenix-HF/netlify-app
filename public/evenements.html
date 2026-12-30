@@ -38,6 +38,10 @@
         <a id="inviter-bot" class="btn discord petit" target="_blank" rel="noopener" hidden>Inviter le bot</a>
         <a id="choisir-salon" class="btn discord petit" href="/serveur.html" hidden>Choisir le salon</a>
       </p>
+      <p id="permissions-suivi" class="info petit" hidden>
+        <span></span>
+        <a class="btn discord petit" target="_blank" rel="noopener">Donner la permission</a>
+      </p>
       <p id="bot-ancien" class="info petit" hidden></p>
       <div class="barre-evenements">
         <div id="filtres" class="segments" role="group" aria-label="Filtrer">
@@ -96,6 +100,7 @@
       <label id="choix-modele">Partir d'un modèle <select name="modele"></select></label>
       <label>Titre <input name="titre" maxlength="200" required></label>
       <label>Date et heure <input name="debut" type="datetime-local" required></label>
+      <label>Heure de fin <input name="fin" type="time" required></label>
       <label>Nombre maximum d'inscrits <input name="places" type="number" min="1" max="500" step="1" placeholder="Sans limite"></label>
       <label>Publier automatiquement le
         <input name="publierLe" type="datetime-local" step="300">

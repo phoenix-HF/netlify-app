@@ -1,6 +1,6 @@
 // Page d'un évènement (/evenements/:message) : onglets Paramètres, Inscriptions et Images.
 import { $, afficher, api, erreur, estAdmin, gereEvenements, serveur, texteErreur, user } from "/common.js";
-import { blocsReponses, BOT_ANCIEN, estBrouillon, etatPublication, ferme, lienDiscord, lienOnglet, lienPermission, lireFormulaire, lirePublication, nomMembre, pourChamp, quand, repartir, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
+import { blocsReponses, BOT_ANCIEN, dateEtHeures, estBrouillon, etatPublication, ferme, heureFin, lienDiscord, lienOnglet, lienPermission, lireFormulaire, lirePublication, nomMembre, pourChamp, proposerFin, repartir, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
 import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { compositionModele } from "/editeur-image.js";
 import { adresseModeles, copierImages } from "/modeles-commun.js";
@@ -28,11 +28,7 @@ function ligne(m, i) {
   const li = $("modele").content.firstElementChild.cloneNode(true);
   const q = (s) => li.querySelector(s);
   const modifiable = !ferme(evenement);
-  const { retenus } = repartir(evenement, presents);
-  const enAttente = i >= retenus.length;
-  li.classList.toggle("en-attente", enAttente);
-  li.classList.toggle("premier-en-attente", i === retenus.length);
-  q(".rang").textContent = enAttente ? i - retenus.length + 1 : i + 1;
+  q(".rang").textContent = i + 1;
   q(".nom").textContent = nomMembre(m);
   for (const [classe, vers, sens] of [[".monter", i - 1, "Monter"], [".descendre", i + 1, "Descendre"]]) {
     const b = q(classe);
@@ -65,16 +61,29 @@ function ligne(m, i) {
   return li;
 }
 
+// La liste d'attente ne se classe pas : la première personne qui clique prend la place.
+function ligneAttente(m, i) {
+  const li = $("modele").content.firstElementChild.cloneNode(true);
+  li.classList.add("en-attente");
+  li.querySelector(".rang").textContent = i + 1;
+  li.querySelector(".nom").textContent = nomMembre(m);
+  for (const b of li.querySelectorAll("button")) b.remove();
+  return li;
+}
+
 function afficherInscrits() {
-  const { attente, compte } = repartir(evenement, presents);
+  const { attente, compte } = repartir(evenement);
   $("nombre-inscrits").textContent = compte;
-  $("titre-inscrits").textContent = `Présents (${compte})` + (attente.length ? `, ${attente.length} en attente` : "");
+  $("titre-inscrits").textContent = `Présents (${compte})`;
   $("presents").replaceChildren(...presents.map(ligne));
   $("aucun").hidden = presents.length > 0;
   $("aide-ordre").hidden = ferme(evenement) || presents.length < 2;
   $("ordre-actions").hidden = !ordreChange();
-  const { peut_etre: peutEtre, absent } = evenement.inscrits;
-  $("autres").replaceChildren(...blocsReponses([["Peut-être", peutEtre.length, peutEtre], ["Absent", absent.length, absent]]));
+  $("attente").hidden = !attente.length;
+  $("titre-attente").textContent = `Liste d'attente (${attente.length})`;
+  $("en-attente").replaceChildren(...attente.map(ligneAttente));
+  const { absent } = evenement.inscrits;
+  $("autres").replaceChildren(...blocsReponses([["Absent", absent.length, absent]]));
 }
 
 // Montre l'évènement reçu du serveur, sans effacer ce que l'admin est en train de changer.
@@ -90,7 +99,7 @@ function montrer(e, { garderOrdre = false } = {}) {
   const estFerme = ferme(e) && !brouillon; // un brouillon dont la date est passée peut encore changer de date
   document.title = `${e.titre} · Dashboard`;
   $("titre").textContent = titreComplet(e);
-  $("quand").textContent = quand.format(e.debut * 1000);
+  $("quand").textContent = dateEtHeures(e);
   $("voir").hidden = brouillon;
   $("voir").href = lienDiscord(e);
   $("publier").hidden = !brouillon || ferme(e);
@@ -117,6 +126,7 @@ function montrer(e, { garderOrdre = false } = {}) {
   if (!formulaireTouche) {
     formulaire.titre.value = e.titre;
     formulaire.debut.value = pourChamp(e.debut);
+    proposerFin(formulaire, heureFin(e));
     formulaire.description.value = e.description;
     formulaire.places.value = e.places || "";
     formulaire.publierLe.value = e.publierLe ? pourChamp(e.publierLe) : "";
@@ -215,7 +225,7 @@ $("en-modele").addEventListener("click", ({ currentTarget }) => avec(currentTarg
   const [date, heure] = pourChamp(debut).split("T");
   let modele;
   try {
-    const body = { titre, description, places, onglet: !!onglet, organisateurs: evenement.organisateurs.map((o) => o.id), jour: new Date(`${date}T12:00`).getDay(), heure };
+    const body = { titre, description, places, heureFin: heureFin(evenement), onglet: !!onglet, organisateurs: evenement.organisateurs.map((o) => o.id), jour: new Date(`${date}T12:00`).getDay(), heure };
     ({ modele } = await api(adresseModeles, { method: "POST", body }));
     if (image) {
       const images = await copierImages({ ...evenement, composition: compositionModele(evenement) });

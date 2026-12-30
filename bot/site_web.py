@@ -7,7 +7,7 @@ import time
 import aiohttp
 
 log = logging.getLogger("bot.site")
-VERSION = "2"  # à augmenter quand le site a besoin de savoir que le bot connaît une nouveauté
+VERSION = "3"  # à augmenter quand le site a besoin de savoir que le bot connaît une nouveauté
 
 
 def cle(jeton):
@@ -72,6 +72,7 @@ class Site:
                 "titre": evenement["titre"],
                 "description": evenement["description"],
                 "debut": evenement["debut"],
+                "fin": evenement["fin"],
                 # Le site déduit lui-même de l'heure qu'un évènement a commencé.
                 "etat": "annule" if evenement["etat"] == "annule" else "ouvert",
             },

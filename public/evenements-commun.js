@@ -3,6 +3,10 @@ import { texteErreur } from "/common.js";
 
 export const quand = new Intl.DateTimeFormat("fr-BE", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const jourHeure = new Intl.DateTimeFormat("fr-BE", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+const heureSeule = new Intl.DateTimeFormat("fr-BE", { hour: "2-digit", minute: "2-digit" });
+// « 21:00 – 23:30 », ou « 21:00 » pour un évènement d'avant l'heure de fin.
+export const heures = (e) => [e.debut, e.fin].filter(Boolean).map((s) => heureSeule.format(s * 1000)).join(" – ");
+export const dateEtHeures = (e) => quand.format(e.debut * 1000) + (e.fin ? ` – ${heureSeule.format(e.fin * 1000)}` : "");
 export const estBrouillon = (e) => e.etat === "brouillon"; // pas encore publié dans Discord
 export const ferme = (e) => e.etat === "annule" || e.debut * 1000 <= Date.now();
 export const titreComplet = (e) => ({ annule: "[Annulé] ", brouillon: "[Brouillon] " }[e.etat] || "") + e.titre;
@@ -19,13 +23,13 @@ export function etatPublication(e) {
   return e.publierLe * 1000 > Date.now() ? `Publication prévue le ${jourHeure.format(e.publierLe * 1000)}.` : "Publication dans quelques minutes.";
 }
 
-// Les présents au-delà du maximum sont en liste d'attente.
-export function repartir(e, presents = e.inscrits.present) {
-  const retenus = e.places ? presents.slice(0, e.places) : presents;
-  return { retenus, attente: presents.slice(retenus.length), compte: e.places ? `${retenus.length}/${e.places}` : `${retenus.length}` };
+// Les présents, la liste d'attente et « 12/20 ».
+export function repartir(e) {
+  const { present, attente } = e.inscrits;
+  return { presents: present, attente, compte: e.places ? `${present.length}/${e.places}` : `${present.length}` };
 }
 
-// Blocs « Peut-être (2) : Mira, Thrallou » d'une liste dl.reponses.
+// Blocs « Absent (2) : Mira, Thrallou » d'une liste dl.reponses.
 export const blocsReponses = (blocs) => blocs.map(([nom, compte, membres]) => {
   const div = document.createElement("div");
   const dt = document.createElement("dt");
@@ -42,10 +46,31 @@ export function pourChamp(secondes) {
   return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
+// L'heure de fin choisie : la première fois où il est cette heure après le début, donc le lendemain après minuit.
+function lireFin(debut, heure) {
+  const d = new Date(debut);
+  const [h, m] = heure.split(":").map(Number);
+  d.setHours(h, m, 0, 0);
+  if (d <= new Date(debut)) d.setDate(d.getDate() + 1);
+  return Math.floor(d / 1000);
+}
+const DUREE = 3 * 3600; // proposée d'office
+export const heureFin = (e) => pourChamp(e.fin || e.debut + DUREE).slice(11);
+// Tant que l'heure de fin n'a pas été choisie, elle suit le début.
+export function proposerFin(f, fin = "") {
+  f.fin.dataset.choisie = fin ? "oui" : "";
+  f.fin.value = fin || (f.debut.value ? heureFin({ debut: new Date(f.debut.value) / 1000 }) : "");
+}
+export function suivreDebut(f) {
+  f.fin.addEventListener("input", () => { f.fin.dataset.choisie = "oui"; });
+  f.debut.addEventListener("input", () => { if (!f.fin.dataset.choisie) proposerFin(f); });
+}
+
 export const lireFormulaire = (f) => ({
   titre: f.titre.value,
   description: f.description.value,
   debut: Math.floor(new Date(f.debut.value) / 1000),
+  fin: lireFin(f.debut.value, f.fin.value),
   places: f.places.value ? Number(f.places.value) : null,
   onglet: f.onglet.checked,
 });
@@ -57,4 +82,4 @@ export const lienOnglet = (serveur, id) => `https://discord.com/events/${serveur
 export const lienPermission = (serveur) => `/api/admin/invite-bot?guild_id=${serveur}`;
 export const SANS_PERMISSION = "Le bot n'a pas la permission « Créer des évènements » sur ce serveur.";
 
-export const BOT_ANCIEN = "Le bot du NAS n'a pas encore la version qui gère le maximum, les numéros, l'ordre et l'image. Tes réglages sont gardés et s'appliqueront après sa mise à jour. Pour la faire tout de suite : Planificateur de tâches du NAS, « Mise à jour du bot », Exécuter.";
+export const BOT_ANCIEN = "Le bot du NAS n'a pas encore la version qui gère l'heure de fin, la nouvelle liste d'attente, les fils, les rôles, les rappels et les messages privés. Tout s'appliquera après sa mise à jour. Pour la faire tout de suite : Planificateur de tâches du NAS, « Mise à jour du bot », Exécuter.";

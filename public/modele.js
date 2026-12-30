@@ -25,7 +25,7 @@ function montrer(m) {
   $("utiliser").href = `/evenements#utiliser-${m.id}`;
   montrerImages(m);
   if (formulaireTouche) return;
-  for (const champ of ["titre", "description", "places", "jour", "heure"]) formulaire[champ].value = m[champ] ?? "";
+  for (const champ of ["titre", "description", "places", "jour", "heure", "heureFin"]) formulaire[champ].value = m[champ] ?? "";
   formulaire.onglet.checked = m.onglet;
   organisateurs.montrer(m.organisateurs || []); // absents des premiers modèles
 }
@@ -60,6 +60,7 @@ formulaire.addEventListener("submit", (envoi) => {
     organisateurs: organisateurs.ids(),
     jour: f.jour.value ? Number(f.jour.value) : null,
     heure: f.heure.value || null,
+    heureFin: f.heureFin.value || null,
   };
   avec(f.querySelector("[type=submit]"), async () => {
     let code;

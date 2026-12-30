@@ -124,10 +124,13 @@ export async function botApi(method, path, body) {
 }
 
 // Salons textuels où le bot peut publier : voir le salon, envoyer des messages, intégrer des liens.
-// Renvoie { bot: "ok" | "non_configure" | "jeton" | "absent" | "erreur", salons: [{ id, nom, prive }], onglet }.
+// Renvoie { bot: "ok" | "non_configure" | "jeton" | "absent" | "erreur", salons: [{ id, nom, prive, fils }], onglet, suivi }.
 // prive : @everyone ne voit pas ce salon. onglet : le bot peut créer des évènements dans l'onglet « Évènements ».
+// suivi : { roles, fils }, permissions du bot sur le serveur ; salon.fils : dans ce salon.
 const VOIR = 1n << 10n;
 const CREER_EVENEMENTS = 1n << 44n;
+const GERER_ROLES = 1n << 28n;
+const FILS = (1n << 35n) | (1n << 38n); // créer des fils publics, y écrire
 const PUBLIER = (1n << 10n) | (1n << 11n) | (1n << 14n);
 // pour : ID d'un membre, pour ne garder que les salons qu'il voit.
 export async function salonsDuBot(guildId, pour = null) {
@@ -150,8 +153,9 @@ export async function salonsDuBot(guildId, pour = null) {
     .filter((c) => (c.type === 0 || c.type === 5) && (droits(guild, membre, c) & PUBLIER) === PUBLIER)
     .filter((c) => !lecteur || droits(guild, lecteur, c) & VOIR)
     .sort((a, b) => a.position - b.position)
-    .map((c) => ({ id: c.id, nom: c.name, prive: !(droits(guild, TOUT_LE_MONDE, c) & VOIR) }));
-  return { bot: "ok", salons, onglet: !!(droits(guild, membre, {}) & CREER_EVENEMENTS) };
+    .map((c) => ({ id: c.id, nom: c.name, prive: !(droits(guild, TOUT_LE_MONDE, c) & VOIR), fils: (droits(guild, membre, c) & FILS) === FILS }));
+  const partout = droits(guild, membre, {});
+  return { bot: "ok", salons, onglet: !!(partout & CREER_EVENEMENTS), suivi: { roles: !!(partout & GERER_ROLES), fils: (partout & FILS) === FILS } };
 }
 
 const TOUT_LE_MONDE = { roles: [], user: {} };

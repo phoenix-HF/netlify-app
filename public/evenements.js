@@ -3,7 +3,7 @@
 import { $, afficher, api, erreur, estAdmin, gereEvenements, serveur, texteErreur, user } from "/common.js";
 import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { compositionModele } from "/editeur-image.js";
-import { blocsReponses, BOT_ANCIEN, estBrouillon, etatPublication, ferme, lienDiscord, lienPermission, lireFormulaire, lirePublication, nomMembre, organises, pourChamp, quand, repartir, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
+import { blocsReponses, BOT_ANCIEN, dateEtHeures, estBrouillon, etatPublication, ferme, heureFin, heures, lienDiscord, lienPermission, lireFormulaire, lirePublication, nomMembre, organises, pourChamp, proposerFin, repartir, SANS_PERMISSION, suivreDebut, titreComplet } from "/evenements-commun.js";
 import { adresseModeles, dateSuivante, imagesDuModele, JOURS, momentHabituel, prochaineDate } from "/modeles-commun.js";
 
 const adresse = `/api/evenements/${serveur?.id}`;
@@ -141,23 +141,22 @@ function ligne(e) {
   if (estModele(e)) {
     q(".titre").textContent = e.titre;
     q(".date").textContent = e.jour === null ? "" : JOURS[e.jour];
-    q(".heure").textContent = e.heure || "";
+    q(".heure").textContent = [e.heure, e.heureFin].filter(Boolean).join(" – ");
     q(".compte-reponses").textContent = e.places ? `${e.places} au maximum` : "Sans limite";
     q(".gerer").setAttribute("aria-label", `Paramètres du modèle ${e.titre}`);
     return tr;
   }
   q(".titre").textContent = titreComplet(e);
   q(".date").textContent = dateCourte.format(e.debut * 1000);
-  q(".heure").textContent = heureCourte.format(e.debut * 1000);
+  q(".heure").textContent = heures(e);
   q(".gerer").href = `/evenements/${e.message}#parametres`;
   q(".gerer").setAttribute("aria-label", `Paramètres de ${e.titre}`);
   if (estBrouillon(e)) q(".autres").textContent = etatPublication(e);
   else {
-    const { retenus: presents, attente, compte } = repartir(e);
+    const { presents, attente, compte } = repartir(e);
     q(".compte-reponses").textContent = `${compte} présent${presents.length > 1 ? "s" : ""}`;
     q(".autres").textContent = [
       attente.length && `${attente.length} en attente`,
-      e.inscrits.peut_etre.length && `${e.inscrits.peut_etre.length} peut-être`,
       e.inscrits.absent.length && `${e.inscrits.absent.length} absent${e.inscrits.absent.length > 1 ? "s" : ""}`,
     ].filter(Boolean).join(", ");
   }
@@ -181,16 +180,15 @@ function carte(e) {
     return li;
   }
   q("h3").textContent = titreComplet(e);
-  q(".quand").textContent = quand.format(e.debut * 1000);
+  q(".quand").textContent = dateEtHeures(e);
   if (estBrouillon(e)) remplacerReponses(etatPublication(e));
   else {
-    const { retenus: presents, attente, compte } = repartir(e);
-    const { peut_etre: peutEtre, absent } = e.inscrits;
+    const { presents, attente, compte } = repartir(e);
+    const { absent } = e.inscrits;
     q(".reponses").append(...blocsReponses([
       ["Présent", compte, presents],
-      ["Peut-être", peutEtre.length, peutEtre],
-      ["Absent", absent.length, absent],
       ...(attente.length ? [["Liste d'attente", attente.length, attente]] : []),
+      ["Absent", absent.length, absent],
     ]));
   }
   const fini = ferme(e) && !estBrouillon(e);
@@ -314,6 +312,7 @@ function remplir() {
     : "Tu pourras créer son image juste après.";
   organisateurs.montrer(modele?.organisateurs?.length ? modele.organisateurs : [{ id: user.id, nom: user.name }]);
   formulaire.debut.value = dateDeDepart(modele);
+  proposerFin(formulaire, modele && (modele.message ? heureFin(modele) : modele.heureFin));
   if (!modele) return proposerOnglet();
   formulaire.titre.value = modele.titre;
   formulaire.description.value = modele.description;
@@ -331,6 +330,7 @@ function ouvrirCreation({ modele = "", copie: aCopier = null, jour = null } = {}
   remplir();
   $("dialogue-evenement").showModal();
 }
+suivreDebut(formulaire);
 formulaire.modele.addEventListener("change", remplir);
 $("creer").addEventListener("click", () => ouvrirCreation());
 
@@ -463,6 +463,16 @@ const AIDE_BOT = {
     : "Le salon des évènements n'est pas encore choisi, ou tu ne le vois pas dans Discord. Demande à un admin du serveur.",
 };
 
+// Ce que le bot ne peut pas faire autour des évènements, ou "".
+function permissionsManquantes({ roles, fils, filsSalon }) {
+  const noms = [!roles && "« Gérer les rôles »", !fils && "« Créer des fils publics » et « Envoyer des messages dans les fils »"].filter(Boolean);
+  if (noms.length) {
+    const sans = [!roles && "le rôle temporaire", !fils && "le fil de discussion et ses rappels"].filter(Boolean).join(", ");
+    return `Il manque au bot ${noms.join(", ")} : il ne peut pas créer ${sans}.`;
+  }
+  return filsSalon ? "" : `Dans #${salon?.nom}, le bot ne peut pas créer de fil. Dans Discord : Modifier le salon > Permissions, autorise-lui « Créer des fils publics » et « Envoyer des messages dans les fils ».`;
+}
+
 async function charger() {
   const [data, lus] = await Promise.all([api(adresse), api(adresseModeles).catch(() => null)]);
   ({ evenements, salon, ongletPermis, semaine } = data);
@@ -475,6 +485,11 @@ async function charger() {
   $("choisir-salon").hidden = probleme !== "sans_salon" || !estAdmin(serveur);
   $("inviter-bot").href = lienPermission(serveur.id);
   $("creer").hidden = $("publier-semaine").hidden = !!probleme;
+  const manque = permissionsManquantes(data.suivi);
+  $("permissions-suivi").hidden = !!probleme || !manque;
+  $("permissions-suivi").firstElementChild.textContent = manque;
+  $("permissions-suivi").lastElementChild.hidden = !estAdmin(serveur) || (data.suivi.roles && data.suivi.fils);
+  $("permissions-suivi").lastElementChild.href = lienPermission(serveur.id);
   $("bot-ancien").hidden = !!probleme || data.botAJour || !evenements.some((e) => !ferme(e) && !estBrouillon(e));
   $("bot-ancien").textContent = BOT_ANCIEN;
   if ($("dialogue-evenement").open) aiderOnglet(); // la permission vient peut-être d'être donnée

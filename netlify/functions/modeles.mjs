@@ -12,9 +12,9 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { "C
 // Modèles d'évènement d'un serveur Discord, pour ses admins. Rien n'est publié dans Discord :
 // le navigateur s'en sert pour remplir un nouvel évènement (voir evenements.mjs).
 // GET    /api/modeles/:serveur             { modeles }
-// POST   /api/modeles/:serveur             { titre, description, places, onglet, organisateurs, jour, heure }
+// POST   /api/modeles/:serveur             { titre, description, places, onglet, organisateurs, jour, heure, heureFin }
 //   organisateurs : [id…] ; vide, ce sera celui qui utilise le modèle.
-//   jour : 0 (dimanche) à 6, ou null. heure : "21:00", ou null.
+//   jour : 0 (dimanche) à 6, ou null. heure, heureFin : "21:00", ou null.
 // GET    /api/modeles/:serveur/:id         { modele }
 // PATCH  /api/modeles/:serveur/:id         les mêmes champs, tous
 // DELETE /api/modeles/:serveur/:id
@@ -24,10 +24,11 @@ const MAX_MODELES = 50;
 function lireModele(body) {
   const { champs, error } = lireTextes(body);
   if (error) return { error };
-  const { jour = null, heure = null } = body;
+  const { jour = null, heure = null, heureFin = null } = body;
   if (jour !== null && !(Number.isInteger(jour) && jour >= 0 && jour <= 6)) return { error: "modele_moment" };
-  if (heure !== null && !(typeof heure === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(heure))) return { error: "modele_moment" };
-  return { champs: { ...champs, onglet: body.onglet === true, jour, heure } };
+  const valable = (h) => h === null || (typeof h === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(h));
+  if (!valable(heure) || !valable(heureFin)) return { error: "modele_moment" };
+  return { champs: { ...champs, onglet: body.onglet === true, jour, heure, heureFin } };
 }
 
 export default async (req, context) => {

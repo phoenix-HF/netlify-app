@@ -1,16 +1,26 @@
 # Bot Discord des évènements
 
-Le bot publie un évènement et tient la liste des inscrits. On répond avec un bouton (présent, peut-être, absent) : chaque personne n'a qu'une réponse, la dernière compte. Choisir deux fois la même réponse la retire. Les présents sont numérotés dans l'ordre d'inscription ; changer de réponse puis revenir met à la fin. Les inscriptions se ferment à l'heure de début.
+Le bot publie un évènement et tient la liste des inscrits. On répond avec un bouton (présent ou absent) : chaque personne n'a qu'une réponse, la dernière compte. Choisir deux fois la même réponse la retire. Les présents sont numérotés dans l'ordre d'inscription ; changer de réponse puis revenir met à la fin. Les inscriptions se ferment à l'heure de début.
 
 | Commande | Effet |
 |---|---|
-| `/evenement creer` | publie un évènement : titre, date (`05/01`), heure (`20h30`), description, salon |
+| `/evenement creer` | publie un évènement : titre, date (`05/01`), heure (`20h30`), heure de fin (`23h`), description, salon |
 | `/evenement modifier` | change un évènement, les inscriptions sont gardées |
 | `/evenement annuler` | annule un évènement et ferme les inscriptions |
 
 Ces commandes sont réservées aux membres qui ont la permission Discord « Gérer les évènements ». Pour changer cela : **Paramètres du serveur > Intégrations**.
 
 Les évènements se créent aussi sur la page **Évènements** du site. Les deux restent à jour l'un avec l'autre. Le nombre maximum d'inscrits, l'ordre des inscrits et l'image se règlent seulement sur le site. Au-delà du maximum, le bot met les personnes en liste d'attente.
+
+## Autour d'un évènement publié
+
+- **Fil** : le bot ouvre un fil sous l'évènement, nommé `05/01 Titre`. Son nom suit la date et le titre.
+- **Rôle temporaire** : le bot crée un rôle du même nom et le donne aux présents, pas à la liste d'attente. Il le supprime 48 h après la fin de l'évènement, ou 48 h après son annulation.
+- **Liste d'attente** : personne n'est inscrit d'office. Quand une place se libère, le bot mentionne la liste d'attente dans le fil, avec un bouton. Le premier qui clique prend la place.
+- **Rappel** : une heure avant, le bot mentionne le rôle dans le fil et écrit à chaque présent. Un évènement publié moins d'une heure avant n'a pas de rappel.
+- **Messages privés** : le bot confirme chaque réponse et chaque changement, quelques secondes après le clic. Si un membre bloque les messages privés, la confirmation s'affiche pour lui seul dans le salon.
+
+Le bot a besoin de « Gérer les rôles », « Créer des fils publics » et « Envoyer des messages dans les fils » : rouvre son lien d'invitation (étape 5). Si le salon des évènements a ses propres permissions, vérifie qu'elles ne lui refusent pas les fils. Sans ces permissions, les inscriptions et les messages privés marchent quand même.
 
 Le site montre aussi l'évènement dans l'onglet « Évènements » du serveur Discord. Un évènement créé avec `/evenement creer` y va d'office, sauf si son salon est privé. Le bot doit avoir la permission « Créer des évènements » : rouvre son lien d'invitation (étape 5) si tu l'as invité avant.
 
