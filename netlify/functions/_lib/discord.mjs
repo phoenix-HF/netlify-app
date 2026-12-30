@@ -93,15 +93,24 @@ export async function channelName(channelId) {
 }
 
 // Appel à l'API Discord avec le compte du bot. Renvoie la réponse fetch.
-export const botApi = (method, path, body) => fetch(`${API}${path}`, {
-  method,
-  headers: {
-    Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN?.trim()}`,
-    "User-Agent": UA,
-    ...(body && { "Content-Type": "application/json" }),
-  },
-  body: body && JSON.stringify(body),
-});
+// Si Discord demande d'attendre quelques secondes (429), l'appel est refait une fois.
+const ATTENTE_MAX = 5;
+export async function botApi(method, path, body) {
+  const envoyer = () => fetch(`${API}${path}`, {
+    method,
+    headers: {
+      Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN?.trim()}`,
+      "User-Agent": UA,
+      ...(body && { "Content-Type": "application/json" }),
+    },
+    body: body && JSON.stringify(body),
+  });
+  const res = await envoyer();
+  const attente = res.status === 429 ? Number(res.headers.get("retry-after")) || 1 : Infinity;
+  if (attente > ATTENTE_MAX) return res;
+  await new Promise((suite) => setTimeout(suite, attente * 1000));
+  return envoyer();
+}
 
 // Salons textuels où le bot peut publier : voir le salon, envoyer des messages, intégrer des liens.
 // Renvoie { bot: "ok" | "non_configure" | "jeton" | "absent" | "erreur", salons: [{ id, nom, prive }], onglet }.

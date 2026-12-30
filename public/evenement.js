@@ -1,6 +1,6 @@
 // Page d'un évènement (/evenements/:message) : onglets Paramètres, Inscriptions et Images.
 import { $, afficher, api, erreur, estAdmin, gereEvenements, serveur, texteErreur, user } from "/common.js";
-import { blocsReponses, BOT_ANCIEN, ferme, lienDiscord, lienOnglet, lienPermission, lireFormulaire, nomMembre, pourChamp, quand, repartir, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
+import { blocsReponses, BOT_ANCIEN, estBrouillon, etatPublication, ferme, lienDiscord, lienOnglet, lienPermission, lireFormulaire, lirePublication, nomMembre, pourChamp, quand, repartir, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
 import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { compositionModele } from "/editeur-image.js";
 import { adresseModeles, copierImages } from "/modeles-commun.js";
@@ -13,6 +13,7 @@ const organisateurs = installerOrganisateurs($("organisateurs"));
 let evenement;
 let presents = []; // l'ordre affiché, pas encore enregistré s'il diffère de celui de l'évènement
 let formulaireTouche = false;
+let ouvrirOnglet;
 
 const ordreChange = () => presents.some((m, i) => m.id !== evenement.inscrits.present[i]?.id);
 
@@ -85,12 +86,22 @@ function montrer(e, { garderOrdre = false } = {}) {
     const position = new Map(avant.map((m, i) => [m.id, i]));
     presents.sort((a, b) => (position.get(a.id) ?? Infinity) - (position.get(b.id) ?? Infinity) || 0);
   }
-  const estFerme = ferme(e);
+  const brouillon = estBrouillon(e);
+  const estFerme = ferme(e) && !brouillon; // un brouillon dont la date est passée peut encore changer de date
   document.title = `${e.titre} · Dashboard`;
   $("titre").textContent = titreComplet(e);
   $("quand").textContent = quand.format(e.debut * 1000);
+  $("voir").hidden = brouillon;
   $("voir").href = lienDiscord(e);
+  $("publier").hidden = !brouillon || ferme(e);
+  $("brouillon").hidden = !brouillon;
+  $("brouillon").textContent = brouillon ? `Ce brouillon n'est pas visible dans Discord. ${etatPublication(e)}` : "";
+  $("publication").hidden = !brouillon;
+  // Personne ne peut s'inscrire avant la publication.
+  const inscriptions = document.querySelector('[data-onglet="inscriptions"]');
+  inscriptions.hidden = inscriptions.disabled = brouillon;
   $("annuler").hidden = estFerme;
+  $("annuler").textContent = brouillon ? "Supprimer le brouillon" : "Annuler l'évènement";
   $("ferme").hidden = !estFerme;
   $("ferme").textContent = e.etat === "annule" ? "Cet évènement est annulé." : "Cet évènement a commencé, il ne peut plus être modifié.";
   montrerImages(e, estFerme);
@@ -108,6 +119,7 @@ function montrer(e, { garderOrdre = false } = {}) {
     formulaire.debut.value = pourChamp(e.debut);
     formulaire.description.value = e.description;
     formulaire.places.value = e.places || "";
+    formulaire.publierLe.value = e.publierLe ? pourChamp(e.publierLe) : "";
     formulaire.onglet.checked = !!e.onglet;
     organisateurs.montrer(e.organisateurs, estFerme);
   }
@@ -139,13 +151,38 @@ $("ordre-enregistrer").addEventListener("click", ({ currentTarget }) => avec(cur
 }));
 
 formulaire.addEventListener("input", () => { formulaireTouche = true; });
+// Renvoie le code d'erreur, ou null.
+async function enregistrer() {
+  $("formulaire-erreur").textContent = "";
+  const body = { ...lireFormulaire(formulaire), organisateurs: organisateurs.ids(), ...(estBrouillon(evenement) && { publierLe: lirePublication(formulaire) }) };
+  const code = await envoyer("", { method: "PATCH", body, apres: () => { formulaireTouche = false; } }, estBrouillon(evenement) ? "Brouillon enregistré." : "Évènement modifié.");
+  if (code) $("formulaire-erreur").textContent = texteErreur(code);
+  return code;
+}
 formulaire.addEventListener("submit", (envoi) => {
   envoi.preventDefault();
-  $("formulaire-erreur").textContent = "";
-  avec(formulaire.querySelector("[type=submit]"), async () => {
-    const options = { method: "PATCH", body: { ...lireFormulaire(formulaire), organisateurs: organisateurs.ids() }, apres: () => { formulaireTouche = false; } };
-    const code = await envoyer("", options, "Évènement modifié.");
-    if (code) $("formulaire-erreur").textContent = texteErreur(code);
+  avec(formulaire.querySelector("[type=submit]"), enregistrer);
+});
+
+// Un brouillon publié change d'adresse : elle porte l'ID du message Discord.
+const allerAuPublie = (message, suite = "") => location.replace(`/evenements/${message}${suite}`);
+$("publier").addEventListener("click", ({ currentTarget }) => {
+  if (formulaireTouche && !formulaire.checkValidity()) {
+    ouvrirOnglet("parametres");
+    formulaire.reportValidity();
+    return;
+  }
+  if (!confirm(`Publier « ${formulaire.titre.value} » dans Discord maintenant ?`)) return;
+  avec(currentTarget, async () => {
+    // Ce qui vient d'être changé part avec.
+    if (formulaireTouche && (await enregistrer())) return ouvrirOnglet("parametres");
+    try {
+      const { publie, evenement: e } = await api(`${adresse}/publier`, { method: "POST", body: {} });
+      allerAuPublie(publie || e.message, "?ok=evenement_publie");
+    } catch (err) {
+      erreur(err.message);
+      await charger().catch(() => {});
+    }
   });
 });
 
@@ -155,6 +192,16 @@ $("onglet-reessayer").addEventListener("click", ({ currentTarget }) => avec(curr
 }));
 
 $("annuler").addEventListener("click", ({ currentTarget }) => {
+  if (estBrouillon(evenement)) {
+    if (!confirm(`Supprimer le brouillon « ${evenement.titre} » ?`)) return;
+    avec(currentTarget, async () => {
+      try {
+        await api(adresse, { method: "DELETE" });
+        location.href = "/evenements?ok=brouillon_supprime";
+      } catch (err) { erreur(err.message); }
+    });
+    return;
+  }
   if (!confirm(`Annuler « ${evenement.titre} » ? Les inscriptions seront fermées dans Discord.`)) return;
   avec(currentTarget, async () => {
     const code = await envoyer("", { method: "DELETE" }, "Évènement annulé.", false);
@@ -184,6 +231,10 @@ $("en-modele").addEventListener("click", ({ currentTarget }) => avec(currentTarg
 
 async function charger() {
   const data = await api(adresse);
+  if (data.publie) {
+    allerAuPublie(data.publie);
+    return new Promise(() => {}); // la page change
+  }
   $("bot-ancien").hidden = data.botAJour || ferme(data.evenement);
   $("bot-ancien").textContent = BOT_ANCIEN;
   montrer(data.evenement, { garderOrdre: !!evenement && ordreChange() });
@@ -204,7 +255,7 @@ else {
   else {
     try {
       await charger();
-      installerOnglets(document.querySelector(".onglets"));
+      ouvrirOnglet = installerOnglets(document.querySelector(".onglets"));
       $("vue").hidden = false;
     } catch (err) {
       refuser(err.status === 404 ? `Il n'existe pas sur ${serveur.name}. S'il est sur un autre serveur, change de serveur dans le menu de ton profil.` : texteErreur("evenements_indisponibles"));

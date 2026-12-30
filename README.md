@@ -86,6 +86,8 @@ Un webhook Discord ne donne que l'ID de son salon. Pour afficher le nom (`#annon
 
 `/evenements` est réservée aux admins du serveur et aux membres qui ont un des rôles Discord cochés dans **Gérer le serveur > Qui gère les évènements** (`netlify/functions/_lib/droits.mjs`, magasin `discord-droits`). Ces rôles donnent accès aux évènements, aux modèles et à la bibliothèque, rien d'autre, et seulement aux évènements des salons que le membre voit dans Discord. Le rôle est relu chez Discord au plus une fois par minute (magasin `discord-droits-membres`, vidé chaque jour). Un membre dont le serveur n'est pas encore dans la liste doit cliquer sur « Actualiser mes serveurs ». Les commandes `/evenement` du bot suivent, elles, les permissions de Discord. Le site publie et modifie le message Discord avec le compte du bot, seulement dans les salons où il peut écrire. Les membres répondent dans Discord ; le bot du NAS enregistre les réponses et les renvoie au site. Le détail est dans [bot/README.md](bot/README.md).
 
+Un évènement créé sur le site est un brouillon, invisible dans Discord (magasin `discord-evenements-brouillons`). Ceux qui gèrent les évènements le publient de trois façons : à une heure choisie, avec **Publier la semaine** (les brouillons d'une semaine, avec des cases à cocher), ou avec **Publier maintenant** sur sa page. La fonction planifiée `publier-evenements` passe toutes les 5 minutes, seulement sur le site en ligne. Si Discord refuse, la raison s'affiche sur le brouillon et le site réessaie jusqu'au début de l'évènement. Une fois publié, l'évènement prend l'ID de son message : l'ancienne adresse du brouillon y renvoie pendant une semaine. `/evenement creer`, dans Discord, publie toujours tout de suite.
+
 La page filtre les évènements à venir, les antérieurs (passés ou annulés) et les modèles, en liste, en cartes ou sur un calendrier. Le filtre est dans l'adresse (`#anterieurs`), l'affichage est retenu par le navigateur. On peut chercher par nom et par organisateur, et par date dans la liste et les cartes. Cliquer sur un jour du calendrier crée un évènement ce jour-là, et « Dupliquer » en reprend un existant, une semaine plus tard ou à la prochaine date possible.
 
 Un évènement a jusqu'à 10 organisateurs, des membres du serveur Discord trouvés avec le compte du bot. Ils sont affichés sur le site seulement, et ne reçoivent aucun droit. Sans organisateur enregistré, c'est le créateur de l'évènement.
@@ -100,7 +102,7 @@ L'évènement peut aussi être montré dans l'onglet « Évènements » du serve
 
 Les fonds et les icônes viennent de `/bibliotheque`, propre à chaque serveur Discord (200 images de chaque au plus, magasins `discord-bibliotheque`, `discord-bibliotheque-vignettes` et `discord-bibliotheque-reglages`). Le logo est l'icône du serveur Discord, sauf si un admin en choisit un autre dans la bibliothèque. Les polices de `public/polices/` sont sous licence OFL.
 
-Les évènements sont dans Netlify Blobs (magasins `discord-evenements`, `discord-evenements-images`, `discord-evenements-onglet` et `discord-evenements-inscrits`, ce dernier avec l'ID et le pseudo Discord des inscrits).
+Les évènements sont dans Netlify Blobs (magasins `discord-evenements`, `discord-evenements-brouillons`, `discord-evenements-images`, `discord-evenements-onglet` et `discord-evenements-inscrits`, ce dernier avec l'ID et le pseudo Discord des inscrits).
 
 ### Partager un élément
 

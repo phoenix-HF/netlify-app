@@ -18,7 +18,7 @@ Le site montre aussi l'évènement dans l'onglet « Évènements » du serveur D
 
 Le NAS n'est pas ouvert sur Internet : c'est toujours le bot qui appelle le site.
 
-- Un évènement créé ou modifié sur le site est posté dans Discord tout de suite, avec le compte du bot. Le bot voit passer le message et prend l'évènement en charge.
+- Un évènement créé sur le site reste un brouillon jusqu'à sa publication, à l'heure choisie ou à la main. Il est alors posté dans Discord avec le compte du bot, et ses changements suivent tout de suite. Le bot voit passer le message et prend l'évènement en charge.
 - À chaque inscription, le bot envoie la liste des inscrits au site (ID et pseudo Discord).
 - Si le site ne répond pas, les inscriptions marchent quand même et sont envoyées plus tard.
 
