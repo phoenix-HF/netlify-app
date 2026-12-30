@@ -220,6 +220,10 @@ $("bnet-delier").addEventListener("click", async () => {
 const res = await fetch("/api/me", { credentials: "same-origin" }).catch(() => null);
 export const user = res && res.ok ? (await res.json()).user : null;
 export const guilds = user?.guilds || [];
+// Le propriétaire du site est le seul à voir les messages sur le NAS, Netlify ou le jeton du bot. Les autres ont un texte simple.
+export const estProprietaire = !!user?.proprietaire;
+export const BOT_INDISPONIBLE = "Le bot n'est pas disponible pour le moment. Préviens le propriétaire du site.";
+if (!estProprietaire) messages.bot_jeton = messages.bot_non_configure = BOT_INDISPONIBLE;
 
 // Serveur courant : celui demandé dans l'URL, sinon le dernier choisi, sinon le premier.
 export const serveur = [serveurDemande, localStorage.getItem("serveur")]

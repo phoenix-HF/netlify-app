@@ -1,6 +1,6 @@
 // Page « Gérer le serveur » : salons connectés du serveur courant (choisi dans le menu du profil).
 // L'admin peut connecter, renommer, poster et supprimer ; le membre consulte.
-import { $, afficher, api, erreur, estAdmin, iconeServeur, serveur, user } from "/common.js";
+import { $, afficher, api, erreur, estAdmin, estProprietaire, iconeServeur, serveur, user } from "/common.js";
 
 // Un salon connecté. L'admin peut le renommer, y poster et le supprimer ; le membre le voit seulement.
 const ALERTE_SALON = {
@@ -193,8 +193,10 @@ async function ouvrirServeur(g) {
     if (role === "admin" && webhooks.length) await montrerPartagesJoueurs(g, webhooks);
     // Problème du bot sur tout le serveur (absent, jeton…) : encart pour l'admin, avec le bouton
     // d'invitation seulement si le bot n'est pas sur le serveur.
-    $("bot-absent-texte").textContent = AIDE_BOT_SALONS[bot] || "";
-    $("bot-absent").hidden = !(role === "admin" && AIDE_BOT_SALONS[bot]);
+    // Le jeton et Netlify ne regardent que le propriétaire du site.
+    const aide = estProprietaire || !["jeton", "non_configure"].includes(bot) ? AIDE_BOT_SALONS[bot] : "";
+    $("bot-absent-texte").textContent = aide || "";
+    $("bot-absent").hidden = !(role === "admin" && aide);
     $("inviter-bot").hidden = bot !== "absent";
   } catch (err) { erreur(err.message); }
 }
