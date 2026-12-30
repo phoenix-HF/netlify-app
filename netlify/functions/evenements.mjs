@@ -10,6 +10,7 @@ import { effacerImages, recevoirImages, SANS_IMAGES } from "./_lib/images-evenem
 import { avecOrganisateurs, lireOrganisateurs } from "./_lib/organisateurs.mjs";
 import { suivreOnglet, vueOnglet } from "./_lib/onglet-discord.mjs";
 import { codeDiscord, enPublication, publier } from "./_lib/publication.mjs";
+import { getSemaine } from "./_lib/semaine-store.mjs";
 import { envoiDuSite } from "./_lib/images.mjs";
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -17,7 +18,7 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { "C
 // Évènements d'un serveur Discord, pour ses admins et les rôles choisis. Un évènement commence en brouillon, invisible dans Discord.
 // Il est publié sur demande, ou à l'heure prévue (publier-evenements.mjs). Le site publie et modifie le message avec le compte du bot ;
 // le bot du NAS le voit passer, prend l'évènement en charge et renvoie les inscrits (voir bot-evenements.mjs).
-// GET    /api/evenements/:serveur                  { bot, botAJour, ongletPermis, salons, evenements }
+// GET    /api/evenements/:serveur                  { bot, botAJour, ongletPermis, salons, semaine, evenements }
 // POST   /api/evenements/:serveur                  { titre, description, debut, places, onglet, organisateurs, salon, publierLe } crée un brouillon
 //   publierLe : heure de publication, en secondes ; null : pas de publication automatique
 //   organisateurs : [id…] de membres du serveur ; sans ce champ, celui qui crée l'évènement
@@ -118,10 +119,10 @@ export default async (req, context) => {
   const complet = async (e) => ({ ...e, inscrits: classer(e, await getInscrits(serveur, e.message)) });
 
   if (req.method === "GET" && !message) {
-    const [{ bot, salons, onglet = false }, publies, brouillons, version] = await Promise.all([lireSalons(), listEvenements(serveur), listBrouillons(serveur), getVersionBot()]);
+    const [{ bot, salons, onglet = false }, publies, brouillons, version, semaine] = await Promise.all([lireSalons(), listEvenements(serveur), listBrouillons(serveur), getVersionBot(), getSemaine(serveur)]);
     const liste = [...brouillons, ...publies];
     const visibles = acces === "admin" ? liste : liste.filter((e) => salons.some((s) => s.id === e.salon));
-    return json({ bot, botAJour: version >= VERSION_BOT, ongletPermis: onglet, salons, evenements: await avecOrganisateurs(await Promise.all(visibles.map((e) => (e.etat === "brouillon" ? vueBrouillon(e) : complet(e)))), serveur) });
+    return json({ bot, botAJour: version >= VERSION_BOT, ongletPermis: onglet, salons, semaine, evenements: await avecOrganisateurs(await Promise.all(visibles.map((e) => (e.etat === "brouillon" ? vueBrouillon(e) : complet(e)))), serveur) });
   }
 
   // Un autre site ne peut pas envoyer de JSON sans pré-vérification CORS ; envoiDuSite() s'occupe du formulaire.

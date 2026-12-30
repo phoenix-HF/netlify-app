@@ -245,7 +245,7 @@ a.hf-barre:hover { border-color: #5865f2; }
 #accueil .titre-section h2 { margin: 0; }
 .dialogue-derniers { box-sizing: border-box; width: min(44rem, calc(100% - 2rem)); }
 .derniers-choix { display: grid; gap: .5rem; margin: 1rem 0; padding: 0; border: 0; }
-#partages-joueurs, #droits-evenements { margin-top: 1rem; }
+#partages-joueurs, #droits-evenements, #semaine-publiee { margin-top: 1rem; }
 .derniers-apercu { display: block; width: min(100%, 27rem); margin: 0 auto; min-height: 4rem; box-sizing: border-box; padding: .5rem; border-radius: 8px; background: #313338; }
 @media (max-width: 800px) {
   .hf { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
@@ -421,3 +421,5 @@ button.organisateur:hover { background: #5865f233; }
 .semaine-liste li { padding: .6rem 0; border-bottom: 1px solid var(--bord); overflow-wrap: anywhere; }
 .semaine-liste .case { align-items: flex-start; }
 .semaine-liste .case > span { display: grid; gap: .15rem; }
+.semaine-jours { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.semaine-jours select { margin-left: .3rem; padding: .5rem; border: 1px solid var(--bord); border-radius: 8px; background: var(--carte); color: inherit; font: inherit; }
