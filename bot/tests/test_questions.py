@@ -32,7 +32,7 @@ async def repondre(client, membre, question, valeur, numero=0, classe=None):
     """Choisit dans un menu, en passant par l'identifiant du menu comme le fait Discord."""
     cle = f"question:{question}:50:{numero}" + (f":{classe}" if classe else "")
     match = formulaire.Question.__discord_ui_compiled_template__.fullmatch(cle)
-    interaction = MagicMock(client=client, user=SimpleNamespace(id=membre), data={"values": [str(valeur)]})
+    interaction = MagicMock(client=client, user=SimpleNamespace(id=membre, display_name=f"Joueur {membre}"), data={"values": [str(valeur)]})
     interaction.response.edit_message = AsyncMock()
     interaction.followup.send = AsyncMock()
     item = await formulaire.Question.from_custom_id(interaction, discord_select(), match)

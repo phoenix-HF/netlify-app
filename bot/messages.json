@@ -97,6 +97,12 @@
       "texte": "⏳ **{titre}** est complet : tu es en liste d'attente, à la place {rang}. Si une place se libère, je te mentionne dans le fil de l'évènement.\n{date}\n{lien}"
     },
     {
+      "id": "mp_battlenet", "groupe": "mp", "nom": "Proposition de relier Battle.net", "bouton": "🎮 Relier Battle.net",
+      "quand": "À la suite du message d'inscription ou de liste d'attente, une seule fois par personne, si son compte Battle.net n'est pas relié.",
+      "variables": [],
+      "texte": "👤 Tu as maintenant un compte sur notre site, lié à ton Discord. Relie ton compte Battle.net pour y retrouver tes personnages, tes montures et tes hauts faits."
+    },
+    {
       "id": "mp_desinscrit", "groupe": "mp", "nom": "Désinscription",
       "quand": "Quand un membre inscrit ou en attente répond « Absent ».",
       "variables": ["titre", "date", "heure", "lien"],

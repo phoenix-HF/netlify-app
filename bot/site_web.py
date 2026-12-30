@@ -7,7 +7,7 @@ import time
 import aiohttp
 
 log = logging.getLogger("bot.site")
-VERSION = "10"  # à augmenter quand le site a besoin de savoir que le bot connaît une nouveauté
+VERSION = "11"  # à augmenter quand le site a besoin de savoir que le bot connaît une nouveauté
 
 
 def cle(jeton):
@@ -27,7 +27,7 @@ class Site:
         if self.session:
             await self.session.close()
 
-    async def appeler(self, methode, chemin="", corps=None):
+    async def appeler(self, methode, chemin="", corps=None, ressource="evenements"):
         """Réponse JSON, ou None si le site ne répond pas bien. Après un échec, attend de plus en plus longtemps."""
         if not self.adresse or time.time() < self.pause:
             return None
@@ -37,7 +37,7 @@ class Site:
                     "Authorization": f"Bearer {self.cle}", "X-Bot-Version": VERSION})
         try:
             async with self.session.request(
-                methode, f"{self.adresse}/api/bot/evenements{chemin}", json=corps, allow_redirects=False
+                methode, f"{self.adresse}/api/bot/{ressource}{chemin}", json=corps, allow_redirects=False
             ) as reponse:
                 if reponse.status == 404 and methode == "GET":
                     return {}
@@ -72,6 +72,10 @@ class Site:
     async def envoyer_emojis(self, emojis):
         """Donne au site les ID des emojis du bot. Renvoie True si le site les a reçus."""
         return await self.appeler("PUT", corps={"emojis": {nom: str(i) for nom, i in emojis.items()}}) is not None
+
+    async def creer_compte(self, membre_id, nom):
+        """Crée le compte du membre sur le site s'il n'en a pas. Renvoie True s'il faut lui proposer de relier Battle.net."""
+        return bool((await self.appeler("PUT", f"/{membre_id}", {"nom": nom}, "comptes") or {}).get("proposer"))
 
     async def lister(self):
         """Évènements ouverts sur le site, ou None s'il ne répond pas."""

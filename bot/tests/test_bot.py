@@ -54,6 +54,8 @@ class FauxSite:
         self.definition = None
         self.recu = []
         self.en_panne = False
+        self.comptes = {}  # membre → pseudo
+        self.relies = set()
 
     async def envoyer(self, evenement, inscrits, personnages):
         if self.en_panne:
@@ -63,6 +65,11 @@ class FauxSite:
             du_bot = {c: evenement[c] for c in ("titre", "debut", "fin", "etat")}
             self.definition = {**(self.definition or definition()), **du_bot}
         return self.definition
+
+    async def creer_compte(self, membre_id, nom):
+        nouveau = membre_id not in self.comptes
+        self.comptes[membre_id] = nom
+        return nouveau and membre_id not in self.relies
 
     async def lire(self, serveur_id, message_id):
         return self.definition
@@ -506,6 +513,40 @@ def test_mp_de_confirmation(client):
     asyncio.run(scenario())
 
 
+def test_compte_cree_et_battlenet_propose_une_fois(client):
+    numero = evenement(client, int(time.time()) + 7200)
+    client.base.noter(numero, places=1)
+    client.site.relies.add(3)
+
+    async def scenario():
+        await cliquer(client, 4, ABSENT)
+        await finir(client)
+        for membre in (1, 2, 3):  # 2 est en liste d'attente, 3 a déjà relié Battle.net
+            await cliquer(client, membre, PRESENT)
+            await finir(client)
+        await cliquer(client, 1, ABSENT)
+        await finir(client)
+        await cliquer(client, 1, PRESENT)
+        await finir(client)
+    asyncio.run(scenario())
+    assert client.site.comptes == {1: "Joueur 1", 2: "Joueur 2", 3: "Joueur 3"}
+    assert [membre for membre, texte in client.mp if "Battle.net" in texte] == [1, 2]
+    assert "Tu es inscrit" in client.mp[1][1]  # dans le même message que la confirmation
+
+
+def test_bouton_battlenet_si_mp_bloques(client):
+    evenement(client, int(time.time()) + 7200)
+    client.bloques.add(1)
+
+    async def scenario():
+        interaction = await cliquer(client, 1, PRESENT)
+        await finir(client)
+        envoi = interaction.followup.send.await_args
+        assert "Battle.net" in envoi.args[0] and envoi.kwargs["ephemeral"]
+        assert [b.url for b in envoi.kwargs["view"].children] == ["https://site.test/api/battlenet/connect"]
+    asyncio.run(scenario())
+
+
 def test_mp_bloques(client):
     evenement(client, int(time.time()) + 7200)
     client.bloques.add(1)
@@ -887,9 +928,10 @@ def test_textes_du_serveur_dans_les_messages(client):
     client.base.importer(client.site.definition)
     numero = client.base.par_message(50)["id"]
     client.base.noter(numero, accueil=1, role_presente=1)
+    client.site.relies.add(1)
 
     async def scenario():
-        clic = SimpleNamespace(user=SimpleNamespace(id=1), followup=AsyncMock())
+        clic = SimpleNamespace(user=SimpleNamespace(id=1, display_name="Joueur 1"), followup=AsyncMock())
         client.base.repondre(numero, 1, PRESENT)
         client.suivi.confirmer(clic, numero, None)
         await finir(client)

@@ -1,5 +1,6 @@
 import { cookie, getCookie, getUser, isSecure, redirectUri, sessionCookie } from "./_lib/session.mjs";
 import { canManage, channelName, exchangeCode, sessionGuilds, userGet } from "./_lib/discord.mjs";
+import { noterCompte } from "./_lib/comptes-store.mjs";
 import { serveursAvecRoles } from "./_lib/droits.mjs";
 import { saveGuilds } from "./_lib/membres-store.mjs";
 import { serveursAvecSalon } from "./_lib/salon-evenements.mjs";
@@ -45,7 +46,9 @@ export default async (req) => {
     const guilds = await userGet(access_token, "/users/@me/guilds");
     user.guilds = guilds ? sessionGuilds(guilds, await serveursActifs().catch(() => new Set())) : [];
     if (guilds) await saveGuilds(me.id, guilds); // tous ses serveurs, pour les taux d'obtention
-    return redirect(req, "/", sessionCookie(req, user));
+    // Un échec ici ne doit pas empêcher de se connecter.
+    await noterCompte(me.id, { nom: user.name, origine: "site" }).catch((err) => console.error("Compte non enregistré", err));
+    return redirect(req, savedState.startsWith("bn_") ? "/api/battlenet/connect" : "/", sessionCookie(req, user));
   }
 
   // Ajout d'un webhook : il faut être l'utilisateur connecté sur le site, et gérer ce serveur (vérifié chez Discord).
