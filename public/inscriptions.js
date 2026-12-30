@@ -1,4 +1,5 @@
 // Page « Mes inscriptions » (/inscriptions) : avec quel personnage je viens à chaque évènement où je suis inscrit.
+import { installerListe } from "/liste-recherche.js";
 import { $, afficher, api, erreur, guilds, texteErreur, user } from "/common.js";
 
 const STATUTS = { present: "Inscrit", attente: "En liste d'attente", incomplet: "Rôle à choisir dans Discord" };
@@ -6,29 +7,43 @@ const AUTRE = "autre";
 let donnees;
 
 const libelle = (p) => `${p.nom} – ${p.royaume}`;
-const option = (p) => new Option(`${libelle(p)} (${[p.classe, p.niveau && `niveau ${p.niveau}`].filter(Boolean).join(", ")})`, p.cle);
+const option = (p) => ({ valeur: p.cle, nom: p.nom, texte: libelle(p), icone: p.icone, detail: [p.classe, p.niveau && `niveau ${p.niveau}`].filter(Boolean).join(", ") });
+let numeroChamp = 0;
 
 function placeDe(e, place) {
   const bloc = $("modele-place").content.firstElementChild.cloneNode(true);
   const q = (s) => bloc.querySelector(s);
-  const [choix, main] = [q("select"), q("form")];
+  const [champ, main] = [q(".liste-recherche input"), q("form")];
   const numero = e.places.length > 1 ? ` ${place.rang + 1}` : "";
   q(".etiquette").textContent = `Mon personnage${numero}`;
+  champ.id = q(".etiquette").htmlFor = `personnage-${++numeroChamp}`;
   q(".reponse").textContent = place.reponse ? `Tu as répondu au bot : ${place.reponse}.` : "";
-  choix.append(new Option("À choisir", ""), ...donnees.personnages.map(option), new Option(donnees.personnages.length ? "Un autre personnage…" : "Écrire son nom…", AUTRE));
+  const autre = donnees.personnages.length ? "Un autre personnage…" : "Écrire son nom…";
+  const liste = installerListe(q(".liste-recherche"), {
+    options: () => [...donnees.personnages.map(option), { valeur: AUTRE, texte: autre, fixe: true },
+      ...(place.choix ? [{ valeur: "", texte: "Retirer mon choix", fixe: true }] : [])],
+    vide: "Aucun de tes personnages n'a ce nom.",
+    choisir(valeur) {
+      if (valeur !== AUTRE) return enregistrer(valeur ? { cle: valeur } : null);
+      liste.montrer(autre, AUTRE);
+      main.hidden = false;
+      main.nom.focus();
+    },
+  });
 
   function montrer() {
     const c = place.choix;
-    choix.value = !c ? "" : c.cle || AUTRE;
-    main.hidden = choix.value !== AUTRE;
+    liste.montrer(c ? libelle(c) : "", c ? c.cle || AUTRE : null);
+    main.hidden = !c || !!c.cle;
     main.nom.value = c && !c.cle ? c.nom : "";
     main.royaume.value = c && !c.cle ? c.royaume : "";
     q(".ecart").hidden = !(c?.idClasse && place.idClasse && c.idClasse !== place.idClasse);
     bloc.classList.toggle("choisi", !!c);
   }
   async function enregistrer(personnage) {
-    const champs = bloc.querySelectorAll("select, input, button");
-    for (const champ of champs) champ.disabled = true;
+    const champs = bloc.querySelectorAll("input, button");
+    const avant = document.activeElement; // un champ désactivé perd le focus
+    for (const c of champs) c.disabled = true;
     try {
       ({ choix: place.choix } = await api(`/api/inscriptions/${e.serveur}/${e.message}`, { method: "PUT", body: { rang: place.rang, personnage } }));
       afficher("succes", place.choix ? `Tu viens avec ${libelle(place.choix)}.` : "Personnage retiré.");
@@ -36,13 +51,11 @@ function placeDe(e, place) {
     } catch (err) {
       erreur(err.message);
       if (personnage?.nom === undefined) montrer(); // ce qui est écrit à la main reste, pour le corriger
-    } finally { for (const champ of champs) champ.disabled = false; }
+    } finally {
+      for (const c of champs) c.disabled = false;
+      if (bloc.contains(avant)) (main.contains(avant) && main.hidden ? champ : avant).focus();
+    }
   }
-  choix.addEventListener("change", () => {
-    main.hidden = choix.value !== AUTRE;
-    if (choix.value === AUTRE) return main.nom.focus();
-    enregistrer(choix.value ? { cle: choix.value } : null);
-  });
   main.addEventListener("submit", (envoi) => {
     envoi.preventDefault();
     enregistrer({ nom: main.nom.value, royaume: main.royaume.value });
@@ -78,7 +91,7 @@ let filtre = "";
 async function ouvrir(voulu) {
   filtre = voulu;
   for (const b of $("filtres").children) b.setAttribute("aria-pressed", b.dataset.filtre === voulu);
-  for (const id of ["aide-bnet", "aucune", "aucune-passee", "indisponible"]) $(id).hidden = true;
+  for (const id of ["aide-bnet", "aucune", "aucune-passee", "indisponible", "aide-archives"]) $(id).hidden = true;
   $("liste").replaceChildren();
   $("chargement").hidden = false;
   try {
@@ -88,6 +101,7 @@ async function ouvrir(voulu) {
     if (!passees) donnees = recu;
     const { battlenet, evenements } = recu;
     $("aide-bnet").hidden = passees || battlenet.relie || !battlenet.possible || !evenements.length;
+    $("aide-archives").hidden = passees || !battlenet.relie || !evenements.length;
     $(passees ? "aucune-passee" : "aucune").hidden = evenements.length > 0;
     $("liste").replaceChildren(...evenements.map((e) => carte(e, passees)));
   } catch (err) {
