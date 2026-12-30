@@ -2,10 +2,11 @@ import { cookie, getCookie, getUser, isSecure, redirectUri, sessionCookie } from
 import { canManage, channelName, exchangeCode, sessionGuilds, userGet } from "./_lib/discord.mjs";
 import { serveursAvecRoles } from "./_lib/droits.mjs";
 import { saveGuilds } from "./_lib/membres-store.mjs";
+import { serveursAvecSalon } from "./_lib/salon-evenements.mjs";
 import { activeGuildIds, saveWebhook } from "./_lib/webhooks-store.mjs";
 
-// Serveurs montrés à leurs simples membres : un salon y est connecté, ou des rôles y gèrent les évènements.
-const serveursActifs = async () => new Set([...await activeGuildIds(), ...await serveursAvecRoles()]);
+// Serveurs montrés à leurs simples membres : un salon y est connecté, ou des évènements y sont publiés.
+const serveursActifs = async () => new Set([...await activeGuildIds(), ...await serveursAvecRoles(), ...await serveursAvecSalon()]);
 
 const clearState = (req) => cookie("oauth_state", "", { maxAge: 0, secure: isSecure(req) });
 

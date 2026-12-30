@@ -506,6 +506,14 @@ if (!user) location.href = "/";
 else if (!(await gereEvenements)) {
   $("chargement").hidden = true;
   $("reserve").hidden = false;
+  // Un organisateur sans droit de gestion peut écrire aux inscrits de ses évènements.
+  const { evenements: miens } = serveur ? await api(`/api/messages/${serveur.id}`).catch(() => ({ evenements: [] })) : { evenements: [] };
+  $("organises").hidden = !miens.length;
+  $("organises").querySelector("ul").replaceChildren(...miens.map((e) => {
+    const li = document.createElement("li");
+    li.append(Object.assign(document.createElement("a"), { href: `/evenements/${e.message}`, textContent: e.titre }), `, ${dateEtHeures(e)}`);
+    return li;
+  }));
 } else {
   try {
     await charger();

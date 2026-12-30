@@ -46,6 +46,8 @@ def test_dates_refusees(date, heure):
 class FauxSite:
     """Le site, avec un seul évènement en mémoire."""
 
+    adresse = "https://site.test"
+
     def __init__(self):
         self.definition = None
         self.recu = []
@@ -66,7 +68,8 @@ class FauxSite:
 
 def definition(titre="Raid du site", debut=None, etat="ouvert"):
     return {"serveur": "1", "salon": "2", "message": "50", "createur": "3", "titre": titre, "description": "",
-            "debut": debut or int(time.time()) + 3600, "etat": etat, "places": None, "image": None, "fin": None}
+            "debut": debut or int(time.time()) + 3600, "etat": etat, "places": None, "image": None, "fin": None,
+            "organisateurs": []}
 
 
 @pytest.fixture
@@ -87,6 +90,7 @@ def client(tmp_path, monkeypatch):
     client.publie.create_thread = AsyncMock()
     client.role = MagicMock(id=77, mention="<@&77>")
     serveur = MagicMock(id=1, unavailable=False, create_role=AsyncMock(return_value=client.role))
+    serveur.fetch_member = AsyncMock(side_effect=lambda i: SimpleNamespace(display_name=f"Orga {i}"))
     serveur.get_role.return_value = client.role
     client.role.edit = AsyncMock(side_effect=lambda name: setattr(client.role, "name", name))
     client.serveur = serveur
@@ -127,6 +131,7 @@ def appels(client, nom):
 def evenement(client, debut=None):
     numero = client.base.creer(1, 2, 3, "Raid", "", debut or int(time.time()) + 3600)
     client.base.lier_message(numero, 50)
+    client.base.noter(numero, accueil=1, role_presente=1)
     return numero
 
 
@@ -364,6 +369,66 @@ def test_fil_et_role(client):
         client.http.edit_channel.assert_awaited_once_with(50, name="06/01 Donjon")
         assert client.role.name == "06/01 Donjon"
     asyncio.run(scenario())
+
+
+def organise(client, **autres):
+    """Un évènement publié par le site, avec deux organisateurs."""
+    client.site.definition = {**definition(debut=int(time.time()) + 7200), **autres,
+                              "organisateurs": [{"id": "8", "nom": "Huit"}, {"id": "9", "nom": "Neuf"}]}
+    client.base.importer(client.site.definition)
+    return client.base.par_message(50)["id"]
+
+
+def test_organisateurs_inscrits_d_office(client):
+    numero = organise(client)
+
+    async def scenario():
+        await cliquer(client, 9, ABSENT)
+        await finir(client)
+        # 9 a répondu lui-même avant : sa réponse est gardée.
+        assert client.base.inscrits(numero) == {PRESENT: [(8, "Orga 8")], ATTENTE: [], ABSENT: [(9, "Joueur 9")]}
+        assert affiche(client).fields[1].name == "✅ Présent (1)" and client.site.recu[-1][1][PRESENT] == [(8, "Orga 8")]
+        assert appels(client, "add_role") == [8]
+        (texte,) = [t for m, t in client.mp if m == 8]
+        assert "Tu organises **Raid du site**" in texte and "https://site.test/evenements/50?serveur=1" in texte
+        client.fil.send.assert_awaited_once()
+        assert client.fil.send.await_args.args[0] == "Ce rôle est dédié à l'évènement :\n<@&77>"
+        # Il se désinscrit : le bot ne le réinscrit pas.
+        await cliquer(client, 8, PRESENT)
+        await module.Bot.chaque_minute.coro(client)
+        await finir(client)
+        assert presents(client) == [] and client.fil.send.await_count == 1
+    asyncio.run(scenario())
+
+
+def test_organisateurs_comptes_dans_le_maximum(client):
+    numero = organise(client, places=1)
+
+    async def scenario():
+        await client.suivi.accompagner(numero)
+        await finir(client)
+    asyncio.run(scenario())
+    assert presents(client) == [8] and client.base.statut(numero, 9) == ATTENTE
+    assert "liste d'attente" in dict(client.mp)[9]
+
+
+def test_organisateur_parti_et_createur_par_defaut(client):
+    numero = client.base.creer(1, 2, 3, "Raid", "", int(time.time()) + 7200)
+    client.base.lier_message(numero, 50)
+    client.serveur.fetch_member.side_effect = refus(404, 10007)
+    assert client.base.organisateurs(client.base.evenement(numero)) == [(3, "")]
+    asyncio.run(client.suivi.accompagner(numero))
+    assert presents(client) == [] and client.fil.send.await_count == 1
+
+
+def test_evenements_de_la_version_3_pas_repris(tmp_path):
+    base = Base(tmp_path / "bot.db")
+    for fil in (None, "05/01 Raid"):
+        base.noter(base.creer(1, 2, 3, "Raid", "", 4000000000), fil=fil)
+    for colonne in ("accueil", "role_presente"):
+        base.db.execute(f"ALTER TABLE evenements DROP COLUMN {colonne}")
+    base = Base(tmp_path / "bot.db")
+    assert [(base.evenement(n)["accueil"], base.evenement(n)["role_presente"]) for n in (1, 2)] == [(0, 0), (1, 1)]
 
 
 def test_role_supprime_48_h_apres_la_fin(client):

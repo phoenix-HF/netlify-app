@@ -1,0 +1,22 @@
+import { botApi } from "./discord.mjs";
+
+const SANS_APERCU = 4; // pas de carte sous les liens
+
+export const enClair = (texte) => texte.replace(/[\\*_~`|>#[\]]/g, "\\$&"); // Discord n'y voit pas de mise en forme
+
+// Écrit à un membre en privé, avec le compte du bot. Renvoie null, ou la raison de l'échec :
+// "bloque" (il refuse les messages privés), "attente" (Discord demande au bot de ralentir) ou "erreur".
+export async function envoyerMp(id, texte) {
+  const appel = (chemin, corps) => botApi("POST", chemin, corps).catch(() => null);
+  let res = await appel("/users/@me/channels", { recipient_id: id });
+  if (res?.ok) {
+    const salon = (await res.json()).id;
+    res = await appel(`/channels/${salon}/messages`, { content: texte, flags: SANS_APERCU, allowed_mentions: { parse: [] } });
+    if (res?.ok) return null;
+  }
+  if (res?.status === 429) return "attente";
+  const { code } = (await res?.json().catch(() => null)) || {};
+  if (code === 50007) return "bloque";
+  console.error("Échec message privé", res?.status, code);
+  return "erreur";
+}
