@@ -12,6 +12,7 @@ on:
       - netlify/functions/_lib/textes.mjs
       - netlify/functions/_lib/questions.mjs
       - public/textes-commun.js
+      - public/icones-jeu/**
       - .github/workflows/bot.yml
   push:
     branches: [main]

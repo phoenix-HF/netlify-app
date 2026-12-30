@@ -84,6 +84,7 @@ def client(tmp_path, monkeypatch):
 
     client = asyncio.run(fabriquer())
     client._connection.user = SimpleNamespace(id=999)
+    client.essai_icones = None
     client.publie = MagicMock(edit=AsyncMock())
     salon = MagicMock()
     salon.get_partial_message.return_value = client.publie

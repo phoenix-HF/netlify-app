@@ -35,6 +35,10 @@ export async function saveVersionBot(version) {
   if ((await getVersionBot()) !== version) await bot().set("version", String(version));
 }
 
+// Les emojis du bot pour les icônes du jeu : { icône: ID }.
+export const getEmojis = async () => (await bot().get("emojis", { type: "json" })) || {};
+export const saveEmojis = (emojis) => bot().setJSON("emojis", emojis);
+
 // Les 100 derniers évènements publiés, d'un serveur ou de tous : un ID de message Discord grandit avec le temps.
 export async function listEvenements(serveur) {
   const s = definitions();

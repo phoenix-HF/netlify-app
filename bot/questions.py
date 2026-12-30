@@ -17,6 +17,13 @@ def par_id(liste):
 
 ROLES, FACTIONS, CLASSES = (par_id(FICHE[cle]) for cle in ("roles", "factions", "classes"))
 PERSONNAGES_MAX = FICHE["personnages_max"]
+# Une icône est une image de public/icones-jeu sur le site, et un emoji de l'application dans Discord.
+ICONES = [e["icone"] for e in [*FACTIONS.values(), *CLASSES.values(), *(s for c in CLASSES.values() for s in c["specialisations"])]]
+EMOJIS = {}  # {icône: ID de l'emoji}, rempli par icones.py. Vide : les textes restent sans icône.
+
+
+def emoji(icone):
+    return f"<:{icone}:{EMOJIS[icone]}>" if icone in EMOJIS else ""
 
 
 def codes(questions):
@@ -64,8 +71,13 @@ def manque(questions, perso):
     return any(question not in perso for question in questions if question != "nombre")
 
 
+def icone(perso):
+    """L'emoji de sa spécialisation, sinon de sa classe."""
+    return emoji((specialisations(perso).get(perso.get("specialisation")) or CLASSES.get(perso.get("classe")) or {}).get("icone"))
+
+
 def decrire(perso, avec_role=True):
-    """« 🛡️ Paladin Protection, Horde »."""
+    """« 🛡️ Paladin Protection, Horde », avec l'icône de la spécialisation."""
     classe, role = CLASSES.get(perso.get("classe")), ROLES.get(perso.get("role")) if avec_role else None
     if classe:
         specialisation = specialisations(perso).get(perso.get("specialisation"))
@@ -73,14 +85,14 @@ def decrire(perso, avec_role=True):
     else:
         qui = role["nom"] if role else ""
     suite = ", ".join(filter(None, [qui, perso.get("faction") and FACTIONS[perso["faction"]]["nom"]]))
-    return " ".join(filter(None, [role and role["emoji"], suite]))
+    return " ".join(filter(None, [role and role["emoji"], icone(perso), suite]))
 
 
 def resumer(persos):
     """Les personnages d'un membre sur une ligne : (texte complet, version courte)."""
     nombre = f"×{len(persos)}" if len(persos) > 1 else ""
     textes = [decrire(p) for p in persos]
-    emojis = " ".join(ROLES[p["role"]]["emoji"] for p in persos if p.get("role"))
+    emojis = " ".join(filter(None, [(ROLES[p["role"]]["emoji"] if p.get("role") else "") + icone(p) for p in persos]))
     return " + ".join(t or "?" for t in textes) if any(textes) else nombre, emojis or nombre
 
 
@@ -92,7 +104,7 @@ def bilan(membres, persos):
     """« 9 joueurs, 12 personnages » puis « 5 Horde · 4 Alliance », pour les personnages qui ont une place."""
     if not persos:
         return "Personne"
-    factions = [(f["nom"], sum(p.get("faction") == f["id"] for p in persos)) for f in FACTIONS.values()]
+    factions = [(f"{emoji(f['icone'])} {f['nom']}".strip(), sum(p.get("faction") == f["id"] for p in persos)) for f in FACTIONS.values()]
     joueurs = au_pluriel(membres, "joueur") + (f", {au_pluriel(len(persos), 'personnage')}" if len(persos) > membres else "")
     return "\n".join(filter(None, [joueurs, " · ".join(f"{n} {nom}" for nom, n in factions if n)]))
 
@@ -114,7 +126,7 @@ def tableau(reglages, inscrits, personnages):
     if demande_role(questions):
         roles = []
         for role in [*ROLES, None]:
-            lignes = [(i, decrire(p, False), "") for i, siens in assis for p in siens if p.get("role") == role]
+            lignes = [(i, decrire(p, False), icone(p)) for i, siens in assis for p in siens if p.get("role") == role]
             nom = f"{ROLES[role]['emoji']} {ROLES[role]['nom']}" if role else "❔ Rôle à préciser"
             if lignes or (role and quotas.get(role) != 0):
                 roles.append({"nom": nom, "compte": compter(len(lignes), quotas.get(role)), "lignes": lignes})

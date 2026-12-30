@@ -16,6 +16,7 @@ import questions as q
 from base import ABSENT, ATTENTE, INCOMPLET, PRESENT, Base
 from dates import FUSEAU, lire_fin, lire_moment, zone
 from formulaire import BoutonReponses, Question, bouton_reponses, demander, dire
+from icones import preparer_icones
 from site_web import Site
 from suivi import Suivi, moment
 from textes import rediger
@@ -48,14 +49,15 @@ def numero(n):
 def liste_membres(lignes, limite=1000, numeros=False):
     """Mentions des membres, coupées pour tenir dans un champ Discord (1024 caractères).
 
-    lignes : [(id, texte complet, texte court)]. Les textes courts servent quand les complets ne tiennent pas tous.
+    lignes : [(id, texte complet, texte court)]. Si les textes complets ne tiennent pas tous, les courts servent, puis les noms seuls.
     """
     if not lignes:
         return "Personne"
-    for version in (1, 2):
+    for version in (1, 2, None):
         texte = ""
         for i, ligne in enumerate(lignes):
-            ajout = (f"{numero(i + 1)} " if numeros else "") + f"<@{ligne[0]}> {ligne[version]}".rstrip() + "\n"
+            detail = ligne[version] if version else ""
+            ajout = (f"{numero(i + 1)} " if numeros else "") + f"<@{ligne[0]}> {detail}".rstrip() + "\n"
             suite = f"et {len(lignes) - i} de plus"
             if len(texte) + len(ajout) + len(suite) > limite:
                 break
@@ -84,7 +86,8 @@ def fabriquer_embed(evenement, inscrits, textes=None, reglages=None, personnages
     t = q.tableau(reglages, ids, personnages)
     aide = rediger("evenement_aide", textes or {}, {})
     if reglages["faction"]:
-        embed.add_field(name="Faction", value=f"{q.FACTIONS[reglages['faction']]['nom']} uniquement", inline=False)
+        faction = q.FACTIONS[reglages["faction"]]
+        embed.add_field(name="Faction", value=f"{q.emoji(faction['icone'])} {faction['nom']} uniquement".strip(), inline=False)
     # Un message entier ne peut pas dépasser 6000 caractères : la liste d'attente est plus courte, et les absents aussi quand il y a des questions.
     if t["roles"] is None:
         # Avec des réponses, les lignes sont longues : toute la largeur leur est donnée.
@@ -194,6 +197,7 @@ class Bot(discord.Client):
         self.suivi = Suivi(self, Invitation, bouton_reponses)
         self.tree = app_commands.CommandTree(self)
         self.tree.add_command(Evenement(self))
+        self.essai_icones = 0  # heure du prochain essai, None quand les icônes sont prêtes
         self.a_rafraichir = set()
         self.en_cours = set()
         self.vus = defaultdict(lambda: deque(maxlen=20))  # derniers contenus posés ou déjà traités, par évènement
@@ -353,6 +357,9 @@ class Bot(discord.Client):
             if evenement_id not in self.en_cours and await self.synchroniser(evenement_id):
                 await self.rafraichir(evenement_id)
         await self.suivi.chaque_minute()
+        if self.essai_icones is not None and self.essai_icones <= time.time():
+            self.essai_icones = time.time() + 600
+            self.suivi.lancer(preparer_icones(self))
 
     @chaque_minute.before_loop
     async def attendre(self):

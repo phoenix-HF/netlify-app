@@ -35,8 +35,15 @@ export function groupes(e) {
   ];
 }
 
-// « Mira (Paladin Protection, Horde) »
-const nomEtDetail = (m) => nomMembre(m) + (m.detail ? ` (${m.detail})` : "");
+// Les personnages d'un inscrit, avec leurs icônes. Sans réponse à montrer : « ×2 », ou rien.
+export function details(m) {
+  if (!m.persos?.length) return m.detail ? [m.detail] : [];
+  return m.persos.map(({ icones, texte }) => {
+    const span = Object.assign(document.createElement("span"), { className: "personnage" });
+    span.append(...icones.map((nom) => Object.assign(document.createElement("img"), { src: `/icones-jeu/${nom}.png`, alt: "", width: 20, height: 20 })), texte);
+    return span;
+  });
+}
 
 // Blocs « Absent (2) : Mira, Thrallou » d'une liste dl.reponses.
 export const blocsReponses = (blocs) => blocs.map(([nom, compte, membres]) => {
@@ -45,8 +52,13 @@ export const blocsReponses = (blocs) => blocs.map(([nom, compte, membres]) => {
   const dd = document.createElement("dd");
   dt.textContent = `${nom} (${compte})`;
   // Avec des réponses aux questions, une ligne par personne.
-  dd.classList.toggle("lignes", membres.some((m) => m.detail));
-  dd.textContent = membres.map(nomEtDetail).join(membres.some((m) => m.detail) ? "\n" : ", ") || "Personne";
+  if (membres.some((m) => m.detail)) {
+    dd.append(...membres.map((m) => {
+      const ligne = document.createElement("div");
+      ligne.append(Object.assign(document.createElement("strong"), { textContent: nomMembre(m) }), " ", ...details(m));
+      return ligne;
+    }));
+  } else dd.textContent = membres.map(nomMembre).join(", ") || "Personne";
   div.append(dt, dd);
   return div;
 });

@@ -12,6 +12,7 @@ import pytest
 
 from test_bot import RACINE, affiche, client, cliquer, dans_le_fil, definition, finir, module, prendre  # noqa: F401
 import formulaire
+import icones
 import questions as q
 import suivi
 from base import ABSENT, ATTENTE, INCOMPLET, PRESENT
@@ -209,6 +210,44 @@ def test_cinq_menus_au_plus(client):
             assert len(montree.children) == 5 and len(texte) < 2000
 
 
+# ---- Icônes ----
+
+def test_images_des_icones():
+    assert len(set(q.ICONES)) == len(q.ICONES) == 55
+    assert {f.stem for f in (RACINE / "public/icones-jeu").glob("*.png")} == set(q.ICONES)
+
+
+def test_icones_creees_une_fois_puis_affichees(client, monkeypatch):
+    monkeypatch.setattr(q, "EMOJIS", {})
+    publier(client, questions=["classe", "role"])
+    deja, creees = q.ICONES[:50], []
+
+    async def creer(name, image):
+        creees.append(name)
+        return SimpleNamespace(id=10**18)
+    client.fetch_application_emojis = AsyncMock(return_value=[SimpleNamespace(name=n, id=10**17) for n in [*deja, "autre"]])
+    client.create_application_emoji = creer
+    client.site.image = AsyncMock(return_value=b"png")
+    client.site.envoyer_emojis = AsyncMock(return_value=False)
+    client.essai_icones = 0
+
+    async def scenario():
+        await cliquer(client, 7, PRESENT)
+        await repondre(client, 7, "classe", "mage")
+        await icones.preparer_icones(client)
+        assert not q.EMOJIS and client.essai_icones is not None  # le site n'a pas répondu
+        client.site.envoyer_emojis.return_value = True
+        await icones.preparer_icones(client)
+        await finir(client)
+    asyncio.run(scenario())
+    assert creees[:5] == q.ICONES[50:] and set(q.EMOJIS) == set(q.ICONES) and client.essai_icones is None
+    assert {c.name: c.value for c in affiche(client).fields}["⚔️ DPS (1)"] == f"1️⃣ <@7> <:mage:{q.EMOJIS['mage']}> Mage"
+
+    async def options():
+        return [(o.label, o.emoji.id) for o in formulaire.menu("question:specialisation:50:0:mage", "x", formulaire.choix("specialisation", {"classe": "mage"})).item.options]
+    assert asyncio.run(options())[0] == ("Arcanes (DPS)", q.EMOJIS["mage_arca"])
+
+
 # ---- Même carte sur le site ----
 
 def tirer(hasard, questions, place):
@@ -221,7 +260,10 @@ def tirer(hasard, questions, place):
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node absent")
-def test_carte_identique_au_site():
+@pytest.mark.parametrize("avec_icones", [False, True])
+def test_carte_identique_au_site(monkeypatch, avec_icones):
+    emojis = {icone: str(10**18 + n) for n, icone in enumerate(q.ICONES)} if avec_icones else {}
+    monkeypatch.setattr(q, "EMOJIS", emojis)
     hasard, cas = random.Random(1), []
     for questions in (["role"], ["classe", "role", "nombre"], TOUTES, ["faction"], ["nombre"], ["classe"], ["classe", "specialisation"]):
         for taille in (0, 3, 60):
@@ -229,7 +271,7 @@ def test_carte_identique_au_site():
                 if quotas and not q.demande_role(questions):
                     continue
                 e = {**definition(), "questions": questions, "quotas": quotas or None, "faction": hasard.choice([None, "horde"]),
-                     "places": hasard.choice([None, 20]), "description": "é" * hasard.choice([0, 2000]), "textes": {"evenement_aide": "a" * 900}}
+                     "places": hasard.choice([None, 20]), "description": "é" * hasard.choice([0, 2000]), "textes": {"evenement_aide": "a" * 900}, "emojis": emojis}
                 nombre = lambda: hasard.randint(1, 3) if "nombre" in questions else 1  # noqa: E731
                 present = {10**18 + i: [tirer(hasard, questions, hasard.choice([True, False, None])) for _ in range(nombre())] for i in range(taille)}
                 attente = {10**17 + i: [tirer(hasard, questions, False) for _ in range(nombre())] for i in range(taille // 3)}

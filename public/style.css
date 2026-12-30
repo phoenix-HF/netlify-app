@@ -474,7 +474,10 @@ button.organisateur:hover { background: #5865f233; }
 .places-role input { box-sizing: border-box; width: 100%; }
 .inscrit .detail { flex: 1.5; min-width: 0; overflow-wrap: anywhere; }
 .inscrit .detail:empty { display: none; }
-.reponses .lignes { white-space: pre-line; }
+.reponses dd > div { margin-bottom: .35rem; }
+.reponses dd > div strong { font-weight: 600; }
+.personnage { display: inline-block; margin-right: .5rem; }
+.personnage img { margin-right: .3rem; border-radius: 4px; vertical-align: -.3em; }
 @media (max-width: 600px) {
   .inscrit { flex-wrap: wrap; }
   .inscrit .detail { order: 1; flex-basis: 100%; }
