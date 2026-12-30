@@ -1,0 +1,73 @@
+# Bot Discord des évènements
+
+Le bot publie un évènement et tient la liste des inscrits. On répond avec un bouton ou un emoji (✅ présent, ❔ peut-être, ❌ absent) : chaque personne n'a qu'une réponse, la dernière compte. Choisir deux fois la même réponse la retire. Les inscriptions se ferment à l'heure de début.
+
+| Commande | Effet |
+|---|---|
+| `/evenement creer` | publie un évènement : titre, date (`05/01`), heure (`20h30`), description, salon |
+| `/evenement modifier` | change un évènement, les inscriptions sont gardées |
+| `/evenement annuler` | annule un évènement et ferme les inscriptions |
+
+Ces commandes sont réservées aux membres qui ont la permission Discord « Gérer les évènements ». Pour changer cela : **Paramètres du serveur > Intégrations**.
+
+## Installer sur un NAS Synology
+
+Il faut DSM 7.2 ou plus récent. Selon la version, le nom exact d'un bouton peut changer un peu.
+
+### 1. Prendre le jeton du bot
+
+1. Ouvre le [portail Discord](https://discord.com/developers/applications) et choisis l'application qui sert déjà à la connexion du site.
+2. Dans **Bot**, clique **Reset Token** et copie le jeton. Il ne s'affiche qu'une fois. Aucune option de « Privileged Gateway Intents » n'est nécessaire.
+3. Si `DISCORD_BOT_TOKEN` est déjà rempli sur Netlify, remplace-le par le nouveau jeton et redéploie : **Reset Token** annule l'ancien.
+
+Ce jeton donne le contrôle du bot. Ne l'envoie à personne et ne le mets pas sur GitHub.
+
+### 2. Préparer le dossier
+
+1. Sur ton ordinateur, décompresse `bot-phoenix.zip`. Tu obtiens un dossier `bot-phoenix`.
+2. Renomme `config.exemple.env` en `config.env`.
+3. Ouvre `config.env` avec un éditeur de texte simple (Bloc-notes, TextEdit) et colle le jeton juste après `DISCORD_BOT_TOKEN=`, sans espace ni guillemets. Enregistre.
+
+Si Windows cache les extensions, vérifie que le fichier ne s'appelle pas `config.env.txt`.
+
+### 3. Copier le dossier sur le NAS
+
+1. Dans DSM, ouvre le **Centre de paquets** et installe **Container Manager**. Il crée le dossier partagé `docker`.
+2. Ouvre **File Station**, va dans `docker` et dépose le dossier `bot-phoenix` entier.
+3. Vérifie que `docker/bot-phoenix` contient `docker-compose.yml`, `Dockerfile`, `config.env` et le dossier `data`. S'il manque `data`, crée-le : sans lui, le bot ne démarre pas.
+
+### 4. Lancer le bot
+
+1. Ouvre **Container Manager**, puis **Projet**, puis **Créer**.
+2. Nom du projet : `bot-phoenix`. Chemin : `docker/bot-phoenix`.
+3. Container Manager trouve le fichier `docker-compose.yml` : accepte de l'utiliser.
+4. Passe l'étape du portail web sans rien cocher : le bot n'ouvre aucun port.
+5. Termine l'assistant. La construction prend quelques minutes la première fois.
+
+### 5. Inviter le bot sur le serveur
+
+1. Dans **Container Manager > Conteneur**, ouvre `bot-phoenix`, puis son **Journal**. Tu dois y voir `Connecté`, puis `Lien d'invitation`.
+2. Copie ce lien dans ton navigateur, choisis le serveur et accepte les permissions. Fais-le même si le bot est déjà sur le serveur : il lui faut de nouvelles permissions.
+3. Dans Discord, tape `/evenement creer`. Si la commande n'apparaît pas, recharge Discord.
+
+Le bot redémarre tout seul avec le NAS.
+
+## En cas de problème
+
+| Dans le journal | Quoi faire |
+|---|---|
+| `DISCORD_BOT_TOKEN est vide` | le jeton manque dans `config.env` |
+| `Discord refuse le jeton` | refais **Reset Token** et recolle le jeton |
+
+Après un changement dans `config.env`, ouvre le projet, clique **Arrêter**, puis **Action > Nettoyer**, puis **Action > Construire**.
+
+## Mettre à jour
+
+Remplace les fichiers dans `docker/bot-phoenix`, sauf `config.env` et `data`, puis fais les mêmes trois clics. Les évènements et les inscriptions sont dans `data/bot.db` : copie ce fichier pour les sauvegarder.
+
+## Développement
+
+```
+pip install -r requirements.txt pytest
+python -m pytest
+```

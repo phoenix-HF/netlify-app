@@ -6,6 +6,7 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
 ## Contenu
 
 - `public/` : la page (HTML, CSS, JS)
+- `bot/` : le bot Discord des évènements, qui tourne sur un NAS (voir [bot/README.md](bot/README.md))
 - `netlify/functions/` : les routes
   - `/api/auth/login` : redirige vers Discord (scopes `identify guilds`)
   - `/api/auth/callback` : retour de Discord, crée la session avec la liste des serveurs utiles
@@ -72,7 +73,7 @@ La liste est lue chez Discord à la connexion et gardée dans la session (25 ser
 
 ### Nom des salons
 
-Un webhook Discord ne donne que l'ID de son salon. Pour afficher le nom (`#annonces`), le site lit le salon avec le bot de l'appli : mets `DISCORD_BOT_TOKEN` sur Netlify, puis invite le bot sur chaque serveur avec le bouton **Inviter le bot** (permission « Voir les salons » seulement). Sans bot, le site affiche l'ID, et l'admin peut toujours donner un nom au salon avec **Renommer**.
+Un webhook Discord ne donne que l'ID de son salon. Pour afficher le nom (`#annonces`), le site lit le salon avec le bot de l'appli : mets `DISCORD_BOT_TOKEN` sur Netlify, puis invite le bot sur chaque serveur avec le bouton **Inviter le bot** (ses permissions servent aussi aux évènements, voir `bot/`). Sans bot, le site affiche l'ID, et l'admin peut toujours donner un nom au salon avec **Renommer**.
 
 ### Partager un élément
 
