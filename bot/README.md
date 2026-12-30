@@ -74,9 +74,24 @@ Le bot redémarre tout seul avec le NAS.
 
 Après un changement dans `config.env`, ouvre le projet, clique **Arrêter**, puis **Action > Nettoyer**, puis **Action > Construire**.
 
-## Mettre à jour
+## Mises à jour automatiques
 
-Remplace les fichiers dans `docker/bot-phoenix`, sans toucher à `config.env` ni à `data`, puis fais les mêmes trois clics. Les évènements et les inscriptions sont dans `data/bot.db` : copie ce fichier pour les sauvegarder.
+À chaque changement du bot sur `main`, GitHub lance les tests puis publie les fichiers dans la [version « bot »](https://github.com/phoenix-HF/netlify-app/releases/tag/bot) du dépôt. Chaque nuit, le NAS lance `mise-a-jour.sh`, qui récupère cette version si elle est nouvelle et relance le bot. `config.env` et `data` ne sont jamais touchés. Si la nouvelle version ne démarre pas, le script remet la précédente.
+
+À régler une seule fois :
+
+1. Vérifie que `mise-a-jour.sh` est dans `docker/bot-phoenix`. Sinon, dépose-le avec **File Station**.
+2. Dans DSM, ouvre **Panneau de configuration > Planificateur de tâches**, puis **Créer > Tâche planifiée > Script défini par l'utilisateur**.
+3. Onglet **Général** : nom `Mise à jour du bot`, utilisateur `root` (nécessaire pour Docker).
+4. Onglet **Programmer** : tous les jours, à 4 h 30.
+5. Onglet **Paramètres de la tâche**, dans le script : `bash /volume1/docker/bot-phoenix/mise-a-jour.sh`. Si ton dossier `docker` est sur un autre volume, remplace `volume1` : l'emplacement est dans les propriétés du dossier, dans File Station.
+6. Valide, sélectionne la tâche et clique **Exécuter** pour l'essayer tout de suite.
+
+Après une ou deux minutes, `docker/bot-phoenix/mise-a-jour.log` doit contenir « Bot mis à jour ». Pour ne pas attendre la nuit après un changement, clique de nouveau sur **Exécuter**.
+
+La tâche lance en root ce qui est publié par ce dépôt : garde l'accès en écriture au dépôt pour des personnes de confiance.
+
+Pour arrêter les mises à jour, désactive la tâche. Les évènements et les inscriptions sont dans `data/bot.db` : copie ce fichier pour les sauvegarder.
 
 ## Développement
 
