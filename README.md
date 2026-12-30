@@ -20,7 +20,8 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
   - `/api/taux/:serveur/:type` : combien de membres d'un serveur Discord possèdent chaque élément
   - `/api/hauts-faits/image` et `/api/hauts-faits/partage/:serveur` : image des derniers hauts faits d'un joueur, et son envoi dans le salon choisi par les admins
   - `/api/evenements/:serveur` : évènements d'un serveur, pour ses admins : créer, modifier, annuler, limiter et classer les inscrits, ajouter une image, montrer dans l'onglet « Évènements » de Discord
-  - `/api/images-evenements/:nom` : image d'un évènement, publique pour que Discord puisse l'afficher
+  - `/api/modeles/:serveur` : modèles d'évènement d'un serveur, pour ses admins
+  - `/api/images-evenements/:nom` : image d'un évènement ou d'un modèle, publique pour que Discord puisse l'afficher
   - `/api/bibliotheque/:serveur` : images de fond, icônes et logo d'un serveur, pour ses admins
   - `/api/bot/evenements` : réservé au bot du NAS, qui y envoie les inscrits
   - `/api/partage/:serveur` : message de base des partages (GET, PUT) et envoi d'un élément dans un salon connecté (POST), pour les admins du serveur
@@ -83,7 +84,11 @@ Un webhook Discord ne donne que l'ID de son salon. Pour afficher le nom (`#annon
 
 `/evenements` est réservée aux admins du serveur. Le site publie et modifie le message Discord avec le compte du bot, seulement dans les salons où il peut écrire. Les membres répondent dans Discord ; le bot du NAS enregistre les réponses et les renvoie au site. Le détail est dans [bot/README.md](bot/README.md).
 
-Chaque évènement a sa page, `/evenements/<id du message>` : nombre maximum d'inscrits, ordre des inscrits, image, titre, date et description. Au-delà du maximum, les présents sont en liste d'attente, et montent quand une place se libère. Ces réglages ne se changent que sur le site. Si le bot du NAS est trop ancien pour les appliquer, la page le dit.
+La page filtre les évènements à venir, les antérieurs (passés ou annulés) et les modèles, en liste, en cartes ou sur un calendrier. Le filtre est dans l'adresse (`#anterieurs`), l'affichage est retenu par le navigateur.
+
+Un modèle (`/evenements/modeles/<id>`, magasin `discord-evenements-modeles`) garde le titre, la description, le maximum, le salon, le jour et l'heure habituels et l'image d'un évènement qui revient. Il n'est jamais publié dans Discord. On le crée de zéro ou depuis la page d'un évènement. Quand il sert, le navigateur remplit le formulaire avec la prochaine date qui convient, puis redessine l'image avec le jour et le titre du nouvel évènement ; la `composition` retient pour cela les mots écrits (`jour`, `titre`). Une image envoyée toute faite est copiée telle quelle.
+
+Chaque évènement a sa page, `/evenements/<id du message>`, avec trois onglets (Paramètres, Inscriptions, Images) : nombre maximum d'inscrits, ordre des inscrits, image, titre, date et description. Au-delà du maximum, les présents sont en liste d'attente, et montent quand une place se libère. Ces réglages ne se changent que sur le site. Si le bot du NAS est trop ancien pour les appliquer, la page le dit.
 
 L'image se crée dans un éditeur (`public/editeur-image.js`) : un fond, des textes, le logo de la communauté et d'autres icônes. Tout est dessiné dans le navigateur, en deux formats : 1280 × 720 pour le message du salon, et 1600 × 640 (5:2) pour la couverture d'un évènement Discord. L'évènement garde les deux images (`image`, `couverture`) et la `composition`, que l'éditeur relit pour la modifier.
 

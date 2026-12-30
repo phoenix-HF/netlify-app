@@ -34,13 +34,38 @@
         <a id="inviter-bot" class="btn discord petit" target="_blank" rel="noopener" hidden>Inviter le bot</a>
       </p>
       <p id="bot-ancien" class="info petit" hidden></p>
-      <h2>À venir</h2>
-      <p id="aucun" class="muted" hidden>Aucun évènement à venir.</p>
-      <ul id="a-venir" class="evenements"></ul>
-      <details id="bloc-passes" hidden>
-        <summary>Passés et annulés</summary>
-        <ul id="passes" class="evenements"></ul>
-      </details>
+      <div class="barre-evenements">
+        <div id="filtres" class="segments" role="group" aria-label="Filtrer">
+          <button type="button" data-filtre="a-venir">À venir</button>
+          <button type="button" data-filtre="anterieurs">Évènements antérieurs</button>
+          <button type="button" data-filtre="modeles">Modèles d'évènement</button>
+        </div>
+        <div id="vues" class="segments" role="group" aria-label="Affichage">
+          <button type="button" data-vue="liste">Liste</button>
+          <button type="button" data-vue="cartes">Cartes</button>
+          <button type="button" data-vue="calendrier">Calendrier</button>
+        </div>
+      </div>
+      <div id="intro-modeles" class="info petit" hidden>
+        <span>Un modèle garde le titre, la description, l'image et les réglages d'un évènement que tu refais souvent. Il n'est jamais publié dans Discord.</span>
+        <a class="btn discord petit" href="/evenements/modeles/nouveau">Créer un modèle</a>
+      </div>
+      <p id="aucun" class="muted" hidden></p>
+      <ul id="cartes" class="evenements" hidden></ul>
+      <ul id="liste" class="evenements-liste" hidden></ul>
+      <section id="calendrier" aria-labelledby="mois" hidden>
+        <div class="titre-section">
+          <h2 id="mois" aria-live="polite"></h2>
+          <div class="actions-evenement">
+            <button id="mois-avant" class="btn secondaire petit" type="button" aria-label="Mois précédent">←</button>
+            <button id="mois-actuel" class="btn secondaire petit" type="button">Aujourd'hui</button>
+            <button id="mois-apres" class="btn secondaire petit" type="button" aria-label="Mois suivant">→</button>
+          </div>
+        </div>
+        <p id="mois-vide" class="muted" hidden>Aucun évènement ce mois-ci avec ce filtre.</p>
+        <div id="jours-semaine" class="jours-semaine" aria-hidden="true"></div>
+        <ol id="jours" class="jours"></ol>
+      </section>
     </section>
   </main>
 
@@ -50,6 +75,7 @@
       <button class="fermer" aria-label="Fermer">×</button>
     </form>
     <form id="formulaire" class="formulaire">
+      <label id="choix-modele">Partir d'un modèle <select name="modele"></select></label>
       <label>Titre <input name="titre" maxlength="200" required></label>
       <label>Date et heure <input name="debut" type="datetime-local" required></label>
       <label>Nombre maximum d'inscrits <input name="places" type="number" min="1" max="500" step="1" placeholder="Sans limite"></label>
@@ -65,7 +91,7 @@
       </div>
       <p id="formulaire-erreur" class="erreur partage-etat" role="alert"></p>
       <div><button class="btn discord" type="submit">Publier dans Discord</button></div>
-      <p class="muted petit">Tu pourras créer son image juste après.</p>
+      <p id="aide-image" class="muted petit">Tu pourras créer son image juste après.</p>
     </form>
   </dialog>
 
@@ -77,6 +103,7 @@
 
   <template id="modele">
     <li class="evenement">
+      <div class="image"><img alt="" loading="lazy" hidden></div>
       <div>
         <h3></h3>
         <p class="quand"></p>
@@ -84,6 +111,21 @@
       </div>
       <p class="description"></p>
       <dl class="reponses"></dl>
+      <div class="actions">
+        <a class="btn discord petit gerer"></a>
+        <a class="btn secondaire petit voir" target="_blank" rel="noopener">Voir dans Discord</a>
+      </div>
+    </li>
+  </template>
+
+  <template id="ligne">
+    <li class="ligne-evenement">
+      <p class="quand"></p>
+      <div>
+        <h3></h3>
+        <p class="muted petit salon"></p>
+      </div>
+      <p class="petit compte-reponses"></p>
       <div class="actions">
         <a class="btn discord petit gerer"></a>
         <a class="btn secondaire petit voir" target="_blank" rel="noopener">Voir dans Discord</a>

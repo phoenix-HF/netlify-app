@@ -1,12 +1,13 @@
-// Page d'un évènement (/evenements/:message) : maximum, ordre des inscrits, image et réglages.
+// Page d'un évènement (/evenements/:message) : onglets Paramètres, Inscriptions et Images.
 import { $, afficher, api, erreur, estAdmin, serveur, texteErreur, user } from "/common.js";
 import { blocsReponses, BOT_ANCIEN, ferme, lienDiscord, lienOnglet, lienPermission, lireFormulaire, nomMembre, pourChamp, quand, repartir, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
-import { couvertureDe, ouvrirEditeur } from "/editeur-image.js";
-import { exporter, lireFichier, reduire } from "/images-commun.js";
+import { compositionModele } from "/editeur-image.js";
+import { adresseModeles, copierImages } from "/modeles-commun.js";
+import { installerOnglets } from "/onglets.js";
+import { avec, installerImages } from "/panneau-images.js";
 
 const adresse = `/api/evenements/${serveur?.id}/${location.pathname.split("/")[2]}`;
 const formulaire = $("formulaire");
-const IMAGE_MAX = 4 * 1024 * 1024;
 let evenement;
 let presents = []; // l'ordre affiché, pas encore enregistré s'il diffère de celui de l'évènement
 let formulaireTouche = false;
@@ -63,6 +64,7 @@ function ligne(m, i) {
 
 function afficherInscrits() {
   const { attente, compte } = repartir(evenement, presents);
+  $("nombre-inscrits").textContent = compte;
   $("titre-inscrits").textContent = `Présents (${compte})` + (attente.length ? `, ${attente.length} en attente` : "");
   $("presents").replaceChildren(...presents.map(ligne));
   $("aucun").hidden = presents.length > 0;
@@ -89,14 +91,7 @@ function montrer(e, { garderOrdre = false } = {}) {
   $("annuler").hidden = estFerme;
   $("ferme").hidden = !estFerme;
   $("ferme").textContent = e.etat === "annule" ? "Cet évènement est annulé." : "Cet évènement a commencé, il ne peut plus être modifié.";
-  $("images").hidden = !e.image;
-  if (e.image) $("image").src = e.image;
-  $("bloc-couverture").hidden = !e.couverture;
-  if (e.couverture) $("couverture").src = $("telecharger").href = e.couverture;
-  $("sans-image").hidden = !!e.image;
-  $("image-actions").hidden = estFerme;
-  $("image-editer").textContent = e.composition ? "Modifier l'image" : "Créer l'image";
-  $("image-retirer").hidden = !e.image;
+  montrerImages(e, estFerme);
   const { id, erreur: refus } = e.discord;
   $("onglet-visible").hidden = !id || !!refus || estFerme;
   if (id) $("onglet-visible").firstElementChild.href = lienOnglet(e.serveur, id);
@@ -128,11 +123,11 @@ async function envoyer(chemin, options, message, garderOrdre = true) {
   } catch (err) { return err.message; }
 }
 
-// Pendant un envoi, le bouton ne peut pas être cliqué une deuxième fois.
-async function avec(bouton, action) {
-  bouton.disabled = true;
-  try { await action(); } finally { bouton.disabled = false; }
-}
+const montrerImages = installerImages($("panneau-images"), {
+  aide: "Aucune image. Elle s'affiche en grand sous l'évènement dans Discord.",
+  sujet: () => evenement,
+  envoyer: (options, message) => envoyer("/image", options, message),
+});
 
 $("ordre-annuler").addEventListener("click", () => montrer(evenement));
 $("ordre-enregistrer").addEventListener("click", ({ currentTarget }) => avec(currentTarget, async () => {
@@ -164,40 +159,24 @@ $("annuler").addEventListener("click", ({ currentTarget }) => {
   });
 });
 
-$("image-editer").addEventListener("click", ({ currentTarget }) => avec(currentTarget, () =>
-  ouvrirEditeur(evenement, (body) => envoyer("/image", { method: "PUT", body }, "Image enregistrée."))));
-
-// Image toute faite, sans passer par l'éditeur. Un GIF part tel quel, pour rester animé.
-async function preparer(fichier) {
-  if (fichier.type === "image/gif" && fichier.size > IMAGE_MAX) throw new Error("image_trop_lourde");
-  const source = await lireFichier(fichier);
-  const reduite = reduire(source, 1600, "#2b2d31"); // fond des messages Discord, derrière une image transparente
-  const body = new FormData();
-  body.append("image", fichier.type === "image/gif" ? fichier : await exporter(reduite));
-  body.append("couverture", await couvertureDe(reduite));
-  return body;
-}
-
-$("fichier").addEventListener("change", async ({ currentTarget: champ }) => {
-  const [fichier] = champ.files;
-  if (!fichier) return;
-  if (evenement.composition && !confirm("Remplacer l'image créée dans l'éditeur ? Ses textes et ses icônes seront perdus.")) {
-    champ.value = "";
-    return;
+// Le modèle reprend l'évènement tel qu'il est enregistré. Son jour de la semaine et son heure deviennent le moment habituel.
+$("en-modele").addEventListener("click", ({ currentTarget }) => avec(currentTarget, async () => {
+  const { titre, description, places, salon, onglet, debut, image } = evenement;
+  const [date, heure] = pourChamp(debut).split("T");
+  let modele;
+  try {
+    const body = { titre, description, places, salon, onglet: !!onglet, jour: new Date(`${date}T12:00`).getDay(), heure };
+    ({ modele } = await api(adresseModeles, { method: "POST", body }));
+    if (image) {
+      const images = await copierImages({ ...evenement, composition: compositionModele(evenement) });
+      await api(`${adresseModeles}/${modele.id}/image`, { method: "PUT", body: images });
+    }
+    afficher("succes", "Modèle enregistré. Il est dans la page Évènements, filtre « Modèles d'évènement ».");
+  } catch (err) {
+    // Un modèle sans son image ne reprend pas l'évènement : on ne le garde pas.
+    if (modele) await api(`${adresseModeles}/${modele.id}`, { method: "DELETE" }).catch(() => {});
+    erreur(modele ? "modele_sans_image" : err.message);
   }
-  const texte = $("image-libelle").textContent;
-  $("image-libelle").textContent = "Envoi…";
-  await avec(champ, async () => {
-    const code = await preparer(fichier)
-      .then((body) => envoyer("/image", { method: "PUT", body }, "Image ajoutée."), (err) => err.message);
-    if (code) erreur(code);
-  });
-  $("image-libelle").textContent = texte;
-  champ.value = "";
-});
-$("image-retirer").addEventListener("click", ({ currentTarget }) => avec(currentTarget, async () => {
-  const code = await envoyer("/image", { method: "DELETE" }, "Image retirée.");
-  if (code) erreur(code);
 }));
 
 async function charger() {
@@ -222,6 +201,7 @@ else {
   else {
     try {
       await charger();
+      installerOnglets(document.querySelector(".onglets"));
       $("vue").hidden = false;
     } catch (err) {
       refuser(err.status === 404 ? `Il n'existe pas sur ${serveur.name}. S'il est sur un autre serveur, change de serveur dans le menu de ton profil.` : texteErreur("evenements_indisponibles"));

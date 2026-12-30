@@ -31,73 +31,51 @@
         </div>
         <div class="actions-evenement">
           <a id="voir" class="btn secondaire petit" target="_blank" rel="noopener">Voir dans Discord</a>
+          <button id="en-modele" class="btn secondaire petit" type="button">Enregistrer comme modèle</button>
           <button id="annuler" class="btn danger petit" type="button">Annuler l'évènement</button>
         </div>
       </div>
       <p id="bot-ancien" class="info petit" hidden></p>
       <p id="ferme" class="info petit" hidden></p>
 
-      <div class="gestion">
-        <section aria-labelledby="titre-inscrits">
-          <div class="titre-section">
-            <h2 id="titre-inscrits"></h2>
-            <div id="ordre-actions" class="actions-evenement" hidden>
-              <button id="ordre-annuler" class="btn secondaire petit" type="button">Remettre</button>
-              <button id="ordre-enregistrer" class="btn discord petit" type="button">Enregistrer l'ordre</button>
-            </div>
-          </div>
-          <p id="aide-ordre" class="muted petit">Glisse un nom ou utilise les flèches pour changer l'ordre.</p>
-          <ol id="presents" class="ordre"></ol>
-          <p id="aucun" class="muted">Personne pour le moment.</p>
-          <dl id="autres" class="reponses"></dl>
-        </section>
-
-        <div class="reglages">
-          <section aria-labelledby="titre-image">
-            <h2 id="titre-image">Image</h2>
-            <div id="images" class="images-evenement" hidden>
-              <figure>
-                <figcaption>Message dans le salon</figcaption>
-                <img id="image" alt="Image du message dans le salon">
-              </figure>
-              <figure id="bloc-couverture">
-                <figcaption>Évènement Discord</figcaption>
-                <img id="couverture" alt="Image au format des évènements Discord">
-                <p class="muted petit"><a id="telecharger" download="couverture.jpg">Télécharger cette image</a></p>
-              </figure>
-            </div>
-            <p id="sans-image" class="muted petit">Aucune image. Elle s'affiche en grand sous l'évènement dans Discord.</p>
-            <div id="image-actions" class="actions-evenement">
-              <button id="image-editer" class="btn discord petit" type="button"></button>
-              <label class="btn secondaire petit choisir-image"><span id="image-libelle">Envoyer une image toute faite</span>
-                <input id="fichier" class="visually-hidden" type="file" accept="image/jpeg,image/png,image/gif,image/webp">
-              </label>
-              <button id="image-retirer" class="btn secondaire petit" type="button">Retirer l'image</button>
-            </div>
-          </section>
-
-          <section aria-labelledby="titre-reglages">
-            <h2 id="titre-reglages">Réglages</h2>
-            <form id="formulaire" class="formulaire">
-              <label>Nombre maximum d'inscrits <input name="places" type="number" min="1" max="500" step="1" placeholder="Sans limite"></label>
-              <label>Titre <input name="titre" maxlength="200" required></label>
-              <label>Date et heure <input name="debut" type="datetime-local" required></label>
-              <label>Description <textarea name="description" rows="5" maxlength="2000" placeholder="Détails, point de rendez-vous…"></textarea></label>
-              <div>
-                <label class="case"><input name="onglet" type="checkbox"> Afficher dans l'onglet « Évènements » de Discord</label>
-                <p id="onglet-visible" class="muted petit" hidden>Il y est visible par tout le serveur. <a target="_blank" rel="noopener">Ouvrir dans Discord</a></p>
-              </div>
-              <p id="formulaire-erreur" class="erreur partage-etat" role="alert"></p>
-              <div><button class="btn discord" type="submit">Enregistrer</button></div>
-            </form>
-            <p id="onglet-erreur" class="info petit" hidden>
-              <span></span>
-              <a id="onglet-permission" class="btn discord petit" target="_blank" rel="noopener">Donner la permission</a>
-              <button id="onglet-reessayer" class="btn secondaire petit" type="button">Réessayer</button>
-            </p>
-          </section>
-        </div>
+      <div class="onglets" role="tablist" aria-label="Gestion de l'évènement">
+        <button role="tab" type="button" data-onglet="parametres">Paramètres</button>
+        <button role="tab" type="button" data-onglet="inscriptions">Inscriptions <span id="nombre-inscrits" class="compte"></span></button>
+        <button role="tab" type="button" data-onglet="images">Images</button>
       </div>
+      <section id="panneau-parametres">
+        <form id="formulaire" class="formulaire">
+          <label>Nombre maximum d'inscrits <input name="places" type="number" min="1" max="500" step="1" placeholder="Sans limite"></label>
+          <label>Titre <input name="titre" maxlength="200" required></label>
+          <label>Date et heure <input name="debut" type="datetime-local" required></label>
+          <label>Description <textarea name="description" rows="5" maxlength="2000" placeholder="Détails, point de rendez-vous…"></textarea></label>
+          <div>
+            <label class="case"><input name="onglet" type="checkbox"> Afficher dans l'onglet « Évènements » de Discord</label>
+            <p id="onglet-visible" class="muted petit" hidden>Il y est visible par tout le serveur. <a target="_blank" rel="noopener">Ouvrir dans Discord</a></p>
+          </div>
+          <p id="formulaire-erreur" class="erreur partage-etat" role="alert"></p>
+          <div><button class="btn discord" type="submit">Enregistrer</button></div>
+        </form>
+        <p id="onglet-erreur" class="info petit" hidden>
+          <span></span>
+          <a id="onglet-permission" class="btn discord petit" target="_blank" rel="noopener">Donner la permission</a>
+          <button id="onglet-reessayer" class="btn secondaire petit" type="button">Réessayer</button>
+        </p>
+      </section>
+      <section id="panneau-inscriptions" hidden>
+        <div class="titre-section">
+          <h2 id="titre-inscrits"></h2>
+          <div id="ordre-actions" class="actions-evenement" hidden>
+            <button id="ordre-annuler" class="btn secondaire petit" type="button">Remettre</button>
+            <button id="ordre-enregistrer" class="btn discord petit" type="button">Enregistrer l'ordre</button>
+          </div>
+        </div>
+        <p id="aide-ordre" class="muted petit">Glisse un nom ou utilise les flèches pour changer l'ordre.</p>
+        <ol id="presents" class="ordre"></ol>
+        <p id="aucun" class="muted">Personne pour le moment.</p>
+        <dl id="autres" class="reponses"></dl>
+      </section>
+      <section id="panneau-images" hidden></section>
     </section>
   </main>
 

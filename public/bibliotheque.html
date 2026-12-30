@@ -26,25 +26,29 @@
       <h1>Bibliothèque d'images</h1>
       <p class="muted">Ces images servent à créer celles des évènements de <span id="nom-serveur"></span>.</p>
 
-      <section class="genre" data-genre="fonds" aria-labelledby="titre-fonds">
+      <div class="onglets" role="tablist" aria-label="Bibliothèque">
+        <button role="tab" type="button" data-onglet="images">Images <span class="compte" data-compte="fonds"></span></button>
+        <button role="tab" type="button" data-onglet="icones">Icônes <span class="compte" data-compte="icones"></span></button>
+      </div>
+
+      <section id="panneau-images" class="genre" data-genre="fonds">
         <div class="titre-section">
-          <h2 id="titre-fonds"></h2>
-          <label class="btn discord petit choisir-image"><span class="libelle">Ajouter des fonds</span>
+          <p class="muted petit">Les fonds des images d'évènements.</p>
+          <label class="btn discord petit choisir-image"><span class="libelle">Ajouter des images</span>
             <input class="visually-hidden" type="file" accept="image/jpeg,image/png,image/gif,image/webp" multiple>
           </label>
         </div>
-        <p class="muted petit vide">Aucun fond. Choisis des images larges, d'au moins 1600 pixels si possible.</p>
+        <p class="muted petit vide">Aucune image. Choisis des images larges, d'au moins 1600 pixels si possible.</p>
         <ul class="vignettes vignettes-fonds"></ul>
       </section>
 
-      <section class="genre" data-genre="icones" aria-labelledby="titre-icones">
+      <section id="panneau-icones" class="genre" data-genre="icones" hidden>
         <div class="titre-section">
-          <h2 id="titre-icones"></h2>
+          <p id="logo-actuel" class="muted petit"></p>
           <label class="btn discord petit choisir-image"><span class="libelle">Ajouter des icônes</span>
             <input class="visually-hidden" type="file" accept="image/jpeg,image/png,image/gif,image/webp" multiple>
           </label>
         </div>
-        <p id="logo-actuel" class="muted petit"></p>
         <p class="muted petit vide">Aucune icône. Un PNG transparent donne le meilleur résultat.</p>
         <ul class="vignettes vignettes-icones"></ul>
       </section>

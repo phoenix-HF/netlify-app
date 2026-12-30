@@ -157,6 +157,7 @@ let choisi = null; // le calque en cours de réglage ; null : le fond
 let cadres = {};
 let guide = null; // format dont l'élément déplacé est aimanté au centre
 let depart = ""; // la composition à l'ouverture, pour savoir s'il y a quelque chose à perdre
+let sujet; // { titre, debut } de l'évènement ou du modèle
 let enregistrer;
 
 function chargerImage(adresse) {
@@ -440,14 +441,41 @@ function ajuster(calque) {
   return calque;
 }
 
-// Point de départ : le jour en haut, le titre en bas, le logo dans un coin.
-function compositionDeBase({ titre, debut }) {
+// Jour et titre tels qu'ils sont écrits sur l'image. La composition les retient, pour pouvoir
+// les remplacer quand un modèle sert à un autre évènement.
+function motsDe({ titre, debut }) {
   const jour = new Intl.DateTimeFormat("fr-BE", { weekday: "long", day: "numeric" }).format(debut * 1000);
+  return { titre, jour: jour[0].toUpperCase() + jour.slice(1) };
+}
+// « Mercredi 3 » ne doit pas être trouvé dans « Mercredi 30 ».
+const motif = (mots) => new RegExp(`${mots.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?!\\d)`, "g");
+const textes = ({ calques }) => calques.filter((c) => c.type === "texte");
+
+function retenirMots(composition, sujet) {
+  for (const [cle, mots] of Object.entries(motsDe(sujet))) {
+    if (textes(composition).some((c) => c.texte.search(motif(mots)) >= 0)) composition[cle] = mots;
+  }
+}
+function remplacerMots(composition, sujet) {
+  const avant = { titre: composition.titre, jour: composition.jour };
+  const apres = motsDe(sujet);
+  for (const c of textes(composition)) {
+    const texte = c.texte;
+    for (const cle of ["titre", "jour"]) if (avant[cle]) c.texte = c.texte.replace(motif(avant[cle]), () => apres[cle]);
+    if (c.texte !== texte) ajuster(c);
+  }
+  Object.assign(composition, apres);
+}
+
+// Point de départ : le jour en haut, le titre en bas, le logo dans un coin.
+function compositionDeBase(sujet) {
+  const { titre, jour } = motsDe(sujet);
   return {
+    titre, jour,
     fond: { image: null, salon: cadrage(), couverture: cadrage() },
     calques: [
       ...(adresseLogo(bibliotheque) ? [{ type: "icone", image: "logo", ...poser(0.1, 0.17, 0.24) }] : []),
-      ajuster(calqueTexte(jour[0].toUpperCase() + jour.slice(1), poser(0.5, 0.14, 0.13))),
+      ajuster(calqueTexte(jour, poser(0.5, 0.14, 0.13))),
       ajuster(calqueTexte(titre, poser(0.5, 0.78, 0.15))),
     ],
   };
@@ -480,31 +508,60 @@ $("editeur-enregistrer").addEventListener("click", async ({ currentTarget: bouto
   $("editeur-erreur").textContent = "";
   try {
     await preparerImages();
-    const [salon, couverture] = await Promise.all(NOMS_FORMATS.map((f) => {
-      const toile = nouvelleToile(f);
-      dessiner(toile.getContext("2d"), f, composition, images);
-      return exporter(toile);
-    }));
-    const body = new FormData();
-    body.append("image", salon);
-    body.append("couverture", couverture);
-    body.append("composition", aEnregistrer());
-    const code = await enregistrer(body);
+    retenirMots(composition, sujet);
+    const code = await enregistrer(await formulaireImages());
     if (code) throw new Error(code);
     editeur.close();
   } catch (err) { $("editeur-erreur").textContent = texteErreur(err.message); }
   bouton.disabled = false;
 });
 
+async function formulaireImages() {
+  const [salon, couverture] = await Promise.all(NOMS_FORMATS.map((f) => {
+    const toile = nouvelleToile(f);
+    dessiner(toile.getContext("2d"), f, composition, images);
+    return exporter(toile);
+  }));
+  const body = new FormData();
+  body.append("image", salon);
+  body.append("couverture", couverture);
+  body.append("composition", aEnregistrer());
+  return body;
+}
+
+async function chargerOutils() {
+  [bibliotheque] = await Promise.all([
+    lireBibliotheque(), ...Object.values(POLICES).map((p) => document.fonts.load(p.css).catch(() => {})),
+  ]);
+  images.clear();
+}
+
+// La composition d'un évènement, prête à servir de modèle : elle sait quels mots sont son jour et son titre.
+export function compositionModele(evenement) {
+  const copie = structuredClone(evenement.composition);
+  if (copie) retenirMots(copie, evenement);
+  return copie;
+}
+
+// Redessine la composition d'un modèle avec le jour et le titre d'un évènement, sans ouvrir l'éditeur.
+// Renvoie le formulaire à envoyer, ou null si une de ses images n'est plus dans la bibliothèque.
+export async function imagePour(compositionDuModele, evenement) {
+  await chargerOutils();
+  composition = structuredClone(compositionDuModele);
+  remplacerMots(composition, evenement);
+  await preparerImages();
+  const { fond, calques } = composition;
+  const attendues = [...(fond.image ? [fond] : []), ...calques.filter((c) => c.type === "icone")];
+  return attendues.every((c) => images.get(c.adresse)) ? formulaireImages() : null;
+}
+
 // envoyer(formulaire) enregistre l'image et renvoie un code d'erreur, ou null.
 export async function ouvrirEditeur(evenement, envoyer) {
   try {
-    [bibliotheque] = await Promise.all([
-      lireBibliotheque(), ...Object.values(POLICES).map((p) => document.fonts.load(p.css).catch(() => {})),
-    ]);
+    await chargerOutils();
   } catch { return erreur("bibliotheque_indisponible"); }
-  images.clear();
   enregistrer = envoyer;
+  sujet = evenement;
   composition = evenement.composition ? structuredClone(evenement.composition) : compositionDeBase(evenement);
   depart = aEnregistrer();
   await preparerImages();

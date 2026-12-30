@@ -268,14 +268,54 @@ a.hf-barre:hover { border-color: #5865f2; }
 .reponses dd { margin: .2rem 0 0; color: #80848e; }
 .evenement .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .dialogue-evenement { box-sizing: border-box; width: min(34rem, calc(100% - 2rem)); }
-#bloc-passes summary { cursor: pointer; font-weight: 600; }
+.barre-evenements { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem; margin: 1rem 0; }
+.evenement .image { margin: -1rem -1rem 0; aspect-ratio: 16 / 9; border-radius: 9px 9px 0 0; overflow: hidden; background: linear-gradient(30deg, #3a1048, #a83a4a, #f2a25c); }
+.evenement .image img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.evenements-liste { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--bord); }
+.ligne-evenement { display: grid; grid-template-columns: 13rem minmax(0, 1fr) minmax(0, 17rem) auto; gap: .5rem 1.25rem; align-items: center; padding: .75rem .25rem; border-bottom: 1px solid var(--bord); overflow-wrap: anywhere; }
+.ligne-evenement h3, .ligne-evenement p { margin: 0; font-size: 1rem; }
+.ligne-evenement .quand { font-size: .9rem; }
+.ligne-evenement p.petit { font-size: .85rem; }
+.ligne-evenement .actions { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; }
+@media (max-width: 1100px) {
+  .ligne-evenement { grid-template-columns: minmax(0, 1fr); }
+  .ligne-evenement .actions { justify-content: flex-start; }
+}
+
+/* Calendrier des évènements */
+.jours-semaine, .jours { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.jours-semaine { margin-top: .75rem; color: #80848e; font-size: .85rem; font-weight: 600; }
+.jours-semaine span { padding: .3rem .5rem; }
+.jours { list-style: none; margin: 0; padding: 0; border: solid var(--bord); border-width: 1px 0 0 1px; }
+.jours li { display: grid; gap: .3rem; align-content: start; min-height: 6.5rem; padding: .35rem; border: solid var(--bord); border-width: 0 1px 1px 0; }
+.jours .hors-mois { background: #80848e14; }
+.jours .hors-mois time { color: #80848e; }
+.jours .complet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.jours .numero { display: inline-grid; place-items: center; min-width: 1.7rem; height: 1.7rem; font-size: .85rem; }
+.jours [aria-current] .numero { border-radius: 50%; background: #5865f2; color: #fff; font-weight: 700; }
+.jours a { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding: .25rem .4rem; border-left: 3px solid #5865f2; border-radius: 4px; background: #5865f226; color: inherit; font-size: .8rem; text-decoration: none; overflow-wrap: anywhere; }
+.jours a:hover { background: #5865f240; }
+.jours .annule { border-color: #80848e; background: #80848e26; text-decoration: line-through; }
+@media (max-width: 700px) { /* sur téléphone : seulement les jours qui ont un évènement, l'un sous l'autre */
+  .jours-semaine, .jours .vide, .jours .numero { display: none; }
+  .jours { grid-template-columns: minmax(0, 1fr); }
+  .jours li { min-height: 0; padding: .6rem; }
+  .jours .complet { position: static; width: auto; height: auto; clip: auto; font-weight: 600; }
+  .jours .complet::first-letter { text-transform: uppercase; }
+  .jours a { font-size: .95rem; padding: .5rem .6rem; }
+}
 #vue .titre-section { flex-wrap: wrap; }
 
 /* Page d'un évènement */
-.gestion { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 2rem; margin-top: 1rem; }
-.reglages { display: grid; gap: 2rem; align-content: start; }
-@media (max-width: 800px) { .gestion { grid-template-columns: minmax(0, 1fr); } }
-.gestion .formulaire { margin-top: .75rem; }
+.onglets { display: flex; gap: .25rem; margin: 1.25rem 0; border-bottom: 1px solid var(--bord); overflow-x: auto; }
+.onglets button { padding: .6rem .9rem; border: 0; border-bottom: 3px solid transparent; background: none; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
+.onglets button:hover { background: #80848e22; }
+.onglets button:focus-visible { outline: 2px solid #5865f2; outline-offset: -2px; }
+.onglets button:disabled { opacity: .5; cursor: default; }
+.onglets [aria-selected="true"] { border-color: #5865f2; font-weight: 600; }
+.onglets .compte:not(:empty) { margin-left: .25rem; padding: .1rem .5rem; border-radius: 999px; background: #80848e33; font-size: .8rem; }
+@media (max-width: 560px) { .onglets { gap: 0; } .onglets button { padding: .6rem .45rem; font-size: .9rem; } }
+#panneau-inscriptions { max-width: 52rem; }
 #vue h1 { overflow-wrap: anywhere; }
 .actions-evenement { display: flex; flex-wrap: wrap; gap: .5rem; }
 .ordre { list-style: none; margin: .75rem 0 1.5rem; padding: 0; display: grid; gap: .4rem; }
@@ -290,7 +330,7 @@ a.hf-barre:hover { border-color: #5865f2; }
 .en-attente .rang { background: #4e5058; }
 .premier-en-attente { margin-top: 2rem; position: relative; }
 .premier-en-attente::before { content: "Liste d'attente"; position: absolute; left: 0; top: -1.6rem; font-size: .9rem; font-weight: 600; }
-.images-evenement { display: grid; gap: 1rem; margin: .75rem 0; }
+.images-evenement { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1rem; margin: .75rem 0; }
 .images-evenement figure, .editeur figure { margin: 0; }
 .images-evenement figcaption, .editeur figcaption { margin-bottom: .3rem; font-size: .85rem; font-weight: 600; }
 .images-evenement img { display: block; max-width: 100%; max-height: 20rem; border-radius: 8px; }
@@ -302,7 +342,6 @@ a.hf-barre:hover { border-color: #5865f2; }
 .choisir-image:focus-within { outline: 2px solid #5865f2; outline-offset: 2px; }
 
 /* Bibliothèque d'images */
-.genre { margin-top: 2rem; }
 .vignettes { list-style: none; margin: 1rem 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: 1rem; }
 .vignettes-icones { grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); }
 .vignettes img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; background: #1a1a1a; }

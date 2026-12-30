@@ -38,6 +38,13 @@ const messages = {
   image_introuvable: "Cette image n'est plus dans la bibliothèque.",
   bibliotheque_pleine: "La bibliothèque est pleine (200 images). Supprimes-en avant d'en ajouter.",
   bibliotheque_indisponible: "La bibliothèque d'images est indisponible pour le moment.",
+  modele_moment: "Le jour ou l'heure du modèle n'est pas valable.",
+  modele_introuvable: "Ce modèle n'existe plus.",
+  modeles_pleins: "Il y a déjà 50 modèles. Supprimes-en un avant d'en ajouter.",
+  modeles_indisponibles: "Les modèles d'évènement sont indisponibles pour le moment.",
+  modele_sans_image: "Le modèle n'a pas pu être enregistré avec son image. Réessaie.",
+  image_modele: "Évènement publié, mais son image n'a pas pu être ajoutée. Ajoute-la dans l'onglet « Images ».",
+  image_a_verifier: "Une image ou une icône du modèle n'est plus dans la bibliothèque : vérifie le jour et le titre écrits sur l'image.",
   evenement_ferme: "Cet évènement est déjà commencé ou annulé.",
   evenement_introuvable: "Cet évènement n'existe pas.",
   evenement_supprime: "Le message a été supprimé dans Discord : l'évènement est annulé.",
@@ -60,7 +67,7 @@ const messages = {
   battlenet_profil: "Impossible de lire ton compte Battle.net. Réessaie.",
   battlenet_wow: "Impossible de lire tes données World of Warcraft. Réessaie.",
 };
-const succes = { webhook_ajoute: "Salon connecté.", battlenet_relie: "Compte Battle.net relié.", evenement_publie: "Évènement publié dans Discord." };
+const succes = { webhook_ajoute: "Salon connecté.", battlenet_relie: "Compte Battle.net relié.", evenement_publie: "Évènement publié dans Discord.", modele_cree: "Modèle enregistré. Tu peux lui ajouter une image." };
 
 // Notification en bas à droite, qui disparaît seule (les erreurs restent un peu plus longtemps).
 // Le délai est suspendu tant que la souris ou le focus est dessus.
@@ -91,7 +98,7 @@ const params = new URLSearchParams(location.search);
 if (params.has("erreur")) erreur(params.get("erreur"), params.get("detail"));
 if (params.has("ok")) afficher("succes", succes[params.get("ok")] || "C'est fait.");
 const serveurDemande = params.get("serveur");
-if (params.size) history.replaceState(null, "", location.pathname);
+if (params.size) history.replaceState(null, "", location.pathname + location.hash);
 
 export async function api(path, { method = "GET", body } = {}) {
   const res = await fetch(path, {
