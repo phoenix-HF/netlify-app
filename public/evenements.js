@@ -345,14 +345,22 @@ formulaire.addEventListener("submit", async (envoi) => {
   }
 });
 
-// ---- « Publier la semaine » : les brouillons d'une semaine, du lundi au dimanche ----
+// ---- « Publier la semaine » : les brouillons d'une semaine, selon les jours choisis dans « Gérer le serveur » ----
 
 const jourSemaine = new Intl.DateTimeFormat("fr-BE", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const jourMois = new Intl.DateTimeFormat("fr-BE", { day: "numeric", month: "long" });
-let lundi; // de la semaine affichée
+let semaine = { premier: 1, dernier: 0 }; // jours, 0 pour dimanche
+let depart; // premier jour de la semaine affichée
 let publicationEnCours = false;
 
-const lundiDe = (date, decalage = 0) => new Date(date.getFullYear(), date.getMonth(), date.getDate() - ((date.getDay() + 6) % 7) + decalage * 7);
+const departDe = (date, decalage = 0) => new Date(date.getFullYear(), date.getMonth(), date.getDate() - ((date.getDay() - semaine.premier + 7) % 7) + decalage * 7);
+// Le dernier jour, compris. Le même jour deux fois : jusqu'à la semaine suivante.
+const finDe = (debut) => new Date(debut.getFullYear(), debut.getMonth(), debut.getDate() + ((semaine.dernier - semaine.premier + 7) % 7 || 7));
+const deLaSemaine = (debut) => {
+  const fin = finDe(debut);
+  const lendemain = new Date(fin.getFullYear(), fin.getMonth(), fin.getDate() + 1);
+  return aPublier().filter((e) => e.debut * 1000 >= debut && e.debut * 1000 < lendemain);
+};
 const aPublier = () => evenements.filter((e) => estBrouillon(e) && !ferme(e)).sort((a, b) => a.debut - b.debut);
 const cochees = () => [...$("semaine-liste").querySelectorAll("input:checked:enabled")];
 
@@ -362,15 +370,13 @@ function compterCochees() {
   $("semaine-publier").textContent = publicationEnCours ? "Publication…" : n > 1 ? `Publier ${n} évènements maintenant` : n ? "Publier 1 évènement maintenant" : "Publier maintenant";
 }
 function afficherSemaine() {
-  const fin = lundiDe(lundi, 1);
-  const dimanche = new Date(fin.getFullYear(), fin.getMonth(), fin.getDate() - 1);
-  $("semaine-nom").textContent = `Du ${jourMois.format(lundi)} au ${jourMois.format(dimanche)}`;
-  $("semaine-avant").disabled = publicationEnCours || lundi <= lundiDe(new Date());
+  $("semaine-nom").textContent = `Du ${jourMois.format(depart)} au ${jourMois.format(finDe(depart))}`;
+  $("semaine-avant").disabled = publicationEnCours || depart <= departDe(new Date());
   $("semaine-apres").disabled = publicationEnCours;
-  const semaine = aPublier().filter((e) => e.debut * 1000 >= lundi && e.debut * 1000 < fin);
-  $("semaine-vide").hidden = semaine.length > 0;
-  $("semaine-publier").hidden = !semaine.length;
-  $("semaine-liste").replaceChildren(...semaine.map((e) => {
+  const choix = deLaSemaine(depart);
+  $("semaine-vide").hidden = choix.length > 0;
+  $("semaine-publier").hidden = !choix.length;
+  $("semaine-liste").replaceChildren(...choix.map((e) => {
     const li = document.createElement("li");
     const label = Object.assign(document.createElement("label"), { className: "case" });
     const textes = document.createElement("span");
@@ -386,13 +392,14 @@ function afficherSemaine() {
   compterCochees();
 }
 $("publier-semaine").addEventListener("click", () => {
-  const [premier] = aPublier();
-  lundi = lundiDe(premier ? new Date(premier.debut * 1000) : new Date());
+  // La première semaine qui a un brouillon ; une semaine plus courte que 7 jours peut en laisser de côté.
+  const departs = aPublier().map((e) => departDe(new Date(e.debut * 1000)));
+  depart = departs.find((d) => deLaSemaine(d).length) || departDe(new Date());
   afficherSemaine();
   $("dialogue-semaine").showModal();
 });
-$("semaine-avant").addEventListener("click", () => { lundi = lundiDe(lundi, -1); afficherSemaine(); });
-$("semaine-apres").addEventListener("click", () => { lundi = lundiDe(lundi, 1); afficherSemaine(); });
+$("semaine-avant").addEventListener("click", () => { depart = departDe(depart, -1); afficherSemaine(); });
+$("semaine-apres").addEventListener("click", () => { depart = departDe(depart, 1); afficherSemaine(); });
 $("semaine-liste").addEventListener("change", compterCochees);
 
 // Un par un, dans l'ordre des dates : les messages se suivent dans le salon, et un refus n'arrête pas les autres.
@@ -426,7 +433,7 @@ $("semaine").addEventListener("submit", async (envoi) => {
   if (!refuses.length) return $("dialogue-semaine").close();
   // Les refusés restent cochés, avec leur raison, pour un nouvel essai. Les publiés restent bloqués.
   for (const c of $("semaine-liste").querySelectorAll("input")) c.disabled = choisies.includes(c) && !refuses.includes(c);
-  $("semaine-avant").disabled = lundi <= lundiDe(new Date());
+  $("semaine-avant").disabled = depart <= departDe(new Date());
   $("semaine-apres").disabled = false;
   compterCochees();
 });
@@ -441,7 +448,7 @@ const AIDE_BOT = {
 
 async function charger() {
   const [data, lus] = await Promise.all([api(adresse), api(adresseModeles).catch(() => null)]);
-  ({ evenements, salons, ongletPermis } = data);
+  ({ evenements, salons, ongletPermis, semaine } = data);
   if (lus) ({ modeles } = lus);
   else erreur("modeles_indisponibles");
   const probleme = data.bot === "ok" ? (salons.length ? null : "sans_salon") : data.bot;
