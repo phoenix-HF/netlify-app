@@ -14,6 +14,7 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { "C
 // GET /api/inscriptions   { battlenet: { possible, relie }, personnages, evenements: [{ serveur, message, salon, titre, quand, statut, places }] }
 //   personnages : ceux du compte Battle.net, [{ cle, nom, royaume, classe, niveau }]
 //   places : une par personnage inscrit, { rang, reponse, idClasse, choix } ; reponse : ce qu'il a répondu aux questions du bot
+// GET /api/inscriptions?passees   { evenements } finis ou annulés, le plus récent d'abord ; annule : true s'il l'a été
 // PUT /api/inscriptions/:serveur/:message   { rang, personnage: { cle } | { nom, royaume } | null } ; renvoie { choix }
 const STATUTS = ["present", "attente", "incomplet"];
 const ouvert = (e) => e.etat === "ouvert" && finDe(e) * 1000 > Date.now();
@@ -27,20 +28,22 @@ async function lireInscription(e, membre) {
   return null;
 }
 
-async function lister(user) {
+async function lister(user, passees) {
   const [account, evenements] = await Promise.all([getAccount(user.id), listEvenements()]);
-  const siens = await Promise.all(evenements.filter(ouvert).map(async (e) => {
+  const siens = await Promise.all(evenements.filter((e) => ouvert(e) !== passees).map(async (e) => {
     const inscription = await lireInscription(e, user.id);
-    if (!inscription) return null;
+    // Sans rôle choisi, il n'a jamais été inscrit.
+    if (!inscription || (passees && inscription.statut === "incomplet")) return null;
     const [choix, fuseau] = await Promise.all([listChoix(e, user.id), getFuseau(e.serveur)]);
     return {
       serveur: e.serveur, message: e.message, salon: e.salon, titre: e.titre, debut: e.debut,
-      quand: ecrireMoment({ ...e, fuseau }), statut: inscription.statut,
+      quand: ecrireMoment({ ...e, fuseau }), statut: inscription.statut, annule: e.etat === "annule",
       places: inscription.persos.map((p, rang) => ({
         rang, reponse: decrire(p), idClasse: p.classe || null, choix: montrerChoix(choix[`${user.id}:${rang}`], account),
       })),
     };
   }));
+  if (passees) return { evenements: siens.filter(Boolean).sort((a, b) => b.debut - a.debut) };
   return {
     battlenet: { possible: isConfigured(), relie: !!account },
     personnages: (account?.characters || []).map((c) => ({ cle: clePersonnage(c), nom: c.name, royaume: c.realm, classe: c.class, niveau: c.level })),
@@ -52,7 +55,7 @@ export default async (req, context) => {
   const { user, response } = requireLogin(req);
   if (response) return response;
   const { serveur, message } = context.params || {};
-  if (!message) return req.method === "GET" ? json(await lister(user)) : json({ error: "methode" }, 405);
+  if (!message) return req.method === "GET" ? json(await lister(user, new URL(req.url).searchParams.has("passees"))) : json({ error: "methode" }, 405);
 
   if (req.method !== "PUT") return json({ error: "methode" }, 405);
   // Un autre site ne peut pas envoyer de JSON sans pré-vérification CORS.

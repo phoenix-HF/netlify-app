@@ -19,12 +19,19 @@
     <section id="page" class="card" hidden>
       <h1>Mes inscriptions</h1>
       <p class="muted">Dis avec quel personnage tu viens. Les organisateurs de l'évènement voient ton choix et s'en servent pour t'inviter dans le jeu.</p>
+      <div class="filtres">
+        <div id="filtres" class="segments" role="group" aria-label="Filtrer">
+          <button type="button" data-filtre="avenir" aria-pressed="true">À venir</button>
+          <button type="button" data-filtre="passees" aria-pressed="false">Passées</button>
+        </div>
+      </div>
       <div id="aide-bnet" class="info" hidden>
         <span>Relie Battle.net pour choisir dans la liste de tes personnages. Sinon, écris son nom et son royaume.</span>
         <a class="btn discord petit" href="/api/battlenet/connect?suite=inscriptions">Relier Battle.net</a>
       </div>
       <p id="indisponible" class="muted" hidden></p>
       <p id="aucune" class="muted" hidden>Tu n'es inscrit à aucun évènement à venir. Pour t'inscrire, réponds « Présent » sous un évènement dans Discord : il apparaîtra ici.</p>
+      <p id="aucune-passee" class="muted" hidden>Tu n'as pas encore d'inscription passée.</p>
       <ul id="liste" class="inscriptions"></ul>
     </section>
   </main>
@@ -42,6 +49,9 @@
       <div class="places-perso"></div>
       <a class="petit" target="_blank" rel="noopener">Voir dans Discord</a>
     </li>
+  </template>
+  <template id="modele-place-passee">
+    <p class="petit"><strong></strong> <span></span></p>
   </template>
   <template id="modele-place">
     <div class="formulaire place-perso">
