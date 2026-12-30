@@ -124,6 +124,36 @@ async function montrerRoles(g) {
   $("droits-evenements").hidden = false;
 }
 
+// Premier et dernier jour de « Publier la semaine ».
+const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+async function montrerSemaine(g) {
+  const { semaine } = await api(`/api/semaine/${g.id}`);
+  const f = $("semaine-formulaire");
+  const lire = () => ({ premier: Number(f.premier.value), dernier: Number(f.dernier.value) });
+  for (const nom of ["premier", "dernier"]) {
+    f[nom].replaceChildren(...[1, 2, 3, 4, 5, 6, 0].map((j) => new Option(JOURS[j], j)));
+    f[nom].value = semaine[nom];
+  }
+  f.onchange = () => {
+    const { premier, dernier } = lire();
+    const jours = ((dernier - premier + 7) % 7 || 7) + 1;
+    $("semaine-aide").textContent = jours === 8 ? `Du ${JOURS[premier]} au ${JOURS[premier]} suivant, les deux compris.`
+      : jours < 7 ? "Les évènements des autres jours se publient depuis leur page, ou à une heure choisie." : "";
+  };
+  f.onchange();
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const bouton = f.querySelector("[type=submit]");
+    bouton.disabled = true;
+    try {
+      await api(`/api/semaine/${g.id}`, { method: "PUT", body: lire() });
+      afficher("succes", "Semaine enregistrée.");
+    } catch (err) { erreur(err.message); }
+    bouton.disabled = false;
+  };
+  $("semaine-publiee").hidden = false;
+}
+
 async function ouvrirServeur(g) {
   const admin = estAdmin(g);
   $("nom-serveur").textContent = g.name;
@@ -135,10 +165,10 @@ async function ouvrirServeur(g) {
   $("connecter").href = `/api/admin/connect-webhook?guild_id=${g.id}`;
   $("liste").replaceChildren();
   $("vide").hidden = true;
-  $("bot-absent").hidden = $("partages-joueurs").hidden = $("droits-evenements").hidden = $("salon-evenements").hidden = true;
+  $("bot-absent").hidden = $("partages-joueurs").hidden = $("droits-evenements").hidden = $("salon-evenements").hidden = $("semaine-publiee").hidden = true;
   $("inviter-bot").href = `/api/admin/invite-bot?guild_id=${g.id}`;
   $("vue-serveur").hidden = false;
-  if (admin) for (const bloc of [montrerSalonEvenements, montrerRoles]) bloc(g).catch((err) => erreur(err.message));
+  if (admin) for (const bloc of [montrerSalonEvenements, montrerRoles, montrerSemaine]) bloc(g).catch((err) => erreur(err.message));
   try {
     const { webhooks, role, bot } = await api(`/api/webhooks?serveur=${g.id}`);
     $("liste").replaceChildren(...webhooks.map((w) => rendu(w, role === "admin")));
