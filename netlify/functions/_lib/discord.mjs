@@ -104,7 +104,10 @@ export const botApi = (method, path, body) => fetch(`${API}${path}`, {
 });
 
 // Salons textuels où le bot peut publier : voir le salon, envoyer des messages, intégrer des liens.
-// Renvoie { bot: "ok" | "non_configure" | "jeton" | "absent" | "erreur", salons: [{ id, nom }] }.
+// Renvoie { bot: "ok" | "non_configure" | "jeton" | "absent" | "erreur", salons: [{ id, nom, prive }], onglet }.
+// prive : @everyone ne voit pas ce salon. onglet : le bot peut créer des évènements dans l'onglet « Évènements ».
+const VOIR = 1n << 10n;
+const CREER_EVENEMENTS = 1n << 44n;
 const PUBLIER = (1n << 10n) | (1n << 11n) | (1n << 14n);
 export async function salonsDuBot(guildId) {
   if (!process.env.DISCORD_BOT_TOKEN) return { bot: "non_configure", salons: [] };
@@ -124,9 +127,11 @@ export async function salonsDuBot(guildId) {
   const salons = channels
     .filter((c) => (c.type === 0 || c.type === 5) && (droits(guild, membre, c) & PUBLIER) === PUBLIER)
     .sort((a, b) => a.position - b.position)
-    .map((c) => ({ id: c.id, nom: c.name }));
-  return { bot: "ok", salons };
+    .map((c) => ({ id: c.id, nom: c.name, prive: !(droits(guild, TOUT_LE_MONDE, c) & VOIR) }));
+  return { bot: "ok", salons, onglet: !!(droits(guild, membre, {}) & CREER_EVENEMENTS) };
 }
+
+const TOUT_LE_MONDE = { roles: [], user: {} };
 
 // Permissions d'un membre dans un salon : https://docs.discord.com/developers/topics/permissions
 function droits(guild, membre, salon) {

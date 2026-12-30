@@ -4,6 +4,7 @@ import { getStore } from "@netlify/blobs";
 // le site écrit la première, le bot les seconds, sans s'effacer l'un l'autre.
 const definitions = () => getStore({ name: "discord-evenements", consistency: "strong" });
 const inscriptions = () => getStore({ name: "discord-evenements-inscrits", consistency: "strong" });
+const onglets = () => getStore({ name: "discord-evenements-onglet", consistency: "strong" });
 const bot = () => getStore({ name: "discord-bot", consistency: "strong" });
 const images = () => getStore({ name: "discord-evenements-images", consistency: "strong" });
 const cle = (serveur, message) => `${serveur}/${message}`;
@@ -15,6 +16,10 @@ export const saveEvenement = (e) => definitions().setJSON(cle(e.serveur, e.messa
 export const getInscrits = async (serveur, message) =>
   (await inscriptions().get(cle(serveur, message), { type: "json" })) || VIDE;
 export const saveInscrits = (serveur, message, inscrits) => inscriptions().setJSON(cle(serveur, message), inscrits);
+
+// Ce que montre l'onglet « Évènements » de Discord (voir onglet-discord.mjs).
+export const getOnglet = async (serveur, message) => (await onglets().get(cle(serveur, message), { type: "json" })) || {};
+export const saveOnglet = (serveur, message, etat) => onglets().setJSON(cle(serveur, message), etat);
 
 // Images des évènements : { contenu, type } rangés sous un nom au hasard.
 export const saveImage = (nom, contenu, type) => images().set(nom, contenu, { metadata: { type } });

@@ -19,7 +19,7 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
   - `/api/battlenet/data/:type` : liste complète (`mounts`, `toys`, `pets`, `decor` ou `achievements`)
   - `/api/taux/:serveur/:type` : combien de membres d'un serveur Discord possèdent chaque élément
   - `/api/hauts-faits/image` et `/api/hauts-faits/partage/:serveur` : image des derniers hauts faits d'un joueur, et son envoi dans le salon choisi par les admins
-  - `/api/evenements/:serveur` : évènements d'un serveur, pour ses admins : créer, modifier, annuler, limiter et classer les inscrits, ajouter une image
+  - `/api/evenements/:serveur` : évènements d'un serveur, pour ses admins : créer, modifier, annuler, limiter et classer les inscrits, ajouter une image, montrer dans l'onglet « Évènements » de Discord
   - `/api/images-evenements/:nom` : image d'un évènement, publique pour que Discord puisse l'afficher
   - `/api/bibliotheque/:serveur` : images de fond, icônes et logo d'un serveur, pour ses admins
   - `/api/bot/evenements` : réservé au bot du NAS, qui y envoie les inscrits
@@ -85,11 +85,13 @@ Un webhook Discord ne donne que l'ID de son salon. Pour afficher le nom (`#annon
 
 Chaque évènement a sa page, `/evenements/<id du message>` : nombre maximum d'inscrits, ordre des inscrits, image, titre, date et description. Au-delà du maximum, les présents sont en liste d'attente, et montent quand une place se libère. Ces réglages ne se changent que sur le site. Si le bot du NAS est trop ancien pour les appliquer, la page le dit.
 
-L'image se crée dans un éditeur (`public/editeur-image.js`) : un fond, des textes, le logo de la communauté et d'autres icônes. Tout est dessiné dans le navigateur, en deux formats : 1280 × 720 pour le message du salon, et 1600 × 640 (5:2) pour la couverture d'un évènement Discord. L'évènement garde les deux images (`image`, `couverture`) et la `composition`, que l'éditeur relit pour la modifier. La couverture n'est pas encore envoyée à Discord.
+L'image se crée dans un éditeur (`public/editeur-image.js`) : un fond, des textes, le logo de la communauté et d'autres icônes. Tout est dessiné dans le navigateur, en deux formats : 1280 × 720 pour le message du salon, et 1600 × 640 (5:2) pour la couverture d'un évènement Discord. L'évènement garde les deux images (`image`, `couverture`) et la `composition`, que l'éditeur relit pour la modifier.
+
+L'évènement peut aussi être montré dans l'onglet « Évènements » du serveur Discord, avec sa couverture (`netlify/functions/_lib/onglet-discord.mjs`). C'est une case à cocher, cochée d'office sauf pour un salon privé : l'onglet est visible par tout le serveur. Le site crée l'évènement, le modifie et le supprime avec le compte du bot, qui a besoin de la permission « Créer des évènements ». Discord exige une heure de fin : le site met 3 heures après le début. Le bouton « Ça m'intéresse » de Discord n'inscrit personne, la description renvoie donc aux boutons du message. Un changement refusé par Discord s'affiche sur la page de l'évènement et est retenté au changement ou à l'inscription suivante.
 
 Les fonds et les icônes viennent de `/bibliotheque`, propre à chaque serveur Discord (200 images de chaque au plus, magasins `discord-bibliotheque`, `discord-bibliotheque-vignettes` et `discord-bibliotheque-reglages`). Le logo est l'icône du serveur Discord, sauf si un admin en choisit un autre dans la bibliothèque. Les polices de `public/polices/` sont sous licence OFL.
 
-Les évènements sont dans Netlify Blobs (magasins `discord-evenements`, `discord-evenements-images` et `discord-evenements-inscrits`, ce dernier avec l'ID et le pseudo Discord des inscrits).
+Les évènements sont dans Netlify Blobs (magasins `discord-evenements`, `discord-evenements-images`, `discord-evenements-onglet` et `discord-evenements-inscrits`, ce dernier avec l'ID et le pseudo Discord des inscrits).
 
 ### Partager un élément
 

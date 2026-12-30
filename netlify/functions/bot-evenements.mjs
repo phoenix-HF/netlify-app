@@ -1,4 +1,6 @@
 import { estId, estLeBot, MAX } from "./_lib/evenements.mjs";
+import { salonsDuBot } from "./_lib/discord.mjs";
+import { suivreOnglet } from "./_lib/onglet-discord.mjs";
 import { getEvenement, listEvenements, saveEvenement, saveInscrits, saveVersionBot, VIDE } from "./_lib/evenements-store.mjs";
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -8,7 +10,7 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { "C
 // GET /api/bot/evenements/:serveur/:message   { evenement }
 // PUT /api/bot/evenements/:serveur/:message   { evenement, prioritaire, inscrits, ordre } enregistre les inscrits, et renvoie
 //     l'évènement du site. Celui du bot ne le remplace que s'il est prioritaire (changé dans Discord) ou inconnu ici.
-//     Le maximum, l'image et le classement ne viennent que du site : le bot ne les change jamais.
+//     Le maximum, l'image, le classement et l'affichage dans l'onglet « Évènements » ne viennent que du site : le bot ne les change jamais.
 export default async (req, context) => {
   if (!estLeBot(req)) return json({ error: "bot_inconnu" }, 401);
   const { serveur, message } = context.params || {};
@@ -36,8 +38,10 @@ export default async (req, context) => {
   if (!evenement || body.prioritaire) {
     const { salon, createur, titre, description, debut, etat } = body.evenement || {};
     if (!estId(salon) || !estId(createur) || !titre || !Number.isInteger(debut)) return json({ error: "evenement_invalide" }, 400);
+    // Créé avec une commande Discord : montré dans l'onglet « Évènements », sauf si son salon est privé.
+    const onglet = evenement ? evenement.onglet : (await salonsDuBot(serveur)).salons.some((s) => s.id === salon && !s.prive);
     evenement = {
-      ...evenement, serveur, message, salon, createur, debut,
+      ...evenement, serveur, message, salon, createur, debut, onglet,
       titre: String(titre).slice(0, MAX.titre),
       description: String(description || "").slice(0, MAX.description),
       etat: etat === "annule" ? "annule" : "ouvert",
@@ -45,6 +49,7 @@ export default async (req, context) => {
     await saveEvenement(evenement);
   }
   await saveInscrits(serveur, message, inscrits);
+  await suivreOnglet(evenement);
   return json({ evenement });
 };
 
