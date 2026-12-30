@@ -1,8 +1,10 @@
 // Page « Évènements » : évènements à venir, antérieurs et modèles, en liste, en cartes ou sur un calendrier.
 // L'admin y crée un évènement, puis ouvre sa page de gestion (evenement.js).
 import { $, api, erreur, estAdmin, serveur, texteErreur, user } from "/common.js";
-import { blocsReponses, BOT_ANCIEN, ferme, lienDiscord, lienPermission, lireFormulaire, pourChamp, quand, repartir, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
-import { adresseModeles, imagesDuModele, momentHabituel, prochaineDate } from "/modeles-commun.js";
+import { installerOrganisateurs } from "/choix-organisateurs.js";
+import { compositionModele } from "/editeur-image.js";
+import { blocsReponses, BOT_ANCIEN, ferme, lienDiscord, lienPermission, lireFormulaire, organises, pourChamp, quand, repartir, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
+import { adresseModeles, dateSuivante, imagesDuModele, momentHabituel, prochaineDate } from "/modeles-commun.js";
 
 const adresse = `/api/evenements/${serveur?.id}`;
 let evenements = [];
@@ -40,6 +42,34 @@ for (const b of $("vues").children) {
   });
 }
 
+// ---- Recherche par nom, par date et par organisateur ----
+
+const recherche = $("recherche");
+const simplifier = (texte) => texte.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(); // « evenement » trouve « Évènement »
+// Le calendrier a déjà ses mois, et un modèle n'a pas de date.
+const dateFiltrable = () => filtre !== "modeles" && vue !== "calendrier";
+
+function retenus(elements) {
+  const nom = simplifier(recherche.nom.value.trim());
+  const organisateur = recherche.organisateur.value;
+  const [du, au] = dateFiltrable() ? [recherche.du.value, recherche.au.value] : ["", ""];
+  return elements.filter((e) => {
+    const jour = (du || au) && pourChamp(e.debut).slice(0, 10);
+    return simplifier(e.titre).includes(nom) && (!du || jour >= du) && (!au || jour <= au)
+      && (!organisateur || e.organisateurs?.some((o) => o.id === organisateur));
+  });
+}
+function proposerOrganisateurs() {
+  const choisi = recherche.organisateur.value;
+  const connus = new Map([...evenements, ...modeles].flatMap((e) => e.organisateurs || []).map((o) => [o.id, o.nom]));
+  const tries = [...connus].sort(([, a], [, b]) => a.localeCompare(b, "fr"));
+  recherche.organisateur.replaceChildren(new Option("Tous", ""), ...tries.map(([id, nom]) => new Option(nom, id)));
+  recherche.organisateur.value = connus.has(choisi) ? choisi : "";
+}
+recherche.addEventListener("input", () => afficherPage());
+recherche.addEventListener("submit", (e) => e.preventDefault());
+recherche.addEventListener("reset", () => setTimeout(() => { afficherPage(); recherche.nom.focus(); })); // une fois les champs vidés
+
 function choisis() {
   if (filtre === "modeles") return modeles;
   // Un évènement annulé est avec les antérieurs, même si sa date n'est pas passée.
@@ -57,14 +87,18 @@ function afficherPage() {
     b.setAttribute("aria-pressed", b.dataset.vue === vueActive);
     b.hidden = pourModeles && b.dataset.vue === "calendrier";
   }
-  const elements = choisis();
+  const tous = choisis();
+  const elements = retenus(tous);
+  for (const l of recherche.querySelectorAll(".date")) l.hidden = !dateFiltrable();
+  $("effacer").hidden = ![...new FormData(recherche).values()].some(Boolean);
   $("intro-modeles").hidden = !pourModeles;
   $("aucun").hidden = elements.length > 0;
-  $("aucun").textContent = VIDES[filtre];
-  for (const v of VUES) $(v).hidden = v !== vueActive || !elements.length;
+  $("aucun").textContent = tous.length ? "Rien ne correspond à ta recherche." : VIDES[filtre];
+  // Le calendrier reste affiché même vide : on y crée un évènement en cliquant sur un jour.
+  for (const v of VUES) $(v).hidden = v !== vueActive || (!elements.length && v !== "calendrier");
   $("cartes").replaceChildren(...(vueActive === "cartes" ? elements.map((e) => rendu("modele", e)) : []));
   $("liste").replaceChildren(...(vueActive === "liste" ? elements.map((e) => rendu("ligne", e)) : []));
-  if (vueActive === "calendrier" && elements.length) afficherCalendrier(elements);
+  if (vueActive === "calendrier") afficherCalendrier(elements);
 }
 
 // ---- Liste et cartes ----
@@ -85,6 +119,7 @@ function rendu(gabarit, e) {
     q(".description").textContent = e.description;
   }
   q(".salon").textContent = nomSalon(e.salon);
+  q(".organises").textContent = organises(e);
   if (!e.message) {
     q("h3").textContent = e.titre;
     q(".quand").textContent = momentHabituel(e);
@@ -97,11 +132,14 @@ function rendu(gabarit, e) {
     utiliser.textContent = "Utiliser";
     utiliser.setAttribute("aria-label", `Créer un évènement avec le modèle ${e.titre}`);
     utiliser.disabled = $("creer").hidden;
-    utiliser.addEventListener("click", () => ouvrirCreation(e.id));
-    q(".gerer").replaceWith(utiliser);
-    q(".voir").replaceWith(Object.assign(document.createElement("a"), {
-      className: "btn secondaire petit", href: `/evenements/modeles/${e.id}`, textContent: "Modifier",
-    }));
+    utiliser.addEventListener("click", () => ouvrirCreation({ modele: e.id }));
+    const modifier = q(".gerer");
+    modifier.href = `/evenements/modeles/${e.id}`;
+    if (carte) Object.assign(modifier, { className: "btn secondaire petit", textContent: "Modifier" });
+    else modifier.setAttribute("aria-label", `Paramètres du modèle ${e.titre}`);
+    modifier.before(utiliser);
+    q(".voir").remove();
+    q(".dupliquer").remove();
     return li;
   }
   q("h3").textContent = titreComplet(e);
@@ -117,8 +155,17 @@ function rendu(gabarit, e) {
   if (carte) q(".reponses").append(...blocsReponses(reponses));
   else q(".compte-reponses").textContent = reponses.map(([nom, nombre]) => `${nom} : ${nombre}`).join(" · ");
   q(".voir").href = lienDiscord(e);
-  q(".gerer").href = `/evenements/${e.message}${ferme(e) ? "#inscriptions" : ""}`;
-  q(".gerer").textContent = ferme(e) ? "Voir les inscrits" : "Gérer";
+  q(".dupliquer").disabled = $("creer").hidden;
+  q(".dupliquer").setAttribute("aria-label", `Dupliquer ${e.titre}`);
+  q(".dupliquer").addEventListener("click", () => ouvrirCreation({ copie: e }));
+  if (carte) {
+    q(".gerer").href = `/evenements/${e.message}${ferme(e) ? "#inscriptions" : ""}`;
+    q(".gerer").textContent = ferme(e) ? "Voir les inscrits" : "Gérer";
+  } else {
+    q(".gerer").href = `/evenements/${e.message}#parametres`;
+    q(".gerer").setAttribute("aria-label", `Paramètres de ${e.titre}`);
+    q(".voir").setAttribute("aria-label", `Voir ${e.titre} dans Discord`);
+  }
   return li;
 }
 
@@ -137,12 +184,13 @@ $("mois-actuel").addEventListener("click", () => { mois = debutMois(new Date());
 
 function afficherCalendrier(elements) {
   // S'ouvre sur le mois du prochain évènement, ou du plus récent pour les antérieurs.
-  mois ??= debutMois(new Date(elements[0].debut * 1000));
+  mois ??= debutMois(elements.length ? new Date(elements[0].debut * 1000) : new Date());
   const texte = nomMois.format(mois);
   $("mois").textContent = texte[0].toUpperCase() + texte.slice(1);
   const parJour = Map.groupBy([...elements].sort((a, b) => a.debut - b.debut), (e) => new Date(e.debut * 1000).toDateString());
   const fin = debutMois(mois, 1);
   const cases = [];
+  const aujourdhui = new Date().setHours(0, 0, 0, 0);
   const jour = new Date(mois);
   jour.setDate(1 - ((mois.getDay() + 6) % 7));
   let trouves = 0;
@@ -157,6 +205,16 @@ function afficherCalendrier(elements) {
       Object.assign(document.createElement("span"), { className: "numero", textContent: jour.getDate(), ariaHidden: "true" }),
       Object.assign(document.createElement("span"), { className: "complet", textContent: nomJour.format(jour) }),
     );
+    const passe = jour < aujourdhui;
+    li.classList.toggle("passe", passe);
+    if (!passe && !$("creer").hidden) {
+      // Le bouton couvre toute la case, sous les évènements.
+      const jourVoulu = date.dateTime;
+      const creer = Object.assign(document.createElement("button"), { type: "button", className: "creer-jour", textContent: "+", title: "Créer un évènement ce jour" });
+      creer.setAttribute("aria-label", `Créer un évènement le ${nomJour.format(jour)}`);
+      creer.addEventListener("click", () => ouvrirCreation({ jour: jourVoulu }));
+      li.append(creer);
+    }
     li.append(date, ...duJour.map((e) => {
       const lien = Object.assign(document.createElement("a"), { href: `/evenements/${e.message}`, title: titreComplet(e) });
       lien.classList.toggle("annule", e.etat === "annule");
@@ -195,7 +253,25 @@ function proposerOnglet() {
 formulaire.salon.addEventListener("change", () => { if (!modeleChoisi()) proposerOnglet(); else aiderOnglet(); });
 formulaire.onglet.addEventListener("change", aiderOnglet);
 
-const modeleChoisi = () => modeles.find((m) => m.id === formulaire.modele.value);
+const organisateurs = installerOrganisateurs($("organisateurs"));
+let copie = null; // l'évènement à dupliquer
+let jourVoulu = null; // le jour cliqué dans le calendrier, « 2027-01-15 »
+// Ce qui remplit le formulaire : un modèle, l'évènement à dupliquer, ou rien.
+const modeleChoisi = () => modeles.find((m) => m.id === formulaire.modele.value) || copie;
+
+// Date de départ, au format du champ. Un jour cliqué garde l'heure habituelle du modèle, ou 20 h.
+function dateDeDepart(modele) {
+  if (jourVoulu) {
+    const voulue = `${jourVoulu}T${modele?.heure || "20:00"}`;
+    // Aujourd'hui, si cette heure est passée : la prochaine heure pleine, ou à choisir s'il est trop tard.
+    if (new Date(voulue) > new Date()) return voulue;
+    const prochaine = pourChamp(Math.ceil((Date.now() + 1) / 3600000) * 3600);
+    return prochaine.startsWith(jourVoulu) ? prochaine : "";
+  }
+  const debut = modele && (modele.message ? dateSuivante(modele.debut) : prochaineDate(modele));
+  return debut ? pourChamp(debut) : "";
+}
+
 function remplir() {
   const modele = modeleChoisi();
   const id = formulaire.modele.value;
@@ -204,23 +280,26 @@ function remplir() {
   formulaire.debut.min = pourChamp(Date.now() / 1000);
   $("formulaire-erreur").textContent = "";
   $("aide-image").textContent = modele?.image
-    ? "L'image du modèle sera ajoutée, avec le jour et le titre de cet évènement si elle vient de l'éditeur."
+    ? "Son image sera reprise, avec le jour et le titre de cet évènement si elle vient de l'éditeur."
     : "Tu pourras créer son image juste après.";
   const salon = [modele?.salon, localStorage.getItem(`salon-evenements-${serveur.id}`)].find((s) => salons.some((x) => x.id === s));
   if (salon) formulaire.salon.value = salon;
+  organisateurs.montrer(modele?.organisateurs?.length ? modele.organisateurs : [{ id: user.id, nom: user.name }]);
+  formulaire.debut.value = dateDeDepart(modele);
   if (!modele) return proposerOnglet();
   formulaire.titre.value = modele.titre;
   formulaire.description.value = modele.description;
   formulaire.places.value = modele.places || "";
-  formulaire.onglet.checked = modele.onglet;
-  const debut = prochaineDate(modele);
-  if (debut) formulaire.debut.value = pourChamp(debut);
+  formulaire.onglet.checked = !!modele.onglet;
   aiderOnglet();
 }
-function ouvrirCreation(id = "") {
-  $("choix-modele").hidden = !modeles.length;
+function ouvrirCreation({ modele = "", copie: aCopier = null, jour = null } = {}) {
+  copie = aCopier;
+  jourVoulu = jour;
+  $("dialogue-titre").textContent = copie ? "Dupliquer un évènement" : "Créer un évènement";
+  $("choix-modele").hidden = !modeles.length || !!copie;
   formulaire.modele.replaceChildren(new Option("Aucun", ""), ...modeles.map((m) => new Option(m.titre, m.id)));
-  formulaire.modele.value = id;
+  formulaire.modele.value = modele;
   remplir();
   $("dialogue-evenement").showModal();
 }
@@ -230,6 +309,7 @@ $("creer").addEventListener("click", () => ouvrirCreation());
 // L'évènement est déjà publié : un échec est dit sur sa page, où l'image peut être refaite. Renvoie son code, ou null.
 async function ajouterImage(modele, evenement) {
   try {
+    if (modele.message) modele = { ...modele, composition: compositionModele(modele) };
     const { body, aVerifier } = await imagesDuModele(modele, evenement);
     await api(`${adresse}/${evenement.message}/image`, { method: "PUT", body });
     return aVerifier ? "image_a_verifier" : null;
@@ -238,7 +318,7 @@ async function ajouterImage(modele, evenement) {
 
 formulaire.addEventListener("submit", async (envoi) => {
   envoi.preventDefault();
-  const body = { ...lireFormulaire(formulaire), salon: formulaire.salon.value };
+  const body = { ...lireFormulaire(formulaire), salon: formulaire.salon.value, organisateurs: organisateurs.ids() };
   const modele = modeleChoisi();
   bouton.disabled = true;
   $("formulaire-erreur").textContent = "";
@@ -277,6 +357,7 @@ async function charger() {
   $("bot-ancien").textContent = BOT_ANCIEN;
   if ($("dialogue-evenement").open) aiderOnglet(); // la permission vient peut-être d'être donnée
   else formulaire.salon.replaceChildren(...salons.map((s) => new Option(`#${s.nom}`, s.id)));
+  proposerOrganisateurs();
   afficherPage();
 }
 
@@ -299,7 +380,7 @@ else if (!serveur || !estAdmin(serveur)) {
       history.replaceState(null, "", "#modeles");
       ouvrirAdresse("modeles");
       afficherPage();
-      if (!$("creer").hidden) ouvrirCreation(aUtiliser.id);
+      if (!$("creer").hidden) ouvrirCreation({ modele: aUtiliser.id });
     }
   } catch { erreur("evenements_indisponibles"); }
   $("chargement").hidden = true;

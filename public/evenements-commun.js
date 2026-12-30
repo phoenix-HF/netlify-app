@@ -5,6 +5,8 @@ export const titreComplet = (e) => (e.etat === "annule" ? "[Annulé] " : "") + e
 export const lienDiscord = (e) => `https://discord.com/channels/${e.serveur}/${e.salon}/${e.message}`;
 export const nomMembre = (m) => m.nom || "Membre";
 
+export const organises = (e) => (e.organisateurs?.length ? `Organisé par ${e.organisateurs.map(nomMembre).join(", ")}` : "");
+
 // Les présents au-delà du maximum sont en liste d'attente.
 export function repartir(e, presents = e.inscrits.present) {
   const retenus = e.places ? presents.slice(0, e.places) : presents;

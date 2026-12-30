@@ -16,7 +16,14 @@ export function prochaineDate({ jour, heure }) {
   return Math.floor(d / 1000);
 }
 
-// « Chaque mercredi à 21:00 » : le moment habituel d'un modèle, ou "".
+// Date proposée pour dupliquer un évènement : le même jour de la semaine et la même heure, une semaine plus tard ou la prochaine fois.
+export function dateSuivante(debut) {
+  const d = new Date(debut * 1000);
+  do d.setDate(d.getDate() + 7); while (d <= new Date());
+  return Math.floor(d / 1000);
+}
+
+// « Le mercredi à 21:00 » : le moment habituel d'un modèle, ou "".
 export function momentHabituel({ jour, heure }) {
   const quand = [jour !== null && `le ${JOURS[jour]}`, heure && `à ${heure}`].filter(Boolean).join(" ");
   return quand && quand[0].toUpperCase() + quand.slice(1);
