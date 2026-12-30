@@ -7,6 +7,7 @@ from datetime import datetime
 import discord
 
 from base import ATTENTE, PRESENT, fin_de
+from dates import dans_combien, ecrire_heure, ecrire_moment, zone
 
 log = logging.getLogger("bot.suivi")
 
@@ -19,7 +20,7 @@ NOMS = {"present": "Présent", "attente": "Présent, en liste d'attente", "absen
 
 
 def moment(evenement):
-    return f"<t:{evenement['debut']}:F>" + (f" – <t:{evenement['fin']}:t>" if evenement["fin"] else "")
+    return ecrire_moment(evenement["debut"], evenement["fin"], evenement["fuseau"])
 
 
 def presenter(evenement):
@@ -118,7 +119,7 @@ class Suivi:
 
     def nom(self, evenement):
         """« 05/01 Titre », pour le fil et pour le rôle. Discord accepte 100 caractères."""
-        return f"{datetime.fromtimestamp(evenement['debut'], self.bot.fuseau):%d/%m} {evenement['titre']}"[:100].strip()
+        return f"{datetime.fromtimestamp(evenement['debut'], zone(evenement['fuseau'])):%d/%m} {evenement['titre']}"[:100].strip()
 
     async def suivre_fil(self, evenement, serveur):
         if evenement["etat"] != "ouvert":
@@ -303,7 +304,7 @@ class Suivi:
         # Le rôle ne suffit que si tous les présents l'ont reçu.
         complet = role and set(presents) <= self.base.roles_donnes(evenement["id"])
         await self.ecrire_dans_le_fil(
-            evenement, f"⏰ {titre_de(evenement)} commence <t:{evenement['debut']}:R>, à <t:{evenement['debut']}:t>.",
+            evenement, f"⏰ {titre_de(evenement)} commence {dans_combien(evenement['debut'])}, à {ecrire_heure(evenement['debut'], evenement['fuseau'])}.",
             [role.mention] if complet else citer(presents))
 
     async def ecrire_dans_le_fil(self, evenement, texte, mentions, vue=None, silencieux=False):
@@ -316,7 +317,7 @@ class Suivi:
             log.exception("Message non envoyé dans le fil de l'évènement %s", evenement["id"])
 
     async def rappeler_en_prive(self, evenement, presents):
-        texte = f"⏰ {titre_de(evenement)} commence <t:{evenement['debut']}:R>.\n{presenter(evenement)}"
+        texte = f"⏰ {titre_de(evenement)} commence {dans_combien(evenement['debut'])}.\n{presenter(evenement)}"
         for membre_id in presents:
             await self.mp(membre_id, texte)
             await asyncio.sleep(ENTRE_DEUX_MP)

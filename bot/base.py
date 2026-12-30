@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS evenements (
   annule_le INTEGER,
   organisateurs TEXT,
   accueil INTEGER NOT NULL DEFAULT 0,
-  role_presente INTEGER NOT NULL DEFAULT 0
+  role_presente INTEGER NOT NULL DEFAULT 0,
+  fuseau TEXT NOT NULL DEFAULT 'Europe/Brussels'
 );
 -- Une seule ligne par personne et par évènement.
 CREATE TABLE IF NOT EXISTS inscriptions (
@@ -62,6 +63,7 @@ CREATE TABLE IF NOT EXISTS roles_donnes (
 # annoncees : places libres déjà annoncées à la liste d'attente.
 # organisateurs : [[id, nom]…] venus du site, vide si seul le créateur est connu.
 # accueil : 1 quand les organisateurs ont été inscrits d'office. role_presente : 1 quand le fil a présenté le rôle.
+# fuseau : celui du serveur, réglé sur le site, pour écrire les heures.
 # attente : 1 pour un « présent » en liste d'attente.
 AJOUTS = {
     "evenements": {
@@ -70,7 +72,7 @@ AJOUTS = {
         "fin": "INTEGER", "fil": "TEXT", "role_id": "INTEGER", "rappel": "INTEGER",
         "annoncees": "INTEGER NOT NULL DEFAULT 0",
         "annule_le": "INTEGER", "organisateurs": "TEXT", "accueil": "INTEGER NOT NULL DEFAULT 0",
-        "role_presente": "INTEGER NOT NULL DEFAULT 0",
+        "role_presente": "INTEGER NOT NULL DEFAULT 0", "fuseau": "TEXT NOT NULL DEFAULT 'Europe/Brussels'",
     },
     "inscriptions": {"nom": "TEXT NOT NULL DEFAULT ''", "rang": "INTEGER", "attente": "INTEGER NOT NULL DEFAULT 0"},
 }
@@ -162,11 +164,12 @@ class Base:
         return True
 
     def reprendre_reglages(self, evenement, d):
-        """Reprend le maximum, l'image et le classement, qui ne se changent que sur le site."""
-        places, image = d.get("places"), d.get("image")
-        change = (evenement["places"], evenement["image"]) != (places, image)
+        """Reprend le maximum, l'image, le fuseau et le classement, qui ne se changent que sur le site."""
+        places, image, fuseau = d.get("places"), d.get("image"), d.get("fuseau") or evenement["fuseau"]
+        change = (evenement["places"], evenement["image"], evenement["fuseau"]) != (places, image, fuseau)
         if change:
-            self.db.execute("UPDATE evenements SET places = ?, image = ? WHERE id = ?", (places, image, evenement["id"]))
+            self.db.execute("UPDATE evenements SET places = ?, image = ?, fuseau = ? WHERE id = ?",
+                            (places, image, fuseau, evenement["id"]))
         if d.get("organisateurs") is not None:
             self.noter(evenement["id"], organisateurs=json.dumps([(int(o["id"]), o["nom"]) for o in d["organisateurs"]]))
         ordre = d.get("ordre")
@@ -238,6 +241,11 @@ class Base:
             if any(i == membre_id for i, _ in membres):
                 return statut
         return None
+
+    def fuseau(self, serveur_id):
+        """Le dernier fuseau connu d'un serveur, si le site ne répond pas."""
+        ligne = self.db.execute("SELECT fuseau FROM evenements WHERE serveur_id = ? ORDER BY id DESC LIMIT 1", (serveur_id,)).fetchone()
+        return ligne and ligne["fuseau"]
 
     def organisateurs(self, evenement):
         """[(id, nom), …]. Un évènement créé dans Discord n'en a pas d'autre que son créateur."""

@@ -1,6 +1,7 @@
 // Page d'un évènement (/evenements/:message) : onglets Paramètres, Inscriptions et Images.
 import { $, afficher, api, erreur, estAdmin, estProprietaire, gereEvenements, serveur, texteErreur, user } from "/common.js";
-import { blocsReponses, BOT_ANCIEN, dateEtHeures, estBrouillon, etatPublication, ferme, heureFin, lienDiscord, lienOnglet, lienPermission, lireFormulaire, lirePublication, nomMembre, pourChamp, proposerFin, repartir, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
+import { blocsReponses, BOT_ANCIEN, dateEtHeures, estBrouillon, etatPublication, ferme, heureFin, lienDiscord, lienOnglet, lienPermission, lireFormulaire, lirePublication, nomMembre, proposerFin, repartir, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
+import { pourChamp } from "/fuseau.js";
 import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { compositionModele } from "/editeur-image.js";
 import { adresseModeles, copierImages } from "/modeles-commun.js";

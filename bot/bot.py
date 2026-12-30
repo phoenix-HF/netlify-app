@@ -7,14 +7,13 @@ import time
 from collections import defaultdict, deque
 from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import discord
 from discord import app_commands
 from discord.ext import tasks
 
 from base import ABSENT, ATTENTE, PRESENT, Base
-from dates import lire_fin, lire_moment
+from dates import FUSEAU, lire_fin, lire_moment, zone
 from site_web import Site
 from suivi import Suivi, moment
 
@@ -65,8 +64,7 @@ def fabriquer_embed(evenement, inscrits):
     embed = discord.Embed(
         title=prefixe + evenement["titre"], description=evenement["description"] or None, color=couleur
     )
-    debut = evenement["debut"]
-    embed.add_field(name="Quand", value=f"{moment(evenement)} (<t:{debut}:R>)", inline=False)
+    embed.add_field(name="Quand", value=moment(evenement), inline=False)
     ids = {statut: [membre_id for membre_id, _ in membres] for statut, membres in inscrits.items()}
     compte = f"{len(ids[PRESENT])}/{evenement['places']}" if evenement["places"] else len(ids[PRESENT])
     embed.add_field(name=f"✅ Présent ({compte})", value=liste_membres(ids[PRESENT], numeros=True))
@@ -145,12 +143,11 @@ async def enregistrer(interaction, message_id, statut, garder=False):
 
 
 class Bot(discord.Client):
-    def __init__(self, base, fuseau, site):
+    def __init__(self, base, site):
         intents = discord.Intents.none()
         intents.guilds = intents.guild_messages = True
         super().__init__(intents=intents, allowed_mentions=discord.AllowedMentions.none())
         self.base = base
-        self.fuseau = fuseau
         self.site = site
         self.suivi = Suivi(self, Invitation)
         self.tree = app_commands.CommandTree(self)
@@ -232,7 +229,15 @@ class Bot(discord.Client):
             a_envoyer = evenement["a_envoyer"] or self.base.evenement(evenement_id)["a_envoyer"]
             self.base.marquer(evenement_id, a_envoyer, 1)
             return False
-        return self.base.importer(definition)
+        change = self.base.importer(definition)
+        fuseau = self.base.evenement(evenement_id)["fuseau"]
+        if fuseau != evenement["fuseau"]:
+            # Réglage changé sur le site : les heures des autres évènements du serveur sont à récrire aussi.
+            for autre in self.base.ouverts(evenement["serveur_id"]):
+                if autre["fuseau"] != fuseau:
+                    self.base.noter(autre["id"], fuseau=fuseau)
+                    self.suivi.lancer(self.rafraichir(autre["id"]))
+        return change
 
     async def importer(self, serveur_id, message_id):
         """Va chercher sur le site un évènement que le bot ne connaît pas."""
@@ -301,11 +306,18 @@ class Evenement(app_commands.Group):
         super().__init__(name="evenement", description="Gérer les évènements du serveur")
         self.bot = bot
 
-    def moment(self, date, heure):
-        return int(lire_moment(date, heure, datetime.now(self.bot.fuseau)).timestamp())
+    async def fuseau(self, interaction):
+        """Fuseau des heures tapées dans une commande : celui réglé sur le site, qui a pu changer."""
+        serveur = interaction.guild_id
+        return await self.bot.site.fuseau(serveur) or self.bot.base.fuseau(serveur) or FUSEAU
 
-    def fin(self, heure, debut):
-        return int(lire_fin(heure, datetime.fromtimestamp(debut, self.bot.fuseau)).timestamp())
+    @staticmethod
+    def moment(date, heure, fuseau):
+        return int(lire_moment(date, heure, datetime.now(zone(fuseau))).timestamp())
+
+    @staticmethod
+    def fin(heure, debut, fuseau):
+        return int(lire_fin(heure, datetime.fromtimestamp(debut, zone(fuseau))).timestamp())
 
     def choisi(self, interaction, valeur):
         """L'évènement choisi dans la liste, seulement s'il est ouvert et sur ce serveur."""
@@ -317,7 +329,7 @@ class Evenement(app_commands.Group):
     async def proposer(self, interaction, saisie):
         choix = []
         for e in self.bot.base.ouverts(interaction.guild_id):
-            quand = datetime.fromtimestamp(e["debut"], self.bot.fuseau).strftime("%d/%m %H:%M")
+            quand = datetime.fromtimestamp(e["debut"], zone(e["fuseau"])).strftime("%d/%m %H:%M")
             nom = f"{quand} {e['titre']}"[:100]
             if saisie.lower() in nom.lower():
                 choix.append(app_commands.Choice(name=nom, value=str(e["id"])))
@@ -345,15 +357,17 @@ class Evenement(app_commands.Group):
         titre, description = titre.strip(), description.strip()
         if not titre:
             return await dire(interaction, "Donne un titre à l'évènement.")
+        await interaction.response.defer(ephemeral=True)
+        fuseau = await self.fuseau(interaction)
         try:
-            debut = self.moment(date, heure)
-            fin = self.fin(fin, debut)
+            debut = self.moment(date, heure, fuseau)
+            fin = self.fin(fin, debut, fuseau)
         except ValueError as erreur:
             return await dire(interaction, str(erreur))
 
-        await interaction.response.defer(ephemeral=True)
         base = self.bot.base
         numero = base.creer(interaction.guild_id, salon.id, interaction.user.id, titre, description, debut, fin)
+        base.noter(numero, fuseau=fuseau)
         try:
             message = await salon.send(
                 embed=fabriquer_embed(base.evenement(numero), base.inscrits(numero)), view=Inscription()
@@ -375,28 +389,29 @@ class Evenement(app_commands.Group):
         fin: str | None = None,
         description: app_commands.Range[str, 0, 2000] | None = None,
     ):
+        await interaction.response.defer(ephemeral=True)
+        fuseau = await self.fuseau(interaction)
         actuel = self.choisi(interaction, evenement)
         if not actuel:
             return await dire(interaction, "Choisis un évènement dans la liste.")
         debut, nouvelle_fin = actuel["debut"], actuel["fin"]
         if date or heure:
-            avant = datetime.fromtimestamp(debut, self.bot.fuseau)
+            avant = datetime.fromtimestamp(debut, zone(fuseau))
             try:
-                debut = self.moment(date or avant.strftime("%d/%m/%Y"), heure or avant.strftime("%H:%M"))
+                debut = self.moment(date or avant.strftime("%d/%m/%Y"), heure or avant.strftime("%H:%M"), fuseau)
             except ValueError as erreur:
                 return await dire(interaction, str(erreur))
             if nouvelle_fin:  # sans nouvelle heure de fin, la durée est gardée
                 nouvelle_fin += debut - actuel["debut"]
         if fin:
             try:
-                nouvelle_fin = self.fin(fin, debut)
+                nouvelle_fin = self.fin(fin, debut, fuseau)
             except ValueError as erreur:
                 return await dire(interaction, str(erreur))
         self.bot.base.modifier(
             actuel["id"], (titre or "").strip() or actuel["titre"],
             actuel["description"] if description is None else description.strip(), debut, nouvelle_fin,
         )
-        await interaction.response.defer(ephemeral=True)
         await self.bot.rafraichir(actuel["id"])
         await dire(interaction, "L'évènement est à jour.")
 
@@ -439,8 +454,7 @@ def main():
         sys.exit("DISCORD_BOT_TOKEN est vide : colle le jeton du bot dans config.env.")
     dossier = Path(__file__).parent / "data"
     dossier.mkdir(exist_ok=True)
-    bot = Bot(Base(dossier / "bot.db"), ZoneInfo(os.environ.get("FUSEAU") or "Europe/Brussels"),
-              Site(os.environ.get("SITE_URL", ADRESSE_SITE), jeton))
+    bot = Bot(Base(dossier / "bot.db"), Site(os.environ.get("SITE_URL", ADRESSE_SITE), jeton))
     try:
         bot.run(jeton, log_handler=None)
     except discord.LoginFailure:

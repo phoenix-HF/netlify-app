@@ -1,5 +1,6 @@
 // Éditeur de l'image d'un évènement : un fond, des textes et des icônes, posés sur les deux formats de Discord.
 import { $, erreur, texteErreur } from "/common.js";
+import { formatDate } from "/fuseau.js";
 import { adresseImage, adresseLogo, ajouter, exporter, FORMATS, lireBibliotheque, TYPES_IMAGES } from "/images-commun.js";
 
 const POLICES = {
@@ -444,7 +445,7 @@ function ajuster(calque) {
 // Jour et titre tels qu'ils sont écrits sur l'image. La composition les retient, pour pouvoir
 // les remplacer quand un modèle sert à un autre évènement.
 function motsDe({ titre, debut }) {
-  const jour = new Intl.DateTimeFormat("fr-BE", { weekday: "long", day: "numeric" }).format(debut * 1000);
+  const jour = formatDate({ weekday: "long", day: "numeric" }).format(debut * 1000);
   return { titre, jour: jour[0].toUpperCase() + jour.slice(1) };
 }
 // « Mercredi 3 » ne doit pas être trouvé dans « Mercredi 30 ».

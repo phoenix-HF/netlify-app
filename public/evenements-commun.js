@@ -1,9 +1,10 @@
 // Partagé par la liste des évènements et la page d'un évènement.
 import { texteErreur } from "/common.js";
+import { formatDate, plusJours, pourChamp, versSecondes } from "/fuseau.js";
 
-export const quand = new Intl.DateTimeFormat("fr-BE", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
-const jourHeure = new Intl.DateTimeFormat("fr-BE", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
-const heureSeule = new Intl.DateTimeFormat("fr-BE", { hour: "2-digit", minute: "2-digit" });
+export const quand = formatDate({ weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const jourHeure = formatDate({ weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+const heureSeule = formatDate({ hour: "2-digit", minute: "2-digit" });
 // « 21:00 – 23:30 », ou « 21:00 » pour un évènement d'avant l'heure de fin.
 export const heures = (e) => [e.debut, e.fin].filter(Boolean).map((s) => heureSeule.format(s * 1000)).join(" – ");
 export const dateEtHeures = (e) => quand.format(e.debut * 1000) + (e.fin ? ` – ${heureSeule.format(e.fin * 1000)}` : "");
@@ -40,26 +41,18 @@ export const blocsReponses = (blocs) => blocs.map(([nom, compte, membres]) => {
   return div;
 });
 
-// Heure locale au format du champ datetime-local.
-export function pourChamp(secondes) {
-  const d = new Date(secondes * 1000);
-  return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-}
-
 // L'heure de fin choisie : la première fois où il est cette heure après le début, donc le lendemain après minuit.
 function lireFin(debut, heure) {
-  const d = new Date(debut);
-  const [h, m] = heure.split(":").map(Number);
-  d.setHours(h, m, 0, 0);
-  if (d <= new Date(debut)) d.setDate(d.getDate() + 1);
-  return Math.floor(d / 1000);
+  const jour = debut.slice(0, 10);
+  const fin = versSecondes(`${jour}T${heure}`);
+  return fin > versSecondes(debut) ? fin : versSecondes(`${plusJours(jour, 1)}T${heure}`);
 }
 const DUREE = 3 * 3600; // proposée d'office
 export const heureFin = (e) => pourChamp(e.fin || e.debut + DUREE).slice(11);
 // Tant que l'heure de fin n'a pas été choisie, elle suit le début.
 export function proposerFin(f, fin = "") {
   f.fin.dataset.choisie = fin ? "oui" : "";
-  f.fin.value = fin || (f.debut.value ? heureFin({ debut: new Date(f.debut.value) / 1000 }) : "");
+  f.fin.value = fin || (f.debut.value ? heureFin({ debut: versSecondes(f.debut.value) }) : "");
 }
 export function suivreDebut(f) {
   f.fin.addEventListener("input", () => { f.fin.dataset.choisie = "oui"; });
@@ -69,17 +62,17 @@ export function suivreDebut(f) {
 export const lireFormulaire = (f) => ({
   titre: f.titre.value,
   description: f.description.value,
-  debut: Math.floor(new Date(f.debut.value) / 1000),
+  debut: versSecondes(f.debut.value),
   fin: lireFin(f.debut.value, f.fin.value),
   places: f.places.value ? Number(f.places.value) : null,
   onglet: f.onglet.checked,
 });
 
 // L'heure de publication choisie, en secondes ; null si le champ est vide.
-export const lirePublication = (f) => (f.publierLe.value ? Math.floor(new Date(f.publierLe.value) / 1000) : null);
+export const lirePublication = (f) => (f.publierLe.value ? versSecondes(f.publierLe.value) : null);
 
 export const lienOnglet = (serveur, id) => `https://discord.com/events/${serveur}/${id}`;
 export const lienPermission = (serveur) => `/api/admin/invite-bot?guild_id=${serveur}`;
 export const SANS_PERMISSION = "Le bot n'a pas la permission « Créer des évènements » sur ce serveur.";
 
-export const BOT_ANCIEN = "Le bot du NAS n'a pas encore la version qui inscrit les organisateurs, crée le fil et le rôle, et envoie les rappels. Tout s'appliquera après sa mise à jour. Pour la faire tout de suite : Planificateur de tâches du NAS, « Mise à jour du bot », Exécuter.";
+export const BOT_ANCIEN = "Le bot du NAS n'a pas encore la dernière version : certaines nouveautés s'appliqueront après sa mise à jour. Pour la faire tout de suite : Planificateur de tâches du NAS, « Mise à jour du bot », Exécuter.";

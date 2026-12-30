@@ -58,6 +58,8 @@ const messages = {
   image_a_verifier: "Une image ou une icône du modèle n'est plus dans la bibliothèque : vérifie le jour et le titre écrits sur l'image.",
   evenement_change: "Cet évènement vient d'être modifié par quelqu'un d'autre. Recharge la page.",
   semaine_reservee: "Seuls les admins du serveur peuvent choisir ces jours.",
+  fuseau_inconnu: "Choisis un fuseau horaire dans la liste.",
+  fuseau_indisponible: "Le fuseau horaire du serveur n'a pas pu être lu : les heures affichées sont celles de Bruxelles-Paris. Recharge la page.",
   semaine_jours: "Choisis un premier et un dernier jour.",
   publication_date: "La date de publication n'est pas valable.",
   publication_passee: "Cette date de publication est déjà passée.",

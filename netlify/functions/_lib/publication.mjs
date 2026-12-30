@@ -2,6 +2,7 @@ import { getBrouillon, marquerPublie, saveBrouillon } from "./brouillons-store.m
 import { botApi } from "./discord.mjs";
 import { commence, messageEvenement } from "./evenements.mjs";
 import { getEvenement, saveEvenement, VIDE } from "./evenements-store.mjs";
+import { getFuseau } from "./fuseaux.mjs";
 import { suivreOnglet } from "./onglet-discord.mjs";
 
 // Un brouillon devient un évènement : le message part dans le salon, puis l'onglet « Évènements » suit.
@@ -26,6 +27,7 @@ export async function publier(serveur, id) {
   if (commence(brouillon)) return { error: "evenement_passe", status: 400 };
   if (enPublication(brouillon)) return { error: "publication_en_cours", status: 409 };
 
+  const fuseau = await getFuseau(serveur);
   // Deux personnes, ou une personne et l'heure prévue, ne publient pas deux fois : seul le premier pose le verrou.
   const etag = await saveBrouillon({ ...brouillon, enPublication: Date.now() }, lu.etag);
   if (!etag) return { error: "publication_en_cours", status: 409 };
@@ -38,7 +40,7 @@ export async function publier(serveur, id) {
   };
   // Avec ce nonce, Discord renvoie le message déjà envoyé si un essai précédent a été coupé juste après l'envoi.
   const res = await botApi("POST", `/channels/${brouillon.salon}/messages`, {
-    ...messageEvenement(evenement, VIDE), nonce: id, enforce_nonce: true,
+    ...messageEvenement({ ...evenement, fuseau }, VIDE), nonce: id, enforce_nonce: true,
   }).catch((err) => { console.error("Échec évènement Discord", err); return null; });
   if (!res) return echec("bot_erreur");
   if (!res.ok) return echec(await codeDiscord(res));

@@ -1,8 +1,9 @@
 import { guildRole, requireLogin } from "./_lib/admin.mjs";
 import { salonsDuBot } from "./_lib/discord.mjs";
 import { accesEvenements } from "./_lib/droits.mjs";
-import { classer, commence, estId, finDe } from "./_lib/evenements.mjs";
+import { classer, commence, ecrireMoment, estId, finDe } from "./_lib/evenements.mjs";
 import { getEvenement, getInscrits, listEvenements } from "./_lib/evenements-store.mjs";
+import { getFuseau } from "./_lib/fuseaux.mjs";
 import { enClair, envoyerMp } from "./_lib/mp.mjs";
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -27,12 +28,12 @@ async function peutEcrire(user, e) {
   return (await salonsDuBot(e.serveur, user.id)).salons.some((s) => s.id === e.salon);
 }
 
-const presenter = (e) => `<t:${e.debut}:F>${e.fin ? ` – <t:${e.fin}:t>` : ""}\nhttps://discord.com/channels/${e.serveur}/${e.salon}/${e.message}`;
+const presenter = (e) => `${ecrireMoment(e)}\nhttps://discord.com/channels/${e.serveur}/${e.salon}/${e.message}`;
 
-function rediger({ type, texte }, e, user, enAttente) {
+function rediger({ type, texte }, aEcrire, user, enAttente) {
   const titre = `**${enClair(e.titre)}**`;
   if (type === "perso") return `✉️ Message de **${enClair(user.name)}** au sujet de ${titre} :\n${texte}\n\n${presenter(e)}`;
-  return `⏰ Rappel : ${titre} commence <t:${e.debut}:R>.${enAttente ? " Tu es en liste d'attente." : ""}\n${presenter(e)}`;
+  return `⏰ Rappel : ${titre} approche.${enAttente ? " Tu es en liste d'attente." : ""}\n${presenter(e)}`;
 }
 
 export default async (req, context) => {
@@ -67,6 +68,7 @@ export default async (req, context) => {
   if (type === "rappel" && (e.etat !== "ouvert" || commence(e))) return json({ error: "evenement_ferme" }, 409);
 
   const echecs = [];
+  const aEcrire = { ...e, fuseau: await getFuseau(serveur) };
   let ralentir = false;
   for (const [i, id] of [...new Set(ids)].entries()) {
     const enAttente = inscrits.attente.some((m) => m.id === id);
@@ -74,7 +76,7 @@ export default async (req, context) => {
     if (!enAttente && !inscrits.present.some((m) => m.id === id)) { echecs.push({ id, raison: "parti" }); continue; }
     if (ralentir) { echecs.push({ id, raison: "attente" }); continue; }
     if (i) await new Promise((suite) => setTimeout(suite, PAUSE_MS));
-    const raison = await envoyerMp(id, rediger({ type, texte }, e, user, enAttente));
+    const raison = await envoyerMp(id, rediger({ type, texte }, aEcrire, user, enAttente));
     if (raison) echecs.push({ id, raison });
     ralentir = raison === "attente";
   }

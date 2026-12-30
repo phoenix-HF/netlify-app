@@ -6,6 +6,7 @@ import { classer, commence, estId, lireTextes, messageEvenement } from "./_lib/e
 import {
   getEvenement, getInscrits, getOnglet, getVersionBot, listEvenements, saveEvenement, VIDE,
 } from "./_lib/evenements-store.mjs";
+import { getFuseau } from "./_lib/fuseaux.mjs";
 import { effacerImages, recevoirImages, SANS_IMAGES } from "./_lib/images-evenement.mjs";
 import { avecOrganisateurs, lireOrganisateurs } from "./_lib/organisateurs.mjs";
 import { suivreOnglet, vueOnglet } from "./_lib/onglet-discord.mjs";
@@ -36,7 +37,7 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { "C
 //   composition : ce que l'éditeur du site relit pour modifier l'image plus tard ; absente si l'image a été envoyée toute faite.
 const CHAMPS = ["titre", "description", "debut", "fin", "places"];
 const DUREE_MAX = 24 * 3600; // le site demande une heure de fin, pas une date
-const VERSION_BOT = 4; // première version du bot qui inscrit les organisateurs
+const VERSION_BOT = 5; // première version du bot qui écrit les dates en français
 
 function lireChamps(body) {
   const { champs, error } = lireTextes(body);
@@ -192,10 +193,10 @@ export default async (req, context) => {
   }
 
   const evenement = { ...ancien, ...champs };
-  const { inscrits } = await complet(evenement);
+  const [{ inscrits }, fuseau] = await Promise.all([complet(evenement), getFuseau(serveur)]);
   // Enregistré avant de toucher au message : c'est sa modification qui prévient le bot.
   await saveEvenement(evenement);
-  const res = await botApi("PATCH", `/channels/${evenement.salon}/messages/${message}`, messageEvenement(evenement, inscrits));
+  const res = await botApi("PATCH", `/channels/${evenement.salon}/messages/${message}`, messageEvenement({ ...evenement, fuseau }, inscrits));
   if (res.status === 404) {
     // Le message a été supprimé dans Discord.
     evenement.etat = "annule";

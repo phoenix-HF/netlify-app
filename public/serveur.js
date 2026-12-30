@@ -112,6 +112,27 @@ async function montrerSalonEvenements(g) {
   $("salon-evenements").hidden = false;
 }
 
+// Fuseau horaire des évènements.
+async function montrerFuseau(g) {
+  const { fuseau, choix: noms } = await api(`/api/fuseau/${g.id}`);
+  const choix = $("choix-fuseau");
+  // « Bruxelles-Paris (17:05) » : l'heure qu'il est là-bas aide à choisir.
+  choix.replaceChildren(...Object.entries(noms).map(([id, nom]) =>
+    new Option(`${nom} (${new Date().toLocaleTimeString("fr-BE", { timeZone: id, hour: "2-digit", minute: "2-digit" })})`, id)));
+  choix.value = fuseau;
+  let enregistre = fuseau;
+  choix.onchange = async () => {
+    choix.disabled = true;
+    try {
+      await api(`/api/fuseau/${g.id}`, { method: "PUT", body: { fuseau: choix.value } });
+      enregistre = choix.value;
+      afficher("succes", "Fuseau horaire enregistré.");
+    } catch (err) { choix.value = enregistre; erreur(err.message); }
+    choix.disabled = false;
+  };
+  $("fuseau").hidden = false;
+}
+
 // Rôles Discord qui gèrent les évènements, en plus des admins.
 async function montrerRoles(g) {
   const { roles } = await api(`/api/droits/${g.id}/roles`);
@@ -182,10 +203,10 @@ async function ouvrirServeur(g) {
   $("connecter").href = `/api/admin/connect-webhook?guild_id=${g.id}`;
   $("liste").replaceChildren();
   $("vide").hidden = true;
-  $("bot-absent").hidden = $("partages-joueurs").hidden = $("droits-evenements").hidden = $("salon-evenements").hidden = $("semaine-publiee").hidden = true;
+  $("bot-absent").hidden = $("partages-joueurs").hidden = $("droits-evenements").hidden = $("salon-evenements").hidden = $("semaine-publiee").hidden = $("fuseau").hidden = true;
   $("inviter-bot").href = `/api/admin/invite-bot?guild_id=${g.id}`;
   $("vue-serveur").hidden = false;
-  if (admin) for (const bloc of [montrerSalonEvenements, montrerRoles, montrerSemaine]) bloc(g).catch((err) => erreur(err.message));
+  if (admin) for (const bloc of [montrerSalonEvenements, montrerFuseau, montrerRoles, montrerSemaine]) bloc(g).catch((err) => erreur(err.message));
   try {
     const { webhooks, role, bot } = await api(`/api/webhooks?serveur=${g.id}`);
     $("liste").replaceChildren(...webhooks.map((w) => rendu(w, role === "admin")));

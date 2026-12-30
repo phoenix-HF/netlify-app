@@ -1,6 +1,7 @@
 """Lancer depuis bot/ : python -m pytest"""
 import asyncio
 import json
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -19,7 +20,7 @@ sys.path.insert(0, str(RACINE / "bot"))
 import bot as module  # noqa: E402
 import suivi  # noqa: E402
 from base import ABSENT, ATTENTE, PRESENT, Base  # noqa: E402
-from dates import lire_fin, lire_moment  # noqa: E402
+from dates import dans_combien, ecrire_moment, lire_fin, lire_moment, zone  # noqa: E402
 
 FUSEAU = ZoneInfo("Europe/Brussels")
 MAINTENANT = datetime(2026, 12, 30, 12, 0, tzinfo=FUSEAU)
@@ -65,17 +66,20 @@ class FauxSite:
     async def lire(self, serveur_id, message_id):
         return self.definition
 
+    async def fuseau(self, serveur_id):
+        return self.definition and self.definition.get("fuseau")
+
 
 def definition(titre="Raid du site", debut=None, etat="ouvert"):
     return {"serveur": "1", "salon": "2", "message": "50", "createur": "3", "titre": titre, "description": "",
             "debut": debut or int(time.time()) + 3600, "etat": etat, "places": None, "image": None, "fin": None,
-            "organisateurs": []}
+            "organisateurs": [], "fuseau": "Europe/Brussels"}
 
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     async def fabriquer():
-        return module.Bot(Base(tmp_path / "bot.db"), FUSEAU, FauxSite())
+        return module.Bot(Base(tmp_path / "bot.db"), FauxSite())
 
     client = asyncio.run(fabriquer())
     client._connection.user = SimpleNamespace(id=999)
@@ -551,6 +555,79 @@ def test_pas_de_rappel_si_publie_moins_d_une_heure_avant(client):
 def test_heure_de_fin(heure, attendu):
     fin = lire_fin(heure, datetime(2027, 1, 4, 21, 0, tzinfo=FUSEAU))
     assert (fin.day, fin.hour, fin.minute) == attendu
+
+
+def instant(*date):
+    return int(datetime(*date, tzinfo=FUSEAU).timestamp())
+
+
+def test_dates_ecrites_en_francais():
+    assert ecrire_moment(instant(2026, 12, 30, 17, 0), instant(2026, 12, 30, 20, 5), "Europe/Brussels") == "mercredi 30 décembre 2026, de 17 h 00 à 20 h 05"
+    assert ecrire_moment(instant(2027, 8, 1, 9, 30), None, "Europe/Brussels") == "dimanche 1er août 2027 à 09 h 30"
+    assert ecrire_moment(instant(2027, 8, 1, 2, 30), None, "America/Toronto") == "samedi 31 juillet 2027 à 20 h 30"
+    assert ecrire_moment(instant(2027, 8, 1, 9, 30), None, "Nulle/Part") == "dimanche 1er août 2027 à 09 h 30"
+    assert dans_combien(time.time() + 3595) == "dans une heure" and dans_combien(time.time() + 1200) == "dans 20 minutes"
+
+
+def test_aucun_horodatage_discord():
+    """Discord les traduit dans la langue du lecteur."""
+    for fichier in (*(RACINE / "bot").glob("*.py"), *(RACINE / "netlify/functions").rglob("*.mjs")):
+        assert "<t:" not in fichier.read_text(), fichier
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node absent")
+@pytest.mark.parametrize("fuseau", ["Europe/Brussels", "America/Toronto", "Pacific/Noumea"])
+def test_dates_identiques_au_site(fuseau):
+    moments = [(instant(2027, m, j, h, 7), fin and instant(2027, m, j, h, 7) + fin) for m in range(1, 13)
+               for j, h, fin in ((1, 0, None), (9, 12, 9000), (28, 23, 7200))]
+    code = """
+      const { ecrireMoment } = await import(process.argv[1]);
+      console.log(JSON.stringify(JSON.parse(process.argv[2]).map(([debut, fin]) => ecrireMoment({ debut, fin, fuseau: process.argv[3] }))));"""
+    sortie = subprocess.run(["node", "--input-type=module", "-e", code, str(RACINE / "netlify/functions/_lib/evenements.mjs"),
+                             json.dumps(moments), fuseau], capture_output=True, text=True, check=True).stdout
+    assert json.loads(sortie) == [ecrire_moment(*m, fuseau) for m in moments]
+
+
+def test_fuseaux_du_site_connus():
+    noms = re.findall(r'^  "(\w+/\w+)":', (RACINE / "netlify/functions/_lib/fuseaux.mjs").read_text(), re.M)
+    assert len(noms) > 15 and [str(zone(n)) for n in noms] == noms
+
+
+def test_changement_de_fuseau(client):
+    """Les évènements ne bougent pas, leurs heures sont récrites, y compris celles des évènements que le site n'a pas refaits."""
+    debut = instant(2099, 1, 5, 2, 0)
+    client.site.definition = definition(debut=debut)
+    client.base.importer(client.site.definition)
+    autre = client.base.creer(1, 2, 3, "Autre", "", debut)
+    client.base.lier_message(autre, 51)
+    ailleurs = client.base.creer(9, 2, 3, "Ailleurs", "", debut)
+    client.base.lier_message(ailleurs, 52)
+    numero = client.base.par_message(50)["id"]
+    client.site.definition = {**client.site.definition, "fuseau": "America/Toronto"}
+
+    async def scenario():
+        await client.synchroniser(numero)
+        await finir(client)
+    asyncio.run(scenario())
+    vus = [client.base.evenement(i) for i in (numero, autre, ailleurs)]
+    assert [(e["debut"], e["fuseau"]) for e in vus] == [
+        (debut, "America/Toronto"), (debut, "America/Toronto"), (debut, "Europe/Brussels")]
+    assert any("20 h 00" in a.kwargs["embed"].fields[0].value for a in client.publie.edit.await_args_list)
+    assert client.suivi.nom(vus[1]) == "04/01 Autre"
+
+
+def test_commande_modifier_au_fuseau_du_serveur(client):
+    numero = evenement(client, instant(2099, 1, 5, 21, 0))
+    client.site.definition = {**definition(debut=instant(2099, 1, 5, 21, 0)), "fuseau": "America/Toronto"}
+    groupe = client.tree.get_command("evenement")
+    interaction = MagicMock(guild_id=1)
+    interaction.response.defer = interaction.followup.send = AsyncMock()
+
+    async def scenario():
+        await groupe.modifier.callback(groupe, interaction, str(numero), heure="20h")
+        await finir(client)
+    asyncio.run(scenario())
+    assert client.base.evenement(numero)["debut"] == instant(2099, 1, 6, 2, 0)
 
 
 def test_liste_d_attente_de_la_version_2_reprise(tmp_path):

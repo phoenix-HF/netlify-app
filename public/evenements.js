@@ -3,7 +3,8 @@
 import { $, afficher, api, BOT_INDISPONIBLE, erreur, estAdmin, estProprietaire, gereEvenements, serveur, texteErreur, user } from "/common.js";
 import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { compositionModele } from "/editeur-image.js";
-import { blocsReponses, BOT_ANCIEN, dateEtHeures, estBrouillon, etatPublication, ferme, heureFin, heures, lienDiscord, lienPermission, lireFormulaire, lirePublication, nomMembre, organises, pourChamp, proposerFin, repartir, SANS_PERMISSION, suivreDebut, titreComplet } from "/evenements-commun.js";
+import { blocsReponses, BOT_ANCIEN, dateEtHeures, estBrouillon, etatPublication, ferme, heureFin, heures, lienDiscord, lienPermission, lireFormulaire, lirePublication, nomMembre, organises, proposerFin, repartir, SANS_PERMISSION, suivreDebut, titreComplet } from "/evenements-commun.js";
+import { formatDate, maintenant, murale, pourChamp, versSecondes } from "/fuseau.js";
 import { adresseModeles, dateSuivante, imagesDuModele, JOURS, momentHabituel, prochaineDate } from "/modeles-commun.js";
 
 const adresse = `/api/evenements/${serveur?.id}`;
@@ -103,8 +104,8 @@ function afficherPage() {
 
 // ---- Liste et cartes ----
 
-const dateCourte = new Intl.DateTimeFormat("fr-BE", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" }); // jeudi 31/12/2026
-const heureCourte = new Intl.DateTimeFormat("fr-BE", { hour: "2-digit", minute: "2-digit" });
+const dateCourte = formatDate({ weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" }); // jeudi 31/12/2026
+const heureCourte = formatDate({ hour: "2-digit", minute: "2-digit" });
 const cloner = (gabarit) => {
   const element = $(gabarit).content.firstElementChild.cloneNode(true);
   return [element, (s) => element.querySelector(s)];
@@ -197,7 +198,7 @@ function carte(e) {
   return li;
 }
 
-// ---- Calendrier : un mois, du lundi au dimanche ----
+// ---- Calendrier : un mois, du lundi au dimanche. Les jours sont ceux du serveur, voir murale() dans fuseau.js. ----
 
 const nomMois = new Intl.DateTimeFormat("fr-BE", { month: "long", year: "numeric" });
 const nomJour = new Intl.DateTimeFormat("fr-BE", { weekday: "long", day: "numeric", month: "long" });
@@ -207,17 +208,17 @@ $("jours-semaine").append(...["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "d
   .map((j) => Object.assign(document.createElement("span"), { textContent: j })));
 $("mois-avant").addEventListener("click", () => { mois = debutMois(mois, -1); afficherCalendrier(retenus(choisis())); });
 $("mois-apres").addEventListener("click", () => { mois = debutMois(mois, 1); afficherCalendrier(retenus(choisis())); });
-$("mois-actuel").addEventListener("click", () => { mois = debutMois(new Date()); afficherCalendrier(retenus(choisis())); });
+$("mois-actuel").addEventListener("click", () => { mois = debutMois(murale()); afficherCalendrier(retenus(choisis())); });
 
 function afficherCalendrier(elements) {
   // S'ouvre sur le mois du prochain évènement, ou du plus récent pour les antérieurs.
-  mois ??= debutMois(elements.length ? new Date(elements[0].debut * 1000) : new Date());
+  mois ??= debutMois(elements.length ? murale(elements[0].debut) : murale());
   const texte = nomMois.format(mois);
   $("mois").textContent = texte[0].toUpperCase() + texte.slice(1);
-  const parJour = Map.groupBy([...elements].sort((a, b) => a.debut - b.debut), (e) => new Date(e.debut * 1000).toDateString());
+  const parJour = Map.groupBy([...elements].sort((a, b) => a.debut - b.debut), (e) => murale(e.debut).toDateString());
   const fin = debutMois(mois, 1);
   const cases = [];
-  const aujourdhui = new Date().setHours(0, 0, 0, 0);
+  const aujourdhui = murale().setHours(0, 0, 0, 0);
   const jour = new Date(mois);
   jour.setDate(1 - ((mois.getDay() + 6) % 7));
   let trouves = 0;
@@ -226,8 +227,8 @@ function afficherCalendrier(elements) {
     const li = document.createElement("li");
     li.classList.toggle("hors-mois", jour.getMonth() !== mois.getMonth());
     li.classList.toggle("vide", !duJour.length);
-    if (jour.toDateString() === new Date().toDateString()) li.setAttribute("aria-current", "date");
-    const date = Object.assign(document.createElement("time"), { dateTime: pourChamp(jour / 1000).slice(0, 10) });
+    if (jour.toDateString() === murale().toDateString()) li.setAttribute("aria-current", "date");
+    const date = Object.assign(document.createElement("time"), { dateTime: jour.toLocaleDateString("sv-SE") });
     date.append(
       Object.assign(document.createElement("span"), { className: "numero", textContent: jour.getDate(), ariaHidden: "true" }),
       Object.assign(document.createElement("span"), { className: "complet", textContent: nomJour.format(jour) }),
@@ -292,7 +293,7 @@ function dateDeDepart(modele) {
   if (jourVoulu) {
     const voulue = `${jourVoulu}T${modele?.heure || "20:00"}`;
     // Aujourd'hui, si cette heure est passée : la prochaine heure pleine, ou à choisir s'il est trop tard.
-    if (new Date(voulue) > new Date()) return voulue;
+    if (versSecondes(voulue) * 1000 > Date.now()) return voulue;
     const prochaine = pourChamp(Math.ceil((Date.now() + 1) / 3600000) * 3600);
     return prochaine.startsWith(jourVoulu) ? prochaine : "";
   }
@@ -305,7 +306,7 @@ function remplir() {
   const id = formulaire.modele.value;
   formulaire.reset();
   formulaire.modele.value = id;
-  formulaire.debut.min = pourChamp(Date.now() / 1000);
+  formulaire.debut.min = maintenant();
   $("formulaire-erreur").textContent = "";
   $("aide-image").textContent = modele?.image
     ? "Son image sera reprise, avec le jour et le titre de cet évènement si elle vient de l'éditeur."
@@ -363,7 +364,7 @@ formulaire.addEventListener("submit", async (envoi) => {
 
 // ---- « Publier la semaine » : les brouillons d'une semaine, selon les jours choisis dans « Gérer le serveur » ----
 
-const jourSemaine = new Intl.DateTimeFormat("fr-BE", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const jourSemaine = formatDate({ weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const jourMois = new Intl.DateTimeFormat("fr-BE", { day: "numeric", month: "long" });
 let semaine = { premier: 1, dernier: 0 }; // jours, 0 pour dimanche
 let depart; // premier jour de la semaine affichée
@@ -375,7 +376,7 @@ const finDe = (debut) => new Date(debut.getFullYear(), debut.getMonth(), debut.g
 const deLaSemaine = (debut) => {
   const fin = finDe(debut);
   const lendemain = new Date(fin.getFullYear(), fin.getMonth(), fin.getDate() + 1);
-  return aPublier().filter((e) => e.debut * 1000 >= debut && e.debut * 1000 < lendemain);
+  return aPublier().filter((e) => murale(e.debut) >= debut && murale(e.debut) < lendemain);
 };
 const aPublier = () => evenements.filter((e) => estBrouillon(e) && !ferme(e)).sort((a, b) => a.debut - b.debut);
 const cochees = () => [...$("semaine-liste").querySelectorAll("input:checked:enabled")];
@@ -387,7 +388,7 @@ function compterCochees() {
 }
 function afficherSemaine() {
   $("semaine-nom").textContent = `Du ${jourMois.format(depart)} au ${jourMois.format(finDe(depart))}`;
-  $("semaine-avant").disabled = publicationEnCours || depart <= departDe(new Date());
+  $("semaine-avant").disabled = publicationEnCours || depart <= departDe(murale());
   $("semaine-apres").disabled = publicationEnCours;
   const choix = deLaSemaine(depart);
   $("semaine-vide").hidden = choix.length > 0;
@@ -409,8 +410,8 @@ function afficherSemaine() {
 }
 $("publier-semaine").addEventListener("click", () => {
   // La première semaine qui a un brouillon ; une semaine plus courte que 7 jours peut en laisser de côté.
-  const departs = aPublier().map((e) => departDe(new Date(e.debut * 1000)));
-  depart = departs.find((d) => deLaSemaine(d).length) || departDe(new Date());
+  const departs = aPublier().map((e) => departDe(murale(e.debut)));
+  depart = departs.find((d) => deLaSemaine(d).length) || departDe(murale());
   afficherSemaine();
   $("dialogue-semaine").showModal();
 });
@@ -449,7 +450,7 @@ $("semaine").addEventListener("submit", async (envoi) => {
   if (!refuses.length) return $("dialogue-semaine").close();
   // Les refusés restent cochés, avec leur raison, pour un nouvel essai. Les publiés restent bloqués.
   for (const c of $("semaine-liste").querySelectorAll("input")) c.disabled = choisies.includes(c) && !refuses.includes(c);
-  $("semaine-avant").disabled = depart <= departDe(new Date());
+  $("semaine-avant").disabled = depart <= departDe(murale());
   $("semaine-apres").disabled = false;
   compterCochees();
 });

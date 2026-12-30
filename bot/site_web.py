@@ -7,7 +7,7 @@ import time
 import aiohttp
 
 log = logging.getLogger("bot.site")
-VERSION = "4"  # à augmenter quand le site a besoin de savoir que le bot connaît une nouveauté
+VERSION = "5"  # à augmenter quand le site a besoin de savoir que le bot connaît une nouveauté
 
 
 def cle(jeton):
@@ -58,6 +58,10 @@ class Site:
     async def lister(self):
         """Évènements ouverts sur le site, ou None s'il ne répond pas."""
         return (await self.appeler("GET") or {}).get("evenements")
+
+    async def fuseau(self, serveur_id):
+        """Le fuseau horaire choisi pour ce serveur, ou None si le site ne répond pas."""
+        return (await self.appeler("GET", f"/{serveur_id}") or {}).get("fuseau")
 
     async def lire(self, serveur_id, message_id):
         return (await self.appeler("GET", f"/{serveur_id}/{message_id}") or {}).get("evenement")
