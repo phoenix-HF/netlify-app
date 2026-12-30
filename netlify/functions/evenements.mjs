@@ -39,7 +39,7 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { "C
 //   composition : ce que l'éditeur du site relit pour modifier l'image plus tard ; absente si l'image a été envoyée toute faite.
 const CHAMPS = ["titre", "description", "debut", "fin", "places", ...Object.keys(SANS_AVANCE)];
 const DUREE_MAX = 24 * 3600; // le site demande une heure de fin, pas une date
-const VERSION_BOT = 8; // première version du bot qui connaît le paramétrage avancé
+const VERSION_BOT = 9; // première version du bot qui montre les inscrits en colonnes
 
 function lireChamps(body) {
   const { champs, error } = lireTextes(body);

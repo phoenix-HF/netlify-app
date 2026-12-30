@@ -40,15 +40,13 @@ def menu(cle, invite, options, choisi=None):
 
 
 def nommer(numero, perso):
-    """Dans un menu, Discord ne montre pas les emojis du bot écrits dans le texte : l'icône est à part."""
-    texte = q.decrire(perso).replace(q.icone(perso) or "\0", "").replace("  ", " ").strip()
-    return f"Personnage {numero + 1} : {texte or 'à compléter'}"
+    return f"Personnage {numero + 1} : {q.decrire(perso) or 'à compléter'}"
 
 
-def situation(perso, questions, quotas):
+def situation(perso, questions):
     if perso["place"]:
         return "place réservée" + (", à compléter" if q.manque(questions, perso) else "")
-    return "liste d'attente" if perso["place"] is False else "rôle à choisir" if quotas else "à compléter"
+    return "liste d'attente" if perso["place"] is False else "pas encore de place, rôle à choisir"
 
 
 def formulaire(evenement, reglages, persos, numero):
@@ -83,7 +81,7 @@ def formulaire(evenement, reglages, persos, numero):
         lignes.append(f"Évènement réservé à la faction {q.FACTIONS[reglages['faction']]['nom']}.")
     for n, p in enumerate(persos):
         debut = f"{n + 1}. " if plusieurs else ""
-        lignes.append(f"{debut}{q.decrire(p) or 'Personnage'} : {situation(p, questions, reglages['quotas'])}")
+        lignes.append(f"{debut}{f'{q.icone(p)} {q.decrire(p)}'.strip() or 'Personnage'} : {situation(p, questions)}")
     if any(p["place"] is False for p in persos):
         lignes.append("C'est complet pour la liste d'attente : si une place se libère, je te préviens dans le fil de l'évènement."
                       + (" Pour venir avec moins de personnages, change leur nombre : ceux en attente partent d'abord." if plusieurs else ""))

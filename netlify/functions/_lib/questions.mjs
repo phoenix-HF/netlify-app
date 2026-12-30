@@ -79,56 +79,54 @@ export function lire(questions, brut) {
 const emoji = (icone, emojis) => (emojis[icone] ? `<:${icone}:${emojis[icone]}>` : "");
 const iconeDe = (p) => (specialisations(p).get(p.specialisation) || CLASSES.get(p.classe))?.icone;
 
-function decrire(p, emojis, avecRole = true) {
+
+// « 🛡️ Paladin Protection, Horde ». sauf : « role » ou « faction », déjà dit par le titre d'une colonne.
+function decrire(p, sauf) {
   const classe = CLASSES.get(p.classe);
-  const role = avecRole ? ROLES.get(p.role) : null;
+  const role = sauf === "role" ? null : ROLES.get(p.role);
+  const faction = sauf === "faction" ? null : FACTIONS.get(p.faction);
   const qui = classe ? [classe.nom, specialisations(p).get(p.specialisation)?.nom].filter(Boolean).join(" ") : role?.nom;
-  const suite = [qui, FACTIONS.get(p.faction)?.nom].filter(Boolean).join(", ");
-  return [role?.emoji, emoji(iconeDe(p), emojis), suite].filter(Boolean).join(" ");
+  return [role?.emoji, [qui, faction?.nom].filter(Boolean).join(", ")].filter(Boolean).join(" ");
 }
 
-// Pour les pages du site : [{ icones, texte }], un par personnage.
-const pourSite = (persos, avecRole) => persos.map((p) => (
-  { icones: [iconeDe(p), FACTIONS.get(p.faction)?.icone].filter(Boolean), texte: decrire(p, {}, avecRole) })).filter((p) => p.texte);
-
-// Les personnages d'un membre sur une ligne : texte complet, et version courte.
-function resumer(persos, emojis) {
+// Un inscrit sur les cartes. textes, pour Discord, du plus complet au plus court : les icônes de ses réponses devant son nom,
+// la première seulement, le nom seul. persos, pour le site : [{ role (emoji), icones, texte }], un par personnage. nombre : « ×2 », ou "".
+function ligne({ id, nom, persos }, emojis, sauf) {
+  const mention = `<@${id}>`;
   const nombre = persos.length > 1 ? `×${persos.length}` : "";
-  const textes = persos.map((p) => decrire(p, emojis));
-  const courts = persos.map((p) => (ROLES.get(p.role)?.emoji || "") + emoji(iconeDe(p), emojis)).filter(Boolean).join(" ");
-  return { detail: textes.some(Boolean) ? textes.map((t) => t || "?").join(" + ") : nombre, court: courts || nombre, persos: pourSite(persos) };
+  const avecNombre = [mention, nombre].filter(Boolean).join(" ");
+  const pourSite = persos.map((p) => ({
+    role: (sauf !== "role" && ROLES.get(p.role)?.emoji) || "",
+    icones: [iconeDe(p), sauf !== "faction" && FACTIONS.get(p.faction)?.icone].filter(Boolean),
+    texte: decrire(p, sauf),
+  }));
+  const versions = Object.keys(emojis).length
+    ? [2, 1].map((combien) => [...pourSite.map((p) => p.role + p.icones.map((i) => emoji(i, emojis)).slice(0, combien).join(" ")), avecNombre])
+    : [[pourSite.some((p) => p.texte) ? `${mention} ${pourSite.map((p) => p.texte || "?").join(" + ")}` : avecNombre], [...pourSite.map((p) => p.role), avecNombre]];
+  return { id, nom, nombre, persos: pourSite.filter((p) => p.texte), textes: [...versions.map((v) => v.filter(Boolean).join(" ")), mention] };
 }
 
-const auPluriel = (n, mot) => `${n} ${mot}${n > 1 ? "s" : ""}`;
-function bilan(membres, persos, emojis) {
-  if (!persos.length) return "Personne";
-  const factions = [...FACTIONS.values()].map((f) => [`${emoji(f.icone, emojis)} ${f.nom}`.trim(), persos.filter((p) => p.faction === f.id).length]).filter(([, n]) => n);
-  const joueurs = auPluriel(membres, "joueur") + (persos.length > membres ? `, ${auPluriel(persos.length, "personnage")}` : "");
-  return [joueurs, factions.map(([nom, n]) => `${n} ${nom}`).join(" · ")].filter(Boolean).join("\n");
-}
-
-// Ce que montrent les cartes d'un évènement : { compte, bilan, present, roles, attente }. compte : « 12/15 », en personnages.
-// roles : null, ou un groupe par rôle si l'évènement le demande. Un groupe : { nom, compte, lignes } ; une ligne : { id, nom, detail, court, persos }.
+// Ce que montrent les cartes d'un évènement : { compte, present, colonnes, sansReponse, attente }. compte : « 12/15 », en personnages.
+// colonnes : une par rôle si l'évènement le demande, sinon une par faction, sinon null.
+// sansReponse : ceux qui ont une place sans avoir dit leur colonne. Pour le rôle, seuls les organisateurs peuvent y être.
+// Une colonne ou un groupe : { nom, compte, lignes }, voir ligne(). icone : celle d'une faction, pour le site.
 export function tableau({ places, questions, quotas }, { present, attente }, emojis = {}) {
   const lignesDe = (membres, place) => membres.map((m) => ({ id: m.id, nom: m.nom, persos: m.personnages.filter((p) => p.place === place) }));
-  const ligne = ({ id, nom, persos }) => ({ id, nom, ...resumer(persos, emojis) });
-  const compter = (n, maximum) => (maximum ?? null) === null ? `${n}` : `${n}/${maximum}`;
+  const compter = (n, maximum) => ((maximum ?? null) === null ? `${n}` : `${n}/${maximum}`);
+  const total = (membres) => membres.reduce((n, m) => n + m.persos.length, 0);
   const assis = lignesDe(present, true);
-  const persos = assis.flatMap((m) => m.persos);
-  let roles = null;
-  if (demandeRole(questions)) {
-    roles = [...ROLES.values(), null].map((role) => {
-      const lignes = assis.flatMap(({ id, nom, persos: siens }) => siens.filter((p) => p.role === role?.id)
-        .map((p) => ({ id, nom, detail: decrire(p, emojis, false), court: emoji(iconeDe(p), emojis), persos: pourSite([p], false) })));
-      return { role, nom: role ? `${role.emoji} ${role.nom}` : "❔ Rôle à préciser", compte: compter(lignes.length, role && quotas?.[role.id]), lignes };
-    }).filter(({ role, lignes }) => lignes.length || (role && quotas?.[role.id] !== 0)).map(({ role, ...groupe }) => groupe);
-  }
+  const [question, groupes] = demandeRole(questions) ? ["role", ROLES] : questions.includes("faction") ? ["faction", FACTIONS] : [null, new Map()];
+  const lignes = (valeur) => assis.flatMap(({ id, nom, persos }) => persos.filter((p) => p[question] === valeur).map((p) => ligne({ id, nom, persos: [p] }, emojis, question)));
+  const colonnes = [...groupes.values()].map((g) => ({ g, siennes: lignes(g.id) }))
+    .filter(({ g, siennes }) => siennes.length || quotas?.[g.id] !== 0)
+    .map(({ g, siennes }) => ({ nom: `${g.emoji || emoji(g.icone, emojis)} ${g.nom}`.trim(), compte: compter(siennes.length, quotas?.[g.id]), lignes: siennes, ...(!g.emoji && { icone: g.icone }) }));
+  const sansReponse = question ? lignes(undefined) : [];
   const enAttente = lignesDe([...attente, ...present], false).filter((m) => m.persos.length);
   return {
-    compte: compter(persos.length, places || null),
-    bilan: bilan(assis.filter((m) => m.persos.length).length, persos, emojis),
-    present: assis.map(ligne),
-    roles,
-    attente: { nom: "⏳ Liste d'attente", compte: `${enAttente.flatMap((m) => m.persos).length}`, lignes: enAttente.map(ligne) },
+    compte: compter(total(assis), places || null),
+    present: assis.map((m) => ligne(m, emojis)),
+    colonnes: colonnes.length ? colonnes : null,
+    sansReponse: { nom: "📝 En attente de réponse", compte: `${sansReponse.length}`, lignes: sansReponse },
+    attente: { nom: "⏳ Liste d'attente", compte: `${total(enAttente)}`, lignes: enAttente.map((m) => ligne(m, emojis)) },
   };
 }

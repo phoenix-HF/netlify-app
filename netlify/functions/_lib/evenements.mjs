@@ -86,15 +86,15 @@ const REPONSES = [
 const numero = (n) => (n === 10 ? "🔟" : [...String(n)].map((chiffre) => `${chiffre}\ufe0f\u20e3`).join(""));
 const longueur = (texte) => [...texte].length; // en caractères, comme Python
 
-// Si les textes complets (detail) ne tiennent pas tous, les courts servent, puis les noms seuls.
-function listeMembres(lignes, limite = 1000, numeros = false) {
+// Les inscrits numérotés. Si les textes complets ne tiennent pas tous, les courts servent, puis les noms seuls.
+function listeMembres(lignes, limite) {
   if (!lignes.length) return "Personne";
   let coupee;
-  for (const version of ["detail", "court", ""]) {
+  for (const version of [0, 1, 2]) {
     let texte = "";
     coupee = null;
     for (const [i, l] of lignes.entries()) {
-      const ligne = `${`${numeros ? `${numero(i + 1)} ` : ""}<@${l.id}> ${l[version] || ""}`.trimEnd()}\n`;
+      const ligne = `${numero(i + 1)} ${l.textes[version]}\n`;
       const suite = `et ${lignes.length - i} de plus`;
       if (longueur(texte) + longueur(ligne) + suite.length > limite) { coupee = texte + suite; break; }
       texte += ligne;
@@ -106,22 +106,18 @@ function listeMembres(lignes, limite = 1000, numeros = false) {
 
 function champsReponses(e, inscrits, aide) {
   const { titre, description, questions, faction, emojis } = e;
-  const { incomplet, absent } = inscrits;
   const t = tableau(reglagesDe(e), inscrits, emojis);
-  const avecQuestions = !!questions?.length;
-  // Un message entier ne peut pas dépasser 6000 caractères : la liste d'attente est plus courte, et les absents aussi quand il y a des questions.
+  const inline = !questions?.length;
+  const champ = (g, limite, enLigne = inline) => ({ name: `${g.nom} (${g.compte})`, value: listeMembres(g.lignes, limite), inline: enLigne });
+  // Un message entier ne peut pas dépasser 6000 caractères.
   const reste = 3600 - longueur(titre) - longueur(description || "") - longueur(aide);
-  const parRole = (g) => Math.min(950, Math.floor(reste * (g.nom.includes("DPS") ? 0.4 : 0.2)));
   return [
     ...(faction ? [{ name: "Faction", value: `${nomFaction(faction, emojis)} uniquement`, inline: false }] : []),
-    ...(t.roles
-      ? [{ name: `✅ Présent (${t.compte})`, value: t.bilan, inline: false },
-        ...t.roles.map((g) => ({ name: `${g.nom} (${g.compte})`, value: listeMembres(g.lignes, parRole(g), true), inline: true }))]
-      // Avec des réponses, les lignes sont longues : toute la largeur leur est donnée.
-      : [{ name: `✅ Présent (${t.compte})`, value: listeMembres(t.present, avecQuestions ? 950 : 1000, true), inline: !avecQuestions }]),
-    ...(t.attente.lignes.length ? [{ name: `${t.attente.nom} (${t.attente.compte})`, value: listeMembres(t.attente.lignes, 400, true), inline: true }] : []),
-    ...(incomplet.length ? [{ name: `📝 Rôle à choisir (${incomplet.length})`, value: listeMembres(incomplet, 200), inline: true }] : []),
-    { name: `❌ Absent (${absent.length})`, value: listeMembres(absent, avecQuestions ? 400 : 1000), inline: true },
+    ...(t.colonnes
+      ? [{ name: "✅ Présents", value: t.compte, inline: false },
+        ...t.colonnes.map((c) => champ(c, Math.min(950, Math.floor(reste * (/Tank|Soigneur/.test(c.nom) ? 0.2 : 0.4))), true))]
+      : [champ({ nom: "✅ Présent", compte: t.compte, lignes: t.present }, 950)]),
+    ...[t.sansReponse, t.attente].filter((g) => g.lignes.length).map((g) => champ(g, 400)),
   ];
 }
 

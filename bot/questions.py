@@ -76,67 +76,71 @@ def icone(perso):
     return emoji((specialisations(perso).get(perso.get("specialisation")) or CLASSES.get(perso.get("classe")) or {}).get("icone"))
 
 
-def decrire(perso, avec_role=True):
-    """« 🛡️ Paladin Protection, Horde », avec l'icône de la spécialisation."""
-    classe, role = CLASSES.get(perso.get("classe")), ROLES.get(perso.get("role")) if avec_role else None
+def decrire(perso, sauf=()):
+    """« 🛡️ Paladin Protection, Horde ». sauf : « role » ou « faction », déjà dit par le titre d'une colonne."""
+    classe, role = CLASSES.get(perso.get("classe")), None if "role" in sauf else ROLES.get(perso.get("role"))
+    faction = None if "faction" in sauf else FACTIONS.get(perso.get("faction"))
     if classe:
         specialisation = specialisations(perso).get(perso.get("specialisation"))
         qui = classe["nom"] + (f" {specialisation['nom']}" if specialisation else "")
     else:
         qui = role["nom"] if role else ""
-    suite = ", ".join(filter(None, [qui, perso.get("faction") and FACTIONS[perso["faction"]]["nom"]]))
-    return " ".join(filter(None, [role and role["emoji"], icone(perso), suite]))
-
-
-def resumer(persos):
-    """Les personnages d'un membre sur une ligne : (texte complet, version courte)."""
-    nombre = f"×{len(persos)}" if len(persos) > 1 else ""
-    textes = [decrire(p) for p in persos]
-    emojis = " ".join(filter(None, [(ROLES[p["role"]]["emoji"] if p.get("role") else "") + icone(p) for p in persos]))
-    return " + ".join(t or "?" for t in textes) if any(textes) else nombre, emojis or nombre
+    return " ".join(filter(None, [role and role["emoji"], ", ".join(filter(None, [qui, faction and faction["nom"]]))]))
 
 
 def au_pluriel(n, mot):
     return f"{n} {mot}{'s' if n > 1 else ''}"
 
 
-def bilan(membres, persos):
-    """« 9 joueurs, 12 personnages » puis « 5 Horde · 4 Alliance », pour les personnages qui ont une place."""
-    if not persos:
-        return "Personne"
-    factions = [(f"{emoji(f['icone'])} {f['nom']}".strip(), sum(p.get("faction") == f["id"] for p in persos)) for f in FACTIONS.values()]
-    joueurs = au_pluriel(membres, "joueur") + (f", {au_pluriel(len(persos), 'personnage')}" if len(persos) > membres else "")
-    return "\n".join(filter(None, [joueurs, " · ".join(f"{n} {nom}" for nom, n in factions if n)]))
+def ligne(membre_id, persos, sauf=()):
+    """Un inscrit sur la carte, du plus complet au plus court : les icônes de ses réponses devant son nom, la première seulement, le nom seul."""
+    nom = f"<@{membre_id}>"
+    avec_nombre = nom + (f" ×{len(persos)}" if len(persos) > 1 else "")
+    textes = [decrire(p, sauf) for p in persos]
+    roles = ["" if "role" in sauf or not p.get("role") else ROLES[p["role"]]["emoji"] for p in persos]
+    if not EMOJIS:
+        court = " ".join(filter(None, [*roles, avec_nombre]))
+        return f"{nom} {' + '.join(t or '?' for t in textes)}" if any(textes) else avec_nombre, court, nom
+    versions = []
+    for combien in (2, 1):
+        icones = [[icone(p), "" if "faction" in sauf or not p.get("faction") else emoji(FACTIONS[p["faction"]]["icone"])] for p in persos]
+        icones = [" ".join([i for i in siennes if i][:combien]) for siennes in icones]
+        versions.append(" ".join(filter(None, [*(role + i for role, i in zip(roles, icones)), avec_nombre])))
+    return (*versions, nom)
 
 
 def tableau(reglages, inscrits, personnages):
-    """Ce que montre la carte d'un évènement : { compte, bilan, roles, attente }.
+    """Ce que montre la carte d'un évènement : { compte, present, colonnes, sans_reponse, attente }.
 
     reglages : { places, questions, quotas }. inscrits : {statut: [id…]}. personnages : {id: [personnage…]}.
-    compte : « 12/15 », en personnages. roles : None, ou un groupe par rôle si l'évènement le demande.
-    Un groupe est { nom, compte, lignes } ; une ligne est (id, texte complet, texte court).
+    compte : « 12/15 », en personnages. colonnes : une par rôle si l'évènement le demande, sinon une par faction, sinon None.
+    sans_reponse : ceux qui ont une place sans avoir dit leur colonne. Pour le rôle, seuls les organisateurs peuvent y être.
+    Une colonne ou un groupe est { nom, compte, lignes }, voir ligne().
     """
     questions, quotas, places = reglages["questions"], reglages["quotas"] or {}, reglages["places"]
     assis = [(i, [p for p in personnages.get(i, []) if p["place"]]) for i in inscrits["present"]]
-    persos = [p for _, siens in assis for p in siens]
+    question, groupes = ("role", ROLES) if demande_role(questions) else ("faction", FACTIONS) if "faction" in questions else (None, {})
 
     def compter(n, maximum):
         return str(n) if maximum is None else f"{n}/{maximum}"
-    roles = None
-    if demande_role(questions):
-        roles = []
-        for role in [*ROLES, None]:
-            lignes = [(i, decrire(p, False), icone(p)) for i, siens in assis for p in siens if p.get("role") == role]
-            nom = f"{ROLES[role]['emoji']} {ROLES[role]['nom']}" if role else "❔ Rôle à préciser"
-            if lignes or (role and quotas.get(role) != 0):
-                roles.append({"nom": nom, "compte": compter(len(lignes), quotas.get(role)), "lignes": lignes})
+
+    def lignes(valeur):
+        return [ligne(i, [p], [question]) for i, siens in assis for p in siens if p.get(question) == valeur]
+
+    colonnes = []
+    for valeur, groupe in groupes.items():
+        siennes, maximum = lignes(valeur), quotas.get(valeur)
+        if siennes or maximum != 0:
+            symbole = groupe.get("emoji") or emoji(groupe["icone"])
+            colonnes.append({"nom": f"{symbole} {groupe['nom']}".strip(), "compte": compter(len(siennes), maximum), "lignes": siennes})
+    sans_reponse = lignes(None) if question else []
     en_attente = [(i, siens) for i in [*inscrits["attente"], *inscrits["present"]]
                   if (siens := [p for p in personnages.get(i, []) if p["place"] is False])]
     return {
-        "compte": compter(len(persos), places or None),
-        "bilan": bilan(sum(bool(siens) for _, siens in assis), persos),
-        "present": [(i, *resumer(siens)) for i, siens in assis],
-        "roles": roles,
+        "compte": compter(sum(len(siens) for _, siens in assis), places or None),
+        "present": [ligne(i, siens) for i, siens in assis],
+        "colonnes": colonnes or None,
+        "sans_reponse": {"nom": "📝 En attente de réponse", "compte": str(len(sans_reponse)), "lignes": sans_reponse},
         "attente": {"nom": "⏳ Liste d'attente", "compte": str(sum(len(siens) for _, siens in en_attente)),
-                    "lignes": [(i, *resumer(siens)) for i, siens in en_attente]},
+                    "lignes": [ligne(i, siens) for i, siens in en_attente]},
     }

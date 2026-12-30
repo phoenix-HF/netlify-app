@@ -48,26 +48,30 @@
         <button role="tab" type="button" data-onglet="images">Images</button>
       </div>
       <section id="panneau-parametres">
-        <form id="formulaire" class="formulaire">
-          <label>Nombre maximum d'inscrits <input name="places" type="number" min="1" max="500" step="1" placeholder="Sans limite"></label>
-          <label>Titre <input name="titre" maxlength="200" required></label>
-          <p class="fuseau muted petit" hidden></p>
-          <label>Date et heure <input name="debut" type="datetime-local" required></label>
-          <label>Heure de fin <input name="fin" type="time" required></label>
-          <p id="aide-horaire" class="muted petit" hidden>Si tu changes la date ou une heure, les présents et la liste d'attente sont prévenus dans Discord.</p>
-          <label id="publication" hidden>Publier automatiquement le
-            <input name="publierLe" type="datetime-local" step="300">
-            <span class="muted petit">Laisse vide pour le publier toi-même.</span>
-          </label>
-          <div id="avance"></div>
-          <div id="organisateurs"></div>
-          <label>Description <textarea name="description" rows="5" maxlength="2000" placeholder="Détails, point de rendez-vous…"></textarea></label>
-          <div>
-            <label class="case"><input name="onglet" type="checkbox"> Afficher dans l'onglet « Évènements » de Discord</label>
-            <p id="onglet-visible" class="muted petit" hidden>Il y est visible par tout le serveur. <a target="_blank" rel="noopener">Ouvrir dans Discord</a></p>
+        <form id="formulaire" class="formulaire avec-avance">
+          <div class="champs">
+            <label>Nombre maximum d'inscrits <input name="places" type="number" min="1" max="500" step="1" placeholder="Sans limite"></label>
+            <label>Titre <input name="titre" maxlength="200" required></label>
+            <p class="fuseau muted petit" hidden></p>
+            <label>Date et heure <input name="debut" type="datetime-local" required></label>
+            <label>Heure de fin <input name="fin" type="time" required></label>
+            <p id="aide-horaire" class="muted petit" hidden>Si tu changes la date ou une heure, les présents et la liste d'attente sont prévenus dans Discord.</p>
+            <label id="publication" hidden>Publier automatiquement le
+              <input name="publierLe" type="datetime-local" step="300">
+              <span class="muted petit">Laisse vide pour le publier toi-même.</span>
+            </label>
+            <div id="organisateurs"></div>
+            <label>Description <textarea name="description" rows="5" maxlength="2000" placeholder="Détails, point de rendez-vous…"></textarea></label>
+            <div>
+              <label class="case"><input name="onglet" type="checkbox"> Afficher dans l'onglet « Évènements » de Discord</label>
+              <p id="onglet-visible" class="muted petit" hidden>Il y est visible par tout le serveur. <a target="_blank" rel="noopener">Ouvrir dans Discord</a></p>
+            </div>
           </div>
-          <p id="formulaire-erreur" class="erreur partage-etat" role="alert"></p>
-          <div><button class="btn discord" type="submit">Enregistrer</button></div>
+          <div id="avance"></div>
+          <div class="champs">
+            <p id="formulaire-erreur" class="erreur partage-etat" role="alert"></p>
+            <div><button class="btn discord" type="submit">Enregistrer</button></div>
+          </div>
         </form>
         <p id="onglet-erreur" class="info petit" hidden>
           <span></span>
@@ -84,7 +88,7 @@
           </div>
         </div>
         <p id="composition" class="petit"></p>
-        <dl id="par-role" class="reponses"></dl>
+        <dl id="colonnes" class="reponses"></dl>
         <p id="aide-ordre" class="muted petit">Glisse un nom ou utilise les flèches pour changer l'ordre.</p>
         <ol id="presents" class="ordre"></ol>
         <p id="aucun" class="muted">Personne pour le moment.</p>
@@ -93,7 +97,7 @@
           <p class="muted petit">Quand une place se libère pour eux, le bot les mentionne dans le fil de l'évènement. Le premier qui clique prend la place.</p>
           <ol id="en-attente" class="ordre"></ol>
         </div>
-        <p id="aide-incomplet" class="muted petit" hidden>« Rôle à choisir » : ils ont cliqué sur « Présent » sans donner leur rôle, et n'ont donc pas encore de place.</p>
+        <p id="aide-incomplet" class="muted petit" hidden>« Rôle à choisir » : ils ont cliqué sur « Présent » sans donner leur rôle. Ils ne sont pas inscrits et ne comptent pas.</p>
         <dl id="autres" class="reponses"></dl>
       </section>
       <section id="panneau-images" hidden></section>

@@ -67,7 +67,7 @@ def test_formulaire_du_clic_a_la_carte(client):
         vue = clic.followup.send.await_args.kwargs["view"]
         assert list(menus(vue)) == ["nombre", "classe", "specialisation", "faction"]
         assert menus(vue)["specialisation"].disabled and not menus(vue)["classe"].disabled
-        assert client.base.statut(numero, 7) == PRESENT  # la place est prise dès le clic
+        assert client.base.statut(numero, 7) == INCOMPLET  # pas inscrit tant que le rôle manque
         vue = (await repondre(client, 7, "classe", "paladin"))["view"]
         assert [o.value for o in menus(vue)["specialisation"].options] == ["protection", "sacre", "vindicte"]
         await repondre(client, 7, "specialisation", "protection", classe="paladin")
@@ -76,12 +76,12 @@ def test_formulaire_du_clic_a_la_carte(client):
         # Une classe changée efface la spécialisation, et un menu resté sur l'ancienne classe ne fait rien.
         await repondre(client, 7, "classe", "guerrier")
         await repondre(client, 7, "specialisation", "protection", classe="paladin")
-        assert client.base.personnages(numero)[7] == [{"classe": "guerrier", "faction": "horde", "place": True}]
+        assert client.base.personnages(numero)[7] == [{"classe": "guerrier", "faction": "horde", "place": None}]
         await repondre(client, 7, "specialisation", "protection", classe="guerrier")
         await finir(client)
     asyncio.run(scenario())
     champs = {c.name: c.value for c in affiche(client).fields}
-    assert champs["✅ Présent (1)"] == "1 joueur\n1 Horde"
+    assert champs["✅ Présents"] == "1"
     assert champs["🛡️ Tank (1)"] == "1️⃣ <@7> Guerrier Protection, Horde"
     assert client.site.recu[-1][2][7][0]["role"] == "tank"
     boutons = client.publie.edit.await_args.kwargs["view"].children
@@ -134,7 +134,7 @@ def test_places_par_role(client, monkeypatch):
         for membre in (1, 2, 3):
             await cliquer(client, membre, PRESENT)
             assert client.base.statut(numero, membre) == INCOMPLET
-        assert affiche(client).fields[-2].name == "📝 Rôle à choisir (3)"
+        assert {c.name: c.value for c in affiche(client).fields}["✅ Présents"] == "0/4" and "<@" not in str(affiche(client).to_dict())
         await finir(client)
         assert client.mp[0][1].startswith("📝 Il manque ton rôle") and len(client.mp) == 3
         await repondre(client, 1, "role", "tank")
@@ -154,7 +154,63 @@ def test_places_par_role(client, monkeypatch):
     asyncio.run(scenario())
     assert places(client, numero)[2] == [("tank", True)]
     champs = {c.name: c.value for c in affiche(client).fields}
-    assert {"✅ Présent (3/4)", "🛡️ Tank (1/1)", "💚 Soigneur (0/1)", "⚔️ DPS (2/2)"} <= set(champs)
+    assert champs["✅ Présents"] == "3/4"
+    assert {"🛡️ Tank (1/1)", "💚 Soigneur (0/1)", "⚔️ DPS (2/2)"} <= set(champs)
+
+
+def colonnes(client):
+    return [(c.name, c.value) for c in affiche(client).fields[1:]]
+
+
+def test_colonnes_par_faction_ou_par_role(client, monkeypatch):
+    monkeypatch.setattr(q, "EMOJIS", {icone: 10**17 for icone in q.ICONES})
+    horde, alliance = (f"<:{f}:{10**17}>" for f in ("horde", "alliance"))
+    publier(client, questions=["faction"])
+
+    async def scenario():
+        for membre in (1, 2, 3, 4):
+            await cliquer(client, membre, PRESENT)
+        await repondre(client, 1, "faction", "alliance")
+        await repondre(client, 2, "faction", "horde")
+        await cliquer(client, 4, ABSENT)
+        await finir(client)
+        assert colonnes(client) == [("✅ Présents", "3"), (f"{horde} Horde (1)", "1️⃣ <@2>"), (f"{alliance} Alliance (1)", "1️⃣ <@1>"),
+                                    ("📝 En attente de réponse (1)", "1️⃣ <@3>")]
+        # Le rôle est demandé en plus : personne ne l'a donné, donc plus personne n'est inscrit, et chacun est prévenu.
+        client.mp.clear()
+        client.site.definition = {**client.site.definition, "questions": ["role", "faction"]}
+        await client.synchroniser(1)
+        await client.rafraichir(1)
+        await finir(client)
+        assert sorted(membre for membre, _ in client.mp) == [1, 2, 3] and all("Il manque ton rôle" in t for _, t in client.mp)
+        assert colonnes(client)[0] == ("✅ Présents", "0")
+        await repondre(client, 2, "role", "dps")
+        await finir(client)
+    asyncio.run(scenario())
+    assert colonnes(client) == [("✅ Présents", "1"), ("🛡️ Tank (0)", "Personne"), ("💚 Soigneur (0)", "Personne"), ("⚔️ DPS (1)", f"1️⃣ {horde} <@2>")]
+
+
+def test_place_reservee_a_un_organisateur_sans_role(client):
+    numero = publier(client, questions=["role"], quotas={"tank": 1, "soigneur": 0, "dps": 1}, places=2, organisateurs=[{"id": "8", "nom": "Orga"}])
+
+    async def scenario():
+        await cliquer(client, 8, PRESENT)
+        await repondre_role(1, "tank")
+        await repondre_role(2, "dps")  # la dernière place est celle de l'organisateur
+        await finir(client)
+        assert places(client, numero) == {8: [(None, True)], 1: [("tank", True)], 2: [("dps", False)]}
+        assert dans_le_fil(client) == [] and ("📝 En attente de réponse (1)", "1️⃣ <@8>") in colonnes(client)
+        assert colonnes(client)[0] == ("✅ Présents", "2/2")
+        # Il choisit un rôle complet : il attend ce rôle, et sa réserve revient au DPS qui attendait.
+        await repondre(client, 8, "role", "tank")
+        await finir(client)
+        assert places(client, numero)[8] == [("tank", False)]
+        assert dans_le_fil(client)[-1].startswith("🎟️ Une place de DPS se libère") and dans_le_fil(client)[-1].endswith("<@2>")
+
+    async def repondre_role(membre, role):
+        await cliquer(client, membre, PRESENT)
+        await repondre(client, membre, "role", role)
+    asyncio.run(scenario())
 
 
 def test_absent_garde_ses_reponses_pas_sa_place(client):
@@ -241,7 +297,7 @@ def test_icones_creees_une_fois_puis_affichees(client, monkeypatch):
         await finir(client)
     asyncio.run(scenario())
     assert creees[:5] == q.ICONES[50:] and set(q.EMOJIS) == set(q.ICONES) and client.essai_icones is None
-    assert {c.name: c.value for c in affiche(client).fields}["⚔️ DPS (1)"] == f"1️⃣ <@7> <:mage:{q.EMOJIS['mage']}> Mage"
+    assert {c.name: c.value for c in affiche(client).fields}["⚔️ DPS (1)"] == f"1️⃣ <:mage:{q.EMOJIS['mage']}> <@7>"
 
     async def options():
         return [(o.label, o.emoji.id) for o in formulaire.menu("question:specialisation:50:0:mage", "x", formulaire.choix("specialisation", {"classe": "mage"})).item.options]

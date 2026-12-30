@@ -1,7 +1,7 @@
 // Page d'un évènement (/evenements/:message) : onglets Paramètres, Inscriptions et Images.
 import { $, afficher, api, erreur, estAdmin, estProprietaire, gereEvenements, serveur, texteErreur, user } from "/common.js";
 import { installerAvance, recherche } from "/parametrage-avance.js";
-import { blocsReponses, BOT_ANCIEN, dateEtHeures, details, estBrouillon, etatPublication, ferme, groupes, heureFin, lienDiscord, lienOnglet, lienPermission, lireFormulaire, lirePublication, nomMembre, proposerFin, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
+import { montrerReponses, BOT_ANCIEN, dateEtHeures, details, estBrouillon, etatPublication, ferme, groupes, heureFin, lienDiscord, lienOnglet, lienPermission, lireFormulaire, lirePublication, nomMembre, proposerFin, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
 import { pourChamp } from "/fuseau.js";
 import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { compositionModele } from "/editeur-image.js";
@@ -78,8 +78,10 @@ function ligneAttente(m, i) {
   return li;
 }
 
+const absents = ({ inscrits: { absent } }) => ({ nom: "Absent", compte: absent.length, lignes: absent });
+
 function afficherInscrits() {
-  const { attente, compte, roles } = evenement.inscrits.tableau;
+  const { attente, compte, colonnes, sansReponse } = evenement.inscrits.tableau;
   $("nombre-inscrits").textContent = compte;
   $("titre-inscrits").textContent = `Présents (${compte})`;
   $("presents").replaceChildren(...presents.map(ligne));
@@ -89,13 +91,13 @@ function afficherInscrits() {
   $("attente").hidden = !attente.lignes.length;
   $("titre-attente").textContent = `Liste d'attente (${attente.compte})`;
   $("en-attente").replaceChildren(...attente.lignes.map(ligneAttente));
-  const { absent, incomplet } = evenement.inscrits;
+  const { incomplet } = evenement.inscrits;
   $("composition").textContent = recherche(evenement);
   $("composition").hidden = !$("composition").textContent;
-  $("par-role").hidden = !roles;
-  $("par-role").replaceChildren(...blocsReponses((roles || []).map((g) => [g.nom, g.compte, g.lignes])));
+  $("colonnes").hidden = !colonnes;
+  montrerReponses($("colonnes"), [...(colonnes || []).map((c) => ({ ...c, colonne: true })), ...(sansReponse.lignes.length ? [sansReponse] : [])]);
   $("aide-incomplet").hidden = !incomplet.length;
-  $("autres").replaceChildren(...blocsReponses([...(incomplet.length ? [["Rôle à choisir", incomplet.length, incomplet]] : []), ["Absent", absent.length, absent]]));
+  montrerReponses($("autres"), [...(incomplet.length ? [{ nom: "Rôle à choisir", compte: incomplet.length, lignes: incomplet }] : []), absents(evenement)]);
 }
 
 // Montre l'évènement reçu du serveur, sans effacer ce que l'admin est en train de changer.
@@ -266,7 +268,7 @@ async function chargerPourOrganisateur() {
   $("titre").textContent = titreComplet(evenement);
   $("quand").textContent = dateEtHeures(evenement);
   $("voir").href = lienDiscord(evenement);
-  $("resume-inscrits").replaceChildren(...blocsReponses(groupes(evenement)));
+  montrerReponses($("resume-inscrits"), [...groupes(evenement), absents(evenement)]);
   if ($("vue").hidden) {
     for (const element of [$("en-modele"), $("annuler"), $("publier"), ...document.querySelectorAll(".onglets, [id^=panneau-]")]) element.remove();
   }
