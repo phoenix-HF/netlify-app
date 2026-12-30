@@ -1,20 +1,22 @@
-// Page d'un évènement (/evenements/:message) : onglets Paramètres, Inscriptions et Images.
+// Page d'un évènement (/evenements/:message) : onglets Inscriptions, Organisation, Paramètres (avec les images), Paramétrage avancé, Notes et Feedback.
 import { $, afficher, api, erreur, estAdmin, estProprietaire, gereEvenements, serveur, texteErreur, user } from "/common.js";
 import { installerAvance, recherche } from "/parametrage-avance.js";
-import { montrerReponses, BOT_ANCIEN, dateEtHeures, details, estBrouillon, etatPublication, ferme, heureFin, lienDiscord, lienOnglet, lienPermission, lireFormulaire, lirePublication, nomMembre, proposerFin, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
+import { montrerReponses, BOT_ANCIEN, dateEtHeures, details, estBrouillon, etatPublication, ferme, heureFin, images, lienDiscord, lienOnglet, lienPermission, lireFormulaire, lirePublication, nomMembre, proposerFin, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
 import { pourChamp } from "/fuseau.js";
 import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { compositionModele } from "/editeur-image.js";
 import { adresseModeles, copierImages } from "/modeles-commun.js";
 import { ouvrirMp } from "/envoi-mp.js";
 import { installerOnglets } from "/onglets.js";
+import { installerOrganisation } from "/organisation.js";
 import { avec, installerImages } from "/panneau-images.js";
 
 const adresse = `/api/evenements/${serveur?.id}/${location.pathname.split("/")[2]}`;
 const adresseMp = adresse.replace("/evenements/", "/messages/");
 const formulaire = $("formulaire");
 const organisateurs = installerOrganisateurs($("organisateurs"));
-const avance = installerAvance($("avance"));
+const avance = installerAvance($("avance"), formulaire);
+const organisation = installerOrganisation(adresse.replace("/evenements/", "/organisation/"));
 let evenement;
 let presents = []; // l'ordre affiché, pas encore enregistré s'il diffère de celui de l'évènement
 let formulaireTouche = false;
@@ -22,10 +24,20 @@ let ouvrirOnglet;
 
 const ordreChange = () => presents.some((m, i) => m.id !== evenement.inscrits.present[i]?.id);
 
-function deplacer(de, vers) {
-  if (vers < 0 || vers >= presents.length || de === vers) return;
+// Met un membre à la place d'un autre dans l'ordre des présents.
+function deplacer(id, cible) {
+  const [de, vers] = [id, cible].map((x) => presents.findIndex((m) => m.id === x));
+  if (de < 0 || vers < 0 || de === vers) return;
   presents.splice(vers, 0, ...presents.splice(de, 1));
   afficherInscrits();
+}
+
+// Les présents dans l'ordre affiché, rangés comme sur la carte Discord : une liste par rôle ou par faction si l'évènement le demande, sinon une seule.
+function listesPresents() {
+  const { colonnes, sansReponse, present } = evenement.inscrits.tableau;
+  const position = new Map(presents.map((m, i) => [m.id, i]));
+  const listes = colonnes ? [...colonnes, ...(sansReponse.lignes.length ? [{ ...sansReponse, large: true }] : [])] : [{ lignes: present, large: true }];
+  return listes.map((l) => ({ ...l, lignes: [...l.lignes].sort((a, b) => position.get(a.id) - position.get(b.id)) }));
 }
 
 function brancherRetrait(bouton, m, enAttente = false) {
@@ -44,44 +56,64 @@ function brancherRetrait(bouton, m, enAttente = false) {
   });
 }
 
-let glisse = null; // ID du membre en cours de déplacement
-function ligne(m, i) {
+let glisse = null; // { id, liste } du membre en cours de déplacement
+function ligne(m, i, lignes, liste) {
   const li = $("modele").content.firstElementChild.cloneNode(true);
   const q = (s) => li.querySelector(s);
   const modifiable = gere && !ferme(evenement);
+  li.dataset.id = m.id;
   q(".rang").textContent = i + 1;
   q(".nom").textContent = nomMembre(m);
-  q(".detail").append(...details(evenement.inscrits.tableau.present.find((l) => l.id === m.id) || {}));
-  for (const [classe, vers, sens] of [[".monter", i - 1, "Monter"], [".descendre", i + 1, "Descendre"]]) {
+  q(".detail").append(...details(m));
+  // Quelqu'un qui vient avec plusieurs personnages peut être deux fois de suite dans la liste.
+  const autre = (l) => l.id !== m.id;
+  for (const [classe, voisin, sens] of [[".monter", lignes.slice(0, i).findLast(autre), "Monter"], [".descendre", lignes.slice(i + 1).find(autre), "Descendre"]]) {
     const b = q(classe);
     b.hidden = !modifiable;
-    b.disabled = vers < 0 || vers >= presents.length;
+    b.disabled = !voisin;
     b.setAttribute("aria-label", `${sens} ${nomMembre(m)}`);
     b.addEventListener("click", () => {
-      deplacer(i, vers);
+      deplacer(m.id, voisin.id);
       // Le bouton a été redessiné : le focus suit le membre déplacé.
-      const boutons = $("presents").children[vers];
-      (boutons.querySelector(`${classe}:enabled`) || boutons.querySelector("button:enabled"))?.focus();
+      const deplace = $("presents").querySelector(`[data-liste="${liste}"] [data-id="${m.id}"]`);
+      (deplace.querySelector(`${classe}:enabled`) || deplace.querySelector("button:enabled"))?.focus();
     });
   }
   brancherRetrait(q(".retirer"), m);
   li.draggable = modifiable;
   li.addEventListener("dragstart", (e) => {
-    glisse = m.id;
+    glisse = { id: m.id, liste };
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain", nomMembre(m));
     li.classList.add("glisse");
   });
   li.addEventListener("dragend", () => { glisse = null; li.classList.remove("glisse"); });
-  li.addEventListener("dragover", (e) => { if (glisse) { e.preventDefault(); li.classList.add("cible"); } });
+  // D'une colonne à l'autre, il n'y a rien à changer : c'est la réponse de l'inscrit qui dit sa colonne.
+  li.addEventListener("dragover", (e) => { if (glisse?.liste === liste) { e.preventDefault(); li.classList.add("cible"); } });
   li.addEventListener("dragleave", () => li.classList.remove("cible"));
   li.addEventListener("drop", (e) => {
     e.preventDefault();
     li.classList.remove("cible");
-    const de = presents.findIndex((x) => x.id === glisse);
-    if (de >= 0) deplacer(de, i);
+    if (glisse?.liste === liste) deplacer(glisse.id, m.id);
   });
   return li;
+}
+
+function blocPresents({ nom, icone, compte, lignes, large }, i) {
+  const bloc = document.createElement("section");
+  bloc.dataset.liste = i;
+  bloc.classList.toggle("large", !!large);
+  if (nom) {
+    const titre = document.createElement("h3");
+    titre.append(...images(icone ? [icone] : [], ""), `${nom} (${compte})`);
+    bloc.append(titre);
+  }
+  const ol = document.createElement("ol");
+  ol.className = "ordre";
+  ol.append(...lignes.map((m, j) => ligne(m, j, lignes, i)));
+  bloc.append(ol);
+  if (nom && !lignes.length) ol.replaceWith(Object.assign(document.createElement("p"), { className: "muted petit", textContent: "Personne" }));
+  return bloc;
 }
 
 // La liste d'attente ne se classe pas : la première personne qui clique prend la place.
@@ -99,11 +131,12 @@ function ligneAttente(m, i) {
 const absents = ({ inscrits: { absent } }) => ({ nom: "Absent", compte: absent.length, lignes: absent });
 
 function afficherInscrits() {
-  const { attente, compte, colonnes, sansReponse } = evenement.inscrits.tableau;
+  const { attente, compte, colonnes } = evenement.inscrits.tableau;
   $("nombre-inscrits").textContent = compte;
   $("titre-inscrits").textContent = `Présents (${compte})`;
-  $("presents").replaceChildren(...presents.map(ligne));
-  $("aucun").hidden = presents.length > 0;
+  $("presents").className = colonnes ? `presents-colonnes colonnes-${colonnes.length}` : "";
+  $("presents").replaceChildren(...listesPresents().map(blocPresents));
+  $("aucun").hidden = presents.length > 0 || !!colonnes;
   $("aide-ordre").hidden = !gere || ferme(evenement) || presents.length < 2;
   $("ordre-actions").hidden = !ordreChange();
   $("attente").hidden = !attente.lignes.length;
@@ -112,10 +145,9 @@ function afficherInscrits() {
   const { incomplet } = evenement.inscrits;
   $("composition").textContent = recherche(evenement);
   $("composition").hidden = !$("composition").textContent;
-  $("colonnes").hidden = !colonnes;
-  montrerReponses($("colonnes"), [...(colonnes || []).map((c) => ({ ...c, colonne: true })), ...(sansReponse.lignes.length ? [sansReponse] : [])]);
   $("aide-incomplet").hidden = !incomplet.length;
   montrerReponses($("autres"), [...(incomplet.length ? [{ nom: "Rôle à choisir", compte: incomplet.length, lignes: incomplet }] : []), absents(evenement)]);
+  organisation.montrer(evenement);
 }
 
 // Montre l'évènement reçu du serveur, sans effacer ce que l'admin est en train de changer.
@@ -183,7 +215,7 @@ async function envoyer(chemin, options, message, garderOrdre = true) {
   } catch (err) { return err.message; }
 }
 
-const montrerImages = installerImages($("panneau-images"), {
+const montrerImages = installerImages($("images"), {
   aide: "Aucune image. Elle s'affiche en grand sous l'évènement dans Discord.",
   sujet: () => evenement,
   envoyer: (options, message) => envoyer("/image", options, message),
@@ -195,26 +227,31 @@ $("ordre-enregistrer").addEventListener("click", ({ currentTarget }) => avec(cur
   if (code) erreur(code);
 }));
 
-formulaire.addEventListener("input", () => { formulaireTouche = true; });
+// Le paramétrage avancé est dans un autre onglet, mais fait partie du même formulaire : les deux s'enregistrent ensemble.
+for (const bloc of [formulaire, $("avance")]) bloc.addEventListener("input", () => { formulaireTouche = true; });
+// Le navigateur ne peut pas montrer un champ à corriger dans un onglet fermé.
+$("vue").addEventListener("invalid", () => {
+  const panneau = [...formulaire.elements].find((c) => c.matches(":invalid")).closest("[role=tabpanel]");
+  if (panneau.hidden) ouvrirOnglet(panneau.id.replace("panneau-", ""));
+}, true);
 // Renvoie le code d'erreur, ou null.
 async function enregistrer() {
-  $("formulaire-erreur").textContent = "";
+  for (const id of ["formulaire-erreur", "avance-erreur"]) $(id).textContent = "";
   const body = { ...lireFormulaire(formulaire), ...avance.valeurs(), organisateurs: organisateurs.ids(), ...(estBrouillon(evenement) && { publierLe: lirePublication(formulaire) }) };
   const code = await envoyer("", { method: "PATCH", body, apres: () => { formulaireTouche = false; } }, estBrouillon(evenement) ? "Brouillon enregistré." : "Évènement modifié.");
-  if (code) $("formulaire-erreur").textContent = texteErreur(code);
+  if (code) for (const id of ["formulaire-erreur", "avance-erreur"]) $(id).textContent = texteErreur(code);
   return code;
 }
 formulaire.addEventListener("submit", (envoi) => {
   envoi.preventDefault();
-  avec(formulaire.querySelector("[type=submit]"), enregistrer);
+  avec(envoi.submitter || formulaire.querySelector("[type=submit]"), enregistrer);
 });
 
 // Un brouillon publié change d'adresse : elle porte l'ID du message Discord.
 const allerAuPublie = (message, suite = "") => location.replace(`/evenements/${message}${suite}`);
 $("publier").addEventListener("click", ({ currentTarget }) => {
   if (formulaireTouche && !formulaire.checkValidity()) {
-    ouvrirOnglet("parametres");
-    formulaire.reportValidity();
+    formulaire.reportValidity(); // ouvre l'onglet du champ à corriger
     return;
   }
   if (!confirm(`Publier « ${formulaire.titre.value} » dans Discord maintenant ?`)) return;
@@ -279,7 +316,7 @@ $("envoyer-mp").addEventListener("click", ({ currentTarget }) => avec(currentTar
   try { ouvrirMp((await api(adresseMp)).evenement); } catch (err) { erreur(err.message); }
 }));
 
-// Un organisateur qui ne gère pas les évènements voit le titre, la date et les inscrits. Il peut leur écrire et les retirer.
+// Un organisateur qui ne gère pas les évènements voit le titre, la date, les inscrits, les groupes, les notes et le feedback. Il peut écrire aux inscrits et les retirer.
 async function chargerPourOrganisateur() {
   ({ evenement } = await api(adresseMp));
   document.title = `${evenement.titre} · Dashboard`;
@@ -287,8 +324,11 @@ async function chargerPourOrganisateur() {
   $("quand").textContent = dateEtHeures(evenement);
   $("voir").href = lienDiscord(evenement);
   presents = [...evenement.inscrits.present];
-  for (const element of [$("en-modele"), $("annuler"), $("publier"), $("panneau-parametres"), document.querySelector(".onglets")]) element.hidden = true;
-  $("panneau-inscriptions").hidden = false;
+  for (const element of [$("en-modele"), $("annuler"), $("publier")]) element.hidden = true;
+  for (const nom of ["parametres", "avance"]) {
+    const onglet = document.querySelector(`[data-onglet="${nom}"]`);
+    onglet.hidden = onglet.disabled = true;
+  }
   afficherInscrits();
 }
 
@@ -303,7 +343,7 @@ async function charger() {
   montrer(data.evenement, { garderOrdre: !!evenement && ordreChange() });
 }
 
-const recharger = () => (gere ? charger() : chargerPourOrganisateur());
+const recharger = () => Promise.all([gere ? charger() : chargerPourOrganisateur(), organisation.charger()]);
 
 // De retour sur l'onglet, les inscriptions ont pu changer.
 document.addEventListener("visibilitychange", () => {
@@ -320,6 +360,7 @@ else {
   if (!gere) {
     try {
       await chargerPourOrganisateur();
+      ouvrirOnglet = installerOnglets(document.querySelector(".onglets"));
       $("vue").hidden = false;
     } catch (err) { refuser(texteErreur(err.status === 404 || !serveur ? "evenements_reserves" : "evenements_indisponibles")); }
   }
@@ -333,4 +374,5 @@ else {
     }
   }
   $("chargement").hidden = true;
+  if (evenement) await organisation.charger();
 }

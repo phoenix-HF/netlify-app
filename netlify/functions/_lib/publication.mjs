@@ -3,6 +3,7 @@ import { botApi } from "./discord.mjs";
 import { classer, commence, messageEvenement } from "./evenements.mjs";
 import { getEvenement, saveEvenement, VIDE } from "./evenements-store.mjs";
 import { suivreOnglet } from "./onglet-discord.mjs";
+import { suivreNotes } from "./organisation-store.mjs";
 import { reglagesMessages } from "./textes-store.mjs";
 
 // Un brouillon devient un évènement : le message part dans le salon, puis l'onglet « Évènements » suit.
@@ -49,6 +50,7 @@ export async function publier(serveur, id) {
   // Si le bot l'a déjà repris lors d'un essai coupé, sa version est la bonne.
   const connu = await getEvenement(serveur, evenement.message);
   if (!connu) await saveEvenement(evenement);
+  await suivreNotes(brouillon, evenement.message).catch((err) => console.error("Échec copie des notes", err));
   await marquerPublie(brouillon, evenement.message, etag);
   return { evenement: connu || evenement, discord: await suivreOnglet(connu || evenement) };
 }

@@ -42,42 +42,54 @@
       <p id="ferme" class="info petit" hidden></p>
 
       <div class="onglets" role="tablist" aria-label="Gestion de l'évènement">
-        <button role="tab" type="button" data-onglet="parametres">Paramètres</button>
         <button role="tab" type="button" data-onglet="inscriptions">Inscriptions <span id="nombre-inscrits" class="compte"></span></button>
-        <button role="tab" type="button" data-onglet="images">Images</button>
+        <button role="tab" type="button" data-onglet="organisation">Organisation</button>
+        <button role="tab" type="button" data-onglet="parametres">Paramètres</button>
+        <button role="tab" type="button" data-onglet="avance">Paramétrage avancé</button>
+        <button role="tab" type="button" data-onglet="notes">Notes</button>
+        <button role="tab" type="button" data-onglet="feedback">Feedback <span id="feedback-attendu" class="compte" hidden>À remplir</span></button>
       </div>
-      <section id="panneau-parametres">
-        <form id="formulaire" class="formulaire avec-avance">
-          <div class="champs">
-            <label>Nombre maximum d'inscrits <input name="places" type="number" min="1" max="500" step="1" placeholder="Sans limite"></label>
-            <label>Titre <input name="titre" maxlength="200" required></label>
-            <p class="fuseau muted petit" hidden></p>
-            <label>Date et heure <input name="debut" type="datetime-local" required></label>
-            <label>Heure de fin <input name="fin" type="time" required></label>
-            <p id="aide-horaire" class="muted petit" hidden>Si tu changes la date ou une heure, les présents et la liste d'attente sont prévenus dans Discord.</p>
-            <label id="publication" hidden>Publier automatiquement le
-              <input name="publierLe" type="datetime-local" step="300">
-              <span class="muted petit">Laisse vide pour le publier toi-même.</span>
-            </label>
-            <div id="organisateurs"></div>
-            <label>Description <textarea name="description" rows="5" maxlength="2000" placeholder="Détails, point de rendez-vous…"></textarea></label>
-            <div>
-              <label class="case"><input name="onglet" type="checkbox"> Afficher dans l'onglet « Évènements » de Discord</label>
-              <p id="onglet-visible" class="muted petit" hidden>Il y est visible par tout le serveur. <a target="_blank" rel="noopener">Ouvrir dans Discord</a></p>
-            </div>
+      <section id="panneau-parametres" class="avec-images" hidden>
+        <form id="formulaire" class="formulaire">
+          <label>Nombre maximum d'inscrits <input name="places" type="number" min="1" max="500" step="1" placeholder="Sans limite"></label>
+          <label>Titre <input name="titre" maxlength="200" required></label>
+          <p class="fuseau muted petit" hidden></p>
+          <label>Date et heure <input name="debut" type="datetime-local" required></label>
+          <label>Heure de fin <input name="fin" type="time" required></label>
+          <p id="aide-horaire" class="muted petit" hidden>Si tu changes la date ou une heure, les présents et la liste d'attente sont prévenus dans Discord.</p>
+          <label id="publication" hidden>Publier automatiquement le
+            <input name="publierLe" type="datetime-local" step="300">
+            <span class="muted petit">Laisse vide pour le publier toi-même.</span>
+          </label>
+          <div id="organisateurs"></div>
+          <label>Description <textarea name="description" rows="5" maxlength="2000" placeholder="Détails, point de rendez-vous…"></textarea></label>
+          <div>
+            <label class="case"><input name="onglet" type="checkbox"> Afficher dans l'onglet « Évènements » de Discord</label>
+            <p id="onglet-visible" class="muted petit" hidden>Il y est visible par tout le serveur. <a target="_blank" rel="noopener">Ouvrir dans Discord</a></p>
           </div>
-          <div id="avance"></div>
-          <div class="champs">
-            <p id="formulaire-erreur" class="erreur partage-etat" role="alert"></p>
-            <div><button class="btn discord" type="submit">Enregistrer</button></div>
-          </div>
+          <p id="formulaire-erreur" class="erreur partage-etat" role="alert"></p>
+          <div><button class="btn discord" type="submit">Enregistrer</button></div>
         </form>
+        <section aria-labelledby="titre-images">
+          <h2 id="titre-images">Images</h2>
+          <div id="images"></div>
+        </section>
         <p id="onglet-erreur" class="info petit" hidden>
           <span></span>
           <a id="onglet-permission" class="btn discord petit" target="_blank" rel="noopener">Donner la permission</a>
           <button id="onglet-reessayer" class="btn secondaire petit" type="button">Réessayer</button>
         </p>
       </section>
+      <section id="panneau-avance" hidden>
+        <div class="formulaire">
+          <div id="avance"></div>
+          <p id="avance-erreur" class="erreur partage-etat" role="alert"></p>
+          <div><button class="btn discord" type="submit" form="formulaire">Enregistrer</button></div>
+        </div>
+      </section>
+      <section id="panneau-organisation" hidden></section>
+      <section id="panneau-notes" hidden></section>
+      <section id="panneau-feedback" hidden></section>
       <section id="panneau-inscriptions" hidden>
         <div class="titre-section">
           <h2 id="titre-inscrits"></h2>
@@ -87,9 +99,8 @@
           </div>
         </div>
         <p id="composition" class="petit"></p>
-        <dl id="colonnes" class="reponses"></dl>
         <p id="aide-ordre" class="muted petit">Glisse un nom ou utilise les flèches pour changer l'ordre.</p>
-        <ol id="presents" class="ordre"></ol>
+        <div id="presents"></div>
         <p id="aucun" class="muted">Personne pour le moment.</p>
         <div id="attente" hidden>
           <h3 id="titre-attente"></h3>
@@ -99,7 +110,6 @@
         <p id="aide-incomplet" class="muted petit" hidden>« Rôle à choisir » : ils ont cliqué sur « Présent » sans donner leur rôle. Ils ne sont pas inscrits et ne comptent pas.</p>
         <dl id="autres" class="reponses"></dl>
       </section>
-      <section id="panneau-images" hidden></section>
     </section>
   </main>
 

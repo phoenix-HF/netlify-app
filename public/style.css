@@ -354,7 +354,6 @@ button.organisateur:hover { background: #5865f233; }
 @media (max-width: 560px) { .onglets { gap: 0; } .onglets button { padding: .6rem .45rem; font-size: .9rem; } }
 .encart-bot { margin-top: 1rem; }
 #onglets { margin-top: 0; }
-#panneau-inscriptions { max-width: 52rem; }
 #vue h1 { overflow-wrap: anywhere; }
 .actions-evenement { display: flex; flex-wrap: wrap; gap: .5rem; }
 .ordre { list-style: none; margin: .75rem 0 1.5rem; padding: 0; display: grid; gap: .4rem; }
@@ -481,7 +480,6 @@ button.organisateur:hover { background: #5865f233; }
 .inscrit .detail:empty { display: none; }
 .reponses > :not(.colonne) { grid-column: 1 / -1; }
 .reponses[data-colonnes="0"] > :not(.colonne) { grid-column: auto; }
-#colonnes { margin-bottom: .75rem; }
 .reponses[data-colonnes="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .reponses dd .personnage { display: block; margin: 0 0 .25rem; overflow-wrap: anywhere; }
 .personnage { display: inline-block; margin-right: .5rem; }
@@ -490,3 +488,53 @@ button.organisateur:hover { background: #5865f233; }
   .inscrit { flex-wrap: wrap; }
   .inscrit .detail { order: 1; flex-basis: 100%; }
 }
+
+/* Onglets d'un évènement : inscrits en colonnes, images à côté des paramètres, groupes, notes et feedback. */
+#panneau-inscriptions > :not(.presents-colonnes) { max-width: 52rem; }
+.presents-colonnes { display: grid; gap: 0 1.5rem; margin-top: .75rem; }
+.presents-colonnes section { min-width: 0; }
+.presents-colonnes h3 { margin: 0; font-size: 1rem; }
+.presents-colonnes h3 img { margin-right: .3rem; vertical-align: -.3em; }
+.presents-colonnes .ordre, .presents-colonnes p { margin: .5rem 0 1.25rem; }
+.presents-colonnes section:not(.large) .inscrit { flex-wrap: wrap; gap: .4rem; }
+.presents-colonnes section:not(.large) .inscrit .detail { order: 1; flex-basis: 100%; }
+.presents-colonnes section:not(.large) .inscrit button { width: 1.9rem; height: 1.9rem; }
+.presents-colonnes .large { grid-column: 1 / -1; max-width: 52rem; }
+@media (min-width: 900px) {
+  .colonnes-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .colonnes-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .avec-images { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 2rem; align-items: start; }
+  .avec-images > #onglet-erreur { grid-column: 1 / -1; }
+}
+@media (max-width: 899px) { .avec-images > section { margin-top: 2rem; } }
+.avance.en-onglet summary { display: none; }
+.organisation { display: grid; grid-template-columns: 20rem minmax(0, 1fr); gap: 1.5rem; align-items: start; margin-top: .75rem; }
+.zone { box-sizing: border-box; padding: .75rem; border: 1px solid var(--bord); border-radius: 10px; }
+.zone:focus { outline: none; }
+.zone.cible { border-color: #5865f2; box-shadow: 0 0 0 1px #5865f2; background: #5865f21a; }
+.zone h3 { margin: 0; font-size: 1rem; }
+.zone h4 { margin: .75rem 0 0; font-size: .9rem; }
+.zone .placer-ici { margin-top: .5rem; }
+#a-placer { position: sticky; top: 5rem; max-height: calc(100vh - 6rem); overflow: auto; }
+.ajout-groupe { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: 1rem; }
+.groupes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 1rem; align-items: start; }
+.groupe { min-height: 9rem; }
+.groupe.complet { border-color: #23a55a; }
+.groupe-entete { display: flex; align-items: center; gap: .6rem; }
+.groupe-entete h3 { flex: 1; }
+.places { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .3rem; }
+.place { display: flex; align-items: center; gap: .5rem; padding: .3rem .5rem; border: 1px solid var(--bord); border-radius: 8px; background: var(--carte); cursor: grab; }
+.place:hover { border-color: #5865f2; }
+.place:focus-visible { outline: 2px solid #5865f2; outline-offset: 1px; }
+.place[aria-pressed="true"] { border-color: #5865f2; background: #5865f233; }
+.place.glisse { opacity: .5; }
+.place .rang { flex-shrink: 0; min-width: 1.6rem; border-radius: 6px; background: #5865f2; color: #fff; font-size: .85rem; font-weight: 700; line-height: 1.6rem; text-align: center; }
+.place .personnage { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 800px) {
+  .organisation { grid-template-columns: minmax(0, 1fr); }
+  #a-placer { position: static; max-height: 45vh; }
+}
+.formulaire.zone-texte { max-width: 60rem; }
+.zone-texte textarea { min-height: 16rem; resize: vertical; line-height: 1.5; }
+.zone-texte .partage-actions { margin-top: 0; }
+.autre-version p { margin: .4rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }

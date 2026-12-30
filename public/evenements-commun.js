@@ -33,7 +33,7 @@ export function groupes(e) {
   ];
 }
 
-const images = (icones, texte) => icones.map((nom) =>
+export const images = (icones, texte) => icones.map((nom) =>
   Object.assign(document.createElement("img"), { src: `/icones-jeu/${nom}.png`, alt: "", title: texte, width: 20, height: 20 }));
 
 // Les personnages d'un inscrit, avec leurs icônes et leurs noms. Sans réponse à montrer : « ×2 », ou rien.

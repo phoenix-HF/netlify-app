@@ -15,8 +15,9 @@ export function recherche({ quotas, faction }) {
   return [places.length && `Recherche : ${places.join(", ")}.`, faction && `${FACTIONS[faction]} uniquement.`].filter(Boolean).join(" ");
 }
 
-// Remplit le bloc, dans un formulaire qui a un champ « places ». Renvoie { valeurs(), montrer(evenement), bloquer(estFerme) }.
-export function installerAvance(bloc) {
+// Remplit le bloc, dans un formulaire qui a un champ « places ». Sinon « onglet » est ce formulaire : le bloc a son propre onglet, donc il ne se replie pas.
+// Renvoie { valeurs(), montrer(evenement), bloquer(estFerme) }.
+export function installerAvance(bloc, onglet = null) {
   bloc.innerHTML = `
     <details class="avance">
       <summary>Paramétrage avancé</summary>
@@ -37,7 +38,12 @@ export function installerAvance(bloc) {
   const cases = Object.fromEntries([...bloc.querySelectorAll("[type=checkbox]")].map((c) => [c.value, c]));
   const champs = [...bloc.querySelectorAll("[data-role]")];
   const faction = bloc.querySelector("select");
-  const { places } = bloc.closest("form");
+  const { places } = onglet || bloc.closest("form");
+  if (onglet) {
+    details.classList.add("en-onglet");
+    details.open = true;
+    for (const c of bloc.querySelectorAll("input, select")) c.setAttribute("form", onglet.id);
+  }
   let voulues = new Set(); // cochées par l'admin, sans celles qu'un autre réglage impose
   let estFerme = false;
   let maximum = null; // celui tapé avant de choisir des places par rôle
@@ -82,7 +88,7 @@ export function installerAvance(bloc) {
       for (const c of champs) c.value = e.quotas?.[c.dataset.role] ?? "";
       faction.value = e.faction || "";
       maximum = e.quotas ? "" : null;
-      details.open = matchMedia("(min-width: 900px)").matches || !!(voulues.size || e.quotas || e.faction);
+      details.open = !!onglet || matchMedia("(min-width: 900px)").matches || !!(voulues.size || e.quotas || e.faction);
       actualiser();
     },
     bloquer(ferme) { estFerme = ferme; actualiser(); },
