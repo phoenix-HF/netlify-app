@@ -1,4 +1,5 @@
 import { purgeAnniversaires } from "./_lib/anniversaires-store.mjs";
+import { purgeArchives } from "./_lib/archives-store.mjs";
 import { listAccountIds, purgeExpiredAccounts } from "./_lib/battlenet-store.mjs";
 import { purgeRappels } from "./_lib/rappels-store.mjs";
 import { listComptes, purgeComptes } from "./_lib/comptes-store.mjs";
@@ -21,8 +22,10 @@ export default async () => {
   console.log("Anciens Secret Santa effacés :", await purgeSecretSanta());
   await purgePartages();
   await purgeRolesMembres();
+  const comptes = new Set(await listComptes());
+  await purgeArchives(comptes);
   // Dates de ceux qui n'ont plus de compte sur le site ni de souhait récent.
-  console.log("Anniversaires effacés :", await purgeAnniversaires(new Set(await listComptes())));
+  console.log("Anniversaires effacés :", await purgeAnniversaires(comptes));
 };
 
 export const config = { schedule: "@daily" };

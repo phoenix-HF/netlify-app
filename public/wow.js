@@ -1,6 +1,6 @@
 // Pages World of Warcraft : personnages, mascottes, jouets, montures et housing. Les hauts faits ont leur page (hauts-faits.js).
 // Elles partagent wow.html ; l'adresse dit laquelle afficher.
-import { $, api, erreur, serveur, user } from "/common.js";
+import { $, afficher, api, erreur, serveur, user } from "/common.js";
 import { COLLECTIONS, iconesExtensions, corriger, lireCatalogue, lireCorrections, lireTaux, nomElement, pourcentage, regrouper, remplirImage } from "/collections.js";
 import { EXTENSIONS } from "/extensions.js";
 
@@ -109,6 +109,37 @@ function sousMenu(nom, entrees, auChoix) {
 
 // Personnages groupés par compte WoW. L'API ne donne qu'un numéro interne : on les numérote dans l'ordre.
 let comptes = []; // { ancre, titre, section }
+let personnagesLus = [];
+let archives = null; // clés des personnages archivés ; null si la liste n'a pas pu être lue
+const clePersonnage = (c) => `${c.realmSlug}/${c.id}`; // comme dans netlify/functions/_lib/personnages-store.mjs
+const estArchive = (c) => !!archives?.includes(clePersonnage(c));
+
+// Un personnage archivé n'est plus proposé sur la page « Mes inscriptions ».
+function boutonArchiver(c) {
+  const archive = estArchive(c);
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "btn secondaire petit archiver";
+  b.textContent = archive ? "Remettre" : "Archiver";
+  b.setAttribute("aria-label", `${b.textContent} ${c.name}`);
+  b.addEventListener("click", async () => {
+    b.disabled = true;
+    try {
+      ({ archives } = await api("/api/personnages-archives", { method: "PUT", body: { cle: clePersonnage(c), archive: !archive } }));
+      // La liste est redessinée : le focus va au personnage qui prend sa place.
+      const section = comptes.findIndex((x) => x.section.contains(b));
+      const rang = section < 0 ? -1 : [...comptes[section].section.querySelectorAll(".archiver")].indexOf(b);
+      afficherPersonnages({ characters: personnagesLus });
+      const boutons = comptes[section]?.section.querySelectorAll(".archiver") || [];
+      (boutons[rang] || boutons[rang - 1])?.focus({ preventScroll: true });
+      afficher("succes", archive ? `${c.name} est de nouveau proposé aux inscriptions.` : `${c.name} est archivé : il n'est plus proposé aux inscriptions.`);
+    } catch (err) {
+      erreur(err.message);
+      b.disabled = false;
+    }
+  });
+  return b;
+}
 
 function sectionCompte(titre, personnages) {
   const section = document.createElement("section");
@@ -116,10 +147,14 @@ function sectionCompte(titre, personnages) {
   h2.textContent = titre;
   const liste = document.createElement("ul");
   liste.className = "elements";
-  liste.append(...personnages.map((c) => ligne(c, [
-    `Niveau ${c.level}`, [c.class, c.spec].filter(Boolean).join(" "), c.itemLevel && `ilvl ${c.itemLevel}`,
-    c.realm, c.guild && `<${c.guild}>`,
-  ])));
+  liste.append(...personnages.map((c) => {
+    const li = ligne(c, [
+      `Niveau ${c.level}`, [c.class, c.spec].filter(Boolean).join(" "), c.itemLevel && `ilvl ${c.itemLevel}`,
+      c.realm, c.guild && `<${c.guild}>`,
+    ]);
+    if (archives) li.append(boutonArchiver(c));
+    return li;
+  }));
   section.append(h2, liste);
   return section;
 }
@@ -130,16 +165,23 @@ function choisirCompte() {
 }
 
 function afficherPersonnages({ characters }) {
+  personnagesLus = characters;
   // Données lues avant que le site ne garde le compte de chaque personnage : pas de sous-menu possible.
   const ancien = characters.some((c) => c.accountId === undefined);
   const ids = [...new Set(characters.map((c) => c.accountId))].sort((a, b) => a - b);
   comptes = ancien
-    ? [{ ancre: "", section: sectionCompte("Clique sur « Actualiser » pour trier par compte", characters) }]
+    ? [{ ancre: "", section: sectionCompte("Clique sur « Actualiser » pour trier par compte", characters.filter((c) => !estArchive(c))) }]
     : ids.map((id, i) => {
-      const siens = characters.filter((c) => c.accountId === id);
+      const siens = characters.filter((c) => c.accountId === id && !estArchive(c));
       const titre = `Compte WoW ${i + 1} (${siens.length})`;
       return { ancre: `#compte-${i + 1}`, titre, section: sectionCompte(titre, siens) };
     });
+  const ranges = characters.filter(estArchive);
+  if (ranges.length) {
+    const titre = `Archivés (${ranges.length})`;
+    comptes.push({ ancre: ARCHIVES, titre, section: sectionCompte(titre, ranges) });
+    comptes.at(-1).section.classList.add("archives");
+  }
   $("comptes").replaceChildren(...comptes.map((c) => c.section));
   $("comptes").hidden = false;
 
@@ -304,7 +346,10 @@ document.addEventListener("battlenet", async ({ detail: { account } }) => {
   $("page-wow").hidden = false;
   if (account) {
     $("maj").textContent = `Mis à jour le ${date(account.updatedAt)}`;
-    if (page.type === "characters") afficherPersonnages(account);
+    if (page.type === "characters") {
+      ({ archives } = await api("/api/personnages-archives").catch(() => ({ archives: null })));
+      afficherPersonnages(account);
+    }
     else if (account.counts[page.type] === null) $("indisponible").hidden = false;
     else await afficherCollection().catch((err) => erreur(err.message));
   }
