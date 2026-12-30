@@ -55,7 +55,8 @@ class FauxSite:
             return None
         self.recu.append(({c: evenement[c] for c in evenement.keys()}, inscrits))
         if evenement["a_envoyer"] or not self.definition:
-            self.definition = definition(evenement["titre"], evenement["debut"], evenement["etat"])
+            du_bot = {c: evenement[c] for c in ("titre", "debut", "etat")}
+            self.definition = {**(self.definition or definition()), **du_bot}
         return self.definition
 
     async def lire(self, serveur_id, message_id):
@@ -64,7 +65,7 @@ class FauxSite:
 
 def definition(titre="Raid du site", debut=None, etat="ouvert"):
     return {"serveur": "1", "salon": "2", "message": "50", "createur": "3", "titre": titre, "description": "",
-            "debut": debut or int(time.time()) + 3600, "etat": etat}
+            "debut": debut or int(time.time()) + 3600, "etat": etat, "places": None, "image": None}
 
 
 @pytest.fixture
@@ -220,8 +221,82 @@ def test_base_de_la_premiere_version_gardee(tmp_path):
     ancienne.close()
     base = Base(tmp_path / "bot.db")
     assert base.en_attente() == [1] and base.par_message(50)["a_envoyer"] == 1
-    assert base.inscrits(1)[PRESENT] == [(7, "")]
+    assert base.inscrits(1)[PRESENT] == [(7, "")] and base.evenement(1)["places"] is None
+    base.basculer(1, 8, PRESENT, "Huit")
+    assert [i for i, _ in base.inscrits(1)[PRESENT]] == [7, 8]
     Base(tmp_path / "bot.db")
+
+
+def presents(client):
+    return [i for i, _ in client.base.inscrits(client.base.par_message(50)["id"])[PRESENT]]
+
+
+def test_maximum_et_liste_d_attente(client):
+    evenement(client)
+    client.site.definition = {**definition(), "places": 2}
+
+    async def scenario():
+        for i in (1, 2):
+            assert not (await cliquer(client, i, PRESENT)).followup.send.await_count
+        interaction = await cliquer(client, 3, PRESENT)
+        assert "liste d'attente, à la place 1" in interaction.followup.send.await_args.args[0]
+        champs = affiche(client).fields
+        assert champs[1].name == "✅ Présent (2/2)" and champs[1].value == "1️⃣ <@1>\n2️⃣ <@2>"
+        assert champs[2].name == "⏳ Liste d'attente (1)" and champs[2].value == "1️⃣ <@3>"
+        await cliquer(client, 1, ABSENT)
+        champs = affiche(client).fields
+        assert champs[1].value == "1️⃣ <@2>\n2️⃣ <@3>" and "attente" not in champs[2].name
+        await cliquer(client, 1, PRESENT)  # revient à la fin, sans reprendre sa place
+    asyncio.run(scenario())
+    assert presents(client) == [2, 3, 1]
+
+
+def test_classement_du_site(client):
+    numero = evenement(client)
+
+    async def scenario():
+        for i in (1, 2, 3):
+            await cliquer(client, i, PRESENT)
+        # 9 est parti entre-temps, 3 est arrivé pendant que l'admin classait.
+        client.site.definition = {**client.site.definition, "ordre": {"numero": 10, "ids": ["9", "2", "1"]}}
+        await client.synchroniser(numero)
+        assert presents(client) == [2, 1, 3]
+        # Appliqué une seule fois : celui qui part et revient est à la suite.
+        await cliquer(client, 2, PRESENT)
+        await cliquer(client, 2, PRESENT)
+        assert presents(client) == [1, 3, 2]
+    asyncio.run(scenario())
+
+
+def test_retour_en_arriere_du_site_repris(client):
+    evenement(client)
+
+    async def scenario():
+        await cliquer(client, 1, PRESENT)
+        await cliquer(client, 2, PRESENT)
+        avant = affiche(client)
+        for n, ids in ((1, ["2", "1"]), (2, ["1", "2"])):
+            client.site.definition = {**client.site.definition, "ordre": {"numero": n, "ids": ids}}
+            embed = avant if n == 2 else module.discord.Embed(title="autre")
+            await client.on_raw_message_edit(SimpleNamespace(message_id=50, message=SimpleNamespace(embeds=[embed])))
+            assert presents(client) == [int(i) for i in ids]
+        assert affiche(client).fields[1].value == avant.fields[1].value
+    asyncio.run(scenario())
+
+
+def test_reglages_du_site_gardes_malgre_un_changement_dans_discord(client):
+    numero = evenement(client)
+    client.site.definition = {**definition(), "places": 5, "image": "https://site.test/i.jpg"}
+    client.base.marquer(numero, 1, 1)
+    client.base.importer(client.site.definition)
+    e = client.base.evenement(numero)
+    assert (e["titre"], e["places"], e["image"]) == ("Raid", 5, "https://site.test/i.jpg")
+
+
+def test_message_le_plus_long_accepte_par_discord():
+    e = {**definition("T" * 200, etat="annule"), "description": "d" * 2000, "places": 100, "image": "https://site.test/i"}
+    embed = module.fabriquer_embed(e, {s: [(10**19 + i, "") for i in range(999)] for s in module.REPONSES})
+    assert len(embed) <= 6000 and all(len(c.value) <= 1024 for c in embed.fields)
 
 
 def test_grande_liste_tient_dans_un_champ():
@@ -243,10 +318,10 @@ def test_permissions_identiques_au_site():
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node absent")
 @pytest.mark.parametrize("etat", ["ouvert", "annule"])
-@pytest.mark.parametrize("nombre", [0, 2, 200])
-def test_message_identique_au_site(etat, nombre):
+@pytest.mark.parametrize("nombre, places", [(0, None), (2, None), (200, None), (0, 5), (12, 11), (200, 100)])
+def test_message_identique_au_site(etat, nombre, places):
     membres = [10**18 + i for i in range(nombre)]
-    e = definition(etat=etat)
+    e = {**definition(etat=etat), "places": places, "image": "https://site.test/i.jpg" if places else None}
     code = """
       const { messageEvenement } = await import(process.argv[1]);
       const { e, present } = JSON.parse(process.argv[2]);

@@ -270,3 +270,26 @@ a.hf-barre:hover { border-color: #5865f2; }
 .dialogue-evenement { box-sizing: border-box; width: min(34rem, calc(100% - 2rem)); }
 #bloc-passes summary { cursor: pointer; font-weight: 600; }
 #vue .titre-section { flex-wrap: wrap; }
+
+/* Page d'un évènement */
+.gestion { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 2rem; margin-top: 1rem; }
+.reglages { display: grid; gap: 2rem; align-content: start; }
+@media (max-width: 800px) { .gestion { grid-template-columns: minmax(0, 1fr); } }
+.gestion .formulaire { margin-top: .75rem; }
+#vue h1 { overflow-wrap: anywhere; }
+.actions-evenement { display: flex; flex-wrap: wrap; gap: .5rem; }
+.ordre { list-style: none; margin: .75rem 0 1.5rem; padding: 0; display: grid; gap: .4rem; }
+.inscrit { display: flex; align-items: center; gap: .6rem; padding: .4rem .6rem; border: 1px solid var(--bord); border-radius: 8px; }
+.inscrit[draggable="true"] { cursor: grab; }
+.inscrit .rang { flex-shrink: 0; min-width: 1.7rem; padding: .2rem 0; border-radius: 6px; background: #5865f2; color: #fff; font-weight: 700; text-align: center; }
+.inscrit .nom { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.inscrit button { width: 2.2rem; height: 2.2rem; border: 0; border-radius: 6px; background: #80848e33; color: inherit; font: inherit; cursor: pointer; }
+.inscrit button:disabled { opacity: .35; cursor: default; }
+.inscrit.glisse { opacity: .5; }
+.inscrit.cible { outline: 2px solid #5865f2; }
+.en-attente .rang { background: #4e5058; }
+.premier-en-attente { margin-top: 2rem; position: relative; }
+.premier-en-attente::before { content: "Liste d'attente"; position: absolute; left: 0; top: -1.6rem; font-size: .9rem; font-weight: 600; }
+.image-evenement { display: block; max-width: 100%; max-height: 20rem; margin: .75rem 0; border-radius: 8px; }
+#sans-image { margin: .5rem 0 .75rem; }
+.choisir-image:focus-within { outline: 2px solid #5865f2; outline-offset: 2px; }

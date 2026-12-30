@@ -1,16 +1,18 @@
 import { estId, estLeBot, MAX } from "./_lib/evenements.mjs";
-import { getEvenement, listEvenements, saveEvenement, saveInscrits, VIDE } from "./_lib/evenements-store.mjs";
+import { getEvenement, listEvenements, saveEvenement, saveInscrits, saveVersionBot, VIDE } from "./_lib/evenements-store.mjs";
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
 // Réservé au bot du NAS (voir estLeBot).
 // GET /api/bot/evenements                     évènements ouverts, lus au démarrage du bot
 // GET /api/bot/evenements/:serveur/:message   { evenement }
-// PUT /api/bot/evenements/:serveur/:message   { evenement, prioritaire, inscrits } enregistre les inscrits, et renvoie
+// PUT /api/bot/evenements/:serveur/:message   { evenement, prioritaire, inscrits, ordre } enregistre les inscrits, et renvoie
 //     l'évènement du site. Celui du bot ne le remplace que s'il est prioritaire (changé dans Discord) ou inconnu ici.
+//     Le maximum, l'image et le classement ne viennent que du site : le bot ne les change jamais.
 export default async (req, context) => {
   if (!estLeBot(req)) return json({ error: "bot_inconnu" }, 401);
   const { serveur, message } = context.params || {};
+  await saveVersionBot(Number(req.headers.get("x-bot-version")) || 1);
 
   if (!serveur) {
     if (req.method !== "GET") return json({ error: "methode" }, 405);
@@ -28,6 +30,8 @@ export default async (req, context) => {
     inscrits[statut] = (Array.isArray(body.inscrits?.[statut]) ? body.inscrits[statut] : [])
       .filter((m) => estId(m?.id)).map(({ id, nom }) => ({ id, nom: String(nom || "").slice(0, 100) }));
   }
+
+  inscrits.ordre = Number(body.ordre) || 0; // dernier classement du site que le bot a appliqué
 
   if (!evenement || body.prioritaire) {
     const { salon, createur, titre, description, debut, etat } = body.evenement || {};

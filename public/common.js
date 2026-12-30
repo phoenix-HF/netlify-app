@@ -31,6 +31,10 @@ const messages = {
   evenement_date: "Choisis une date et une heure.",
   evenement_passe: "Cette date est déjà passée.",
   evenement_salon: "Le bot ne peut pas publier dans ce salon. Choisis-en un autre.",
+  evenement_places: "Le maximum doit être un nombre entre 1 et 500. Laisse vide pour ne pas limiter.",
+  evenement_ordre: "Cet ordre n'est pas valable. Recharge la page.",
+  image_invalide: "Ce fichier n'est pas une image que Discord sait afficher (JPEG, PNG, GIF ou WebP).",
+  image_trop_lourde: "Cette image dépasse 4 Mo.",
   evenement_ferme: "Cet évènement est déjà commencé ou annulé.",
   evenement_introuvable: "Cet évènement n'existe pas.",
   evenement_supprime: "Le message a été supprimé dans Discord : l'évènement est annulé.",
@@ -53,7 +57,7 @@ const messages = {
   battlenet_profil: "Impossible de lire ton compte Battle.net. Réessaie.",
   battlenet_wow: "Impossible de lire tes données World of Warcraft. Réessaie.",
 };
-const succes = { webhook_ajoute: "Salon connecté.", battlenet_relie: "Compte Battle.net relié." };
+const succes = { webhook_ajoute: "Salon connecté.", battlenet_relie: "Compte Battle.net relié.", evenement_publie: "Évènement publié dans Discord." };
 
 // Notification en bas à droite, qui disparaît seule (les erreurs restent un peu plus longtemps).
 // Le délai est suspendu tant que la souris ou le focus est dessus.
@@ -90,8 +94,9 @@ export async function api(path, { method = "GET", body } = {}) {
   const res = await fetch(path, {
     method,
     credentials: "same-origin",
-    headers: body ? { "Content-Type": "application/json" } : {},
-    body: body ? JSON.stringify(body) : undefined,
+    // Un fichier part tel quel, avec son propre type.
+    headers: body && !(body instanceof Blob) ? { "Content-Type": "application/json" } : {},
+    body: body && !(body instanceof Blob) ? JSON.stringify(body) : body,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error || `http_${res.status}`), { status: res.status });

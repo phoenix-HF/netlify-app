@@ -49,6 +49,11 @@
   to = "/evenements.html"
   status = 200
 
+[[redirects]]
+  from = "/evenements/:message"
+  to = "/evenement.html"
+  status = 200
+
 # Une fiche par élément : /montures/6. Elles partagent fiche.html.
 [[redirects]]
   from = "/mascottes/:id"

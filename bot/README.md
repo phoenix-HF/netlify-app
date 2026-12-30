@@ -1,6 +1,6 @@
 # Bot Discord des évènements
 
-Le bot publie un évènement et tient la liste des inscrits. On répond avec un bouton (présent, peut-être, absent) : chaque personne n'a qu'une réponse, la dernière compte. Choisir deux fois la même réponse la retire. Les inscriptions se ferment à l'heure de début.
+Le bot publie un évènement et tient la liste des inscrits. On répond avec un bouton (présent, peut-être, absent) : chaque personne n'a qu'une réponse, la dernière compte. Choisir deux fois la même réponse la retire. Les présents sont numérotés dans l'ordre d'inscription ; changer de réponse puis revenir met à la fin. Les inscriptions se ferment à l'heure de début.
 
 | Commande | Effet |
 |---|---|
@@ -10,7 +10,7 @@ Le bot publie un évènement et tient la liste des inscrits. On répond avec un 
 
 Ces commandes sont réservées aux membres qui ont la permission Discord « Gérer les évènements ». Pour changer cela : **Paramètres du serveur > Intégrations**.
 
-Les évènements se créent aussi sur la page **Évènements** du site. Les deux restent à jour l'un avec l'autre.
+Les évènements se créent aussi sur la page **Évènements** du site. Les deux restent à jour l'un avec l'autre. Le nombre maximum d'inscrits, l'ordre des inscrits et l'image se règlent seulement sur le site. Au-delà du maximum, le bot met les personnes en liste d'attente.
 
 ## Lien avec le site
 

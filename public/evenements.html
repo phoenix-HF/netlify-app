@@ -30,6 +30,7 @@
         <span></span>
         <a id="inviter-bot" class="btn discord petit" target="_blank" rel="noopener" hidden>Inviter le bot</a>
       </p>
+      <p id="bot-ancien" class="info petit" hidden></p>
       <h2>À venir</h2>
       <p id="aucun" class="muted" hidden>Aucun évènement à venir.</p>
       <ul id="a-venir" class="evenements"></ul>
@@ -42,16 +43,18 @@
 
   <dialog id="dialogue-evenement" class="dialogue dialogue-evenement" aria-labelledby="dialogue-titre">
     <form method="dialog" class="dialogue-entete">
-      <h2 id="dialogue-titre"></h2>
+      <h2 id="dialogue-titre">Créer un évènement</h2>
       <button class="fermer" aria-label="Fermer">×</button>
     </form>
     <form id="formulaire" class="formulaire">
       <label>Titre <input name="titre" maxlength="200" required></label>
       <label>Date et heure <input name="debut" type="datetime-local" required></label>
+      <label>Nombre maximum d'inscrits <input name="places" type="number" min="1" max="500" step="1" placeholder="Sans limite"></label>
       <label>Description <textarea name="description" rows="5" maxlength="2000" placeholder="Détails, point de rendez-vous…"></textarea></label>
-      <label id="champ-salon">Salon Discord <select name="salon"></select></label>
+      <label>Salon Discord <select name="salon"></select></label>
       <p id="formulaire-erreur" class="erreur partage-etat" role="alert"></p>
-      <div><button class="btn discord" type="submit"></button></div>
+      <div><button class="btn discord" type="submit">Publier dans Discord</button></div>
+      <p class="muted petit">Tu pourras ajouter une image juste après.</p>
     </form>
   </dialog>
 
@@ -71,9 +74,8 @@
       <p class="description"></p>
       <dl class="reponses"></dl>
       <div class="actions">
+        <a class="btn discord petit gerer"></a>
         <a class="btn secondaire petit voir" target="_blank" rel="noopener">Voir dans Discord</a>
-        <button class="btn secondaire petit modifier" type="button">Modifier</button>
-        <button class="btn danger petit annuler" type="button">Annuler l'évènement</button>
       </div>
     </li>
   </template>
