@@ -1,0 +1,55 @@
+# Teste le bot Discord, puis publie ses fichiers dans la version « bot » du dépôt.
+# Le NAS vient les chercher chaque nuit avec bot/mise-a-jour.sh.
+name: Bot Discord
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: &fichiers
+      - bot/**
+      - netlify/functions/invite-bot.mjs
+      - netlify/functions/_lib/evenements.mjs
+      - .github/workflows/bot.yml
+  push:
+    branches: [main]
+    paths: *fichiers
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bot-${{ github.ref }}
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install -r bot/requirements.txt pytest
+      - run: python -m pytest
+        working-directory: bot
+      - name: Construire et démarrer l'image
+        run: |
+          docker build -t essai bot
+          docker run --rm essai python -c "import bot"
+
+  publier:
+    needs: tests
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: git archive --format=tar.gz -o bot-phoenix.tar.gz HEAD:bot -- ':!tests' ':!data'
+      - run: |
+          gh release view bot > /dev/null 2>&1 || gh release create bot --latest=false --title "Bot Discord" \
+            --notes "Dernière version du bot, récupérée chaque nuit par le NAS. Voir bot/README.md."
+          gh release upload bot bot-phoenix.tar.gz --clobber
