@@ -10,8 +10,9 @@ export default async (req) => {
   if (!user) return new Response(null, { status: 302, headers: { Location: "/api/auth/login?suite=battlenet" } });
   if (!isConfigured()) return new Response(null, { status: 302, headers: { Location: "/?erreur=battlenet_config" } });
 
-  // Le state porte l'ID Discord : le retour doit se faire avec le même utilisateur.
-  const state = `${user.id}_${crypto.randomBytes(16).toString("hex")}`;
+  // Le state porte l'ID Discord : le retour doit se faire avec le même utilisateur. Avec ?suite=inscriptions, il revient sur cette page.
+  const suite = new URL(req.url).searchParams.get("suite") === "inscriptions" ? "_inscriptions" : "";
+  const state = `${user.id}_${crypto.randomBytes(16).toString("hex")}${suite}`;
   return new Response(null, {
     status: 302,
     headers: {

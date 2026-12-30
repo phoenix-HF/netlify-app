@@ -4,11 +4,12 @@ import { gereInscrits } from "./_lib/droits.mjs";
 import { estId, finDe } from "./_lib/evenements.mjs";
 import { getEvenement } from "./_lib/evenements-store.mjs";
 import { getPartie, PARTIES, savePartie } from "./_lib/organisation-store.mjs";
+import { personnagesChoisis } from "./_lib/personnages-store.mjs";
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
 // Groupes, notes et feedback d'un évènement. Ouvert à ceux qui gèrent les évènements, et aux organisateurs pour les leurs ; personne d'autre ne les voit.
-// GET /api/organisation/:serveur/:message           { groupes, notes, feedback }, voir organisation-store.mjs
+// GET /api/organisation/:serveur/:message           { groupes, notes, feedback }, voir organisation-store.mjs, et { personnages } choisis par les inscrits, voir personnages-store.mjs
 // PUT /api/organisation/:serveur/:message/groupes   { groupes: [{ taille, membres, chef }], version }
 // PUT /api/organisation/:serveur/:message/notes     { texte, version } ; pareil pour /feedback, une fois l'évènement fini
 //   version : celle qui a été lue. Renvoie la partie enregistrée, ou « organisation_change » si quelqu'un d'autre l'a changée depuis.
@@ -41,8 +42,8 @@ export default async (req, context) => {
   if (!e || !(await gereInscrits(user, e))) return json({ error: "evenement_introuvable" }, 404);
 
   if (req.method === "GET" && !partie) {
-    const lues = await Promise.all(PARTIES.map((p) => getPartie(e, p)));
-    return json(Object.fromEntries(PARTIES.map((p, i) => [p, lues[i]])));
+    const [personnages, ...lues] = await Promise.all([personnagesChoisis(e), ...PARTIES.map((p) => getPartie(e, p))]);
+    return json({ ...Object.fromEntries(PARTIES.map((p, i) => [p, lues[i]])), personnages });
   }
   if (req.method !== "PUT" || !PARTIES.includes(partie)) return json({ error: "methode" }, 405);
   // Un autre site ne peut pas envoyer de JSON sans pré-vérification CORS.

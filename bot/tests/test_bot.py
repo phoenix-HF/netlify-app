@@ -532,6 +532,7 @@ def test_compte_cree_et_battlenet_propose_une_fois(client):
     assert client.site.comptes == {1: "Joueur 1", 2: "Joueur 2", 3: "Joueur 3"}
     assert [membre for membre, texte in client.mp if "Battle.net" in texte] == [1, 2]
     assert "Tu es inscrit" in client.mp[1][1]  # dans le même message que la confirmation
+    assert "https://site.test/inscriptions#" in client.mp[1][1]  # pour dire avec quel personnage il vient
 
 
 def test_bouton_battlenet_si_mp_bloques(client):

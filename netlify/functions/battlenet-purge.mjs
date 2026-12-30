@@ -3,16 +3,18 @@ import { purgeRappels } from "./_lib/rappels-store.mjs";
 import { purgeComptes } from "./_lib/comptes-store.mjs";
 import { purgeRolesMembres } from "./_lib/droits.mjs";
 import { purgeGuilds } from "./_lib/membres-store.mjs";
+import { purgeChoix } from "./_lib/personnages-store.mjs";
 import { purgePartages } from "./_lib/partage-store.mjs";
 
 // Chaque jour : efface les comptes non actualisés depuis 29 jours (règle Blizzard : 30 jours max),
-// puis les listes de serveurs, les rappels, les heures de partage et les rôles des membres devenues inutiles, et les comptes inutilisés depuis un an.
+// puis les listes de serveurs, les rappels, les heures de partage et les rôles des membres devenues inutiles, les comptes inutilisés depuis un an, et les personnages choisis pour des évènements finis depuis un mois.
 export default async () => {
   console.log("Comptes Battle.net expirés effacés :", await purgeExpiredAccounts());
   const relies = new Set(await listAccountIds());
   console.log("Listes de serveurs effacées :", await purgeGuilds(relies));
   await purgeRappels(relies);
   console.log("Comptes du site effacés :", await purgeComptes());
+  console.log("Personnages d'anciens évènements effacés :", await purgeChoix());
   await purgePartages();
   await purgeRolesMembres();
 };

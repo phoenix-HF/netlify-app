@@ -49,6 +49,10 @@ export function nettoyer(personnages) {
   };
 }
 
+// Une classe à partir du nom que donne Blizzard.
+const simple = (nom) => String(nom || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+export const classeParNom = (nom) => fiche.classes.find((c) => simple(c.nom) === simple(nom)) || null;
+
 const demandeRole = (questions) => questions.includes("role") || questions.includes("specialisation");
 const specialisations = (p) => parId(CLASSES.get(p.classe)?.specialisations || []);
 
@@ -81,7 +85,7 @@ const iconeDe = (p) => (specialisations(p).get(p.specialisation) || CLASSES.get(
 
 
 // « 🛡️ Paladin Protection, Horde ». sauf : « role » ou « faction », déjà dit par le titre d'une colonne.
-function decrire(p, sauf) {
+export function decrire(p, sauf) {
   const classe = CLASSES.get(p.classe);
   const role = sauf === "role" ? null : ROLES.get(p.role);
   const faction = sauf === "faction" ? null : FACTIONS.get(p.faction);

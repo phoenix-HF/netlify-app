@@ -3,6 +3,7 @@
 import { $, afficher, api, erreur, texteErreur } from "/common.js";
 import { estBrouillon, images, nomMembre, quand } from "/evenements-commun.js";
 import { avec } from "/panneau-images.js";
+import { ouvrirMacros } from "/fenetre-macros.js";
 
 const TAILLES = [5, 10, 15, 20, 40];
 const element = (nom, proprietes = {}, ...enfants) => {
@@ -34,6 +35,7 @@ function installerGroupes(panneau, adresse) {
         <div class="ajout-groupe" role="group" aria-label="Ajouter un groupe">
           <strong>Ajouter un groupe de</strong>
           ${TAILLES.map((t) => `<button class="btn secondaire petit" type="button" data-taille="${t}">${t}</button>`).join("")}
+          <button id="macros-tous" class="btn discord petit" type="button">Macros d'invitation pour tous</button>
           <span id="groupes-etat" class="muted petit" role="status"></span>
           <button id="groupes-reessayer" class="btn secondaire petit" type="button" hidden>Réessayer</button>
         </div>
@@ -42,6 +44,7 @@ function installerGroupes(panneau, adresse) {
       </div>
     </div>`;
   let places = [];
+  let personnages = {}; // { clé de place: { nom, royaume, icone… } }, choisis par les inscrits
   let groupes = null; // null tant qu'ils ne sont pas lus
   let version = null;
   let choisis = new Set();
@@ -119,12 +122,23 @@ function installerGroupes(panneau, adresse) {
     for (const b of panneau.querySelectorAll(".placer-ici")) b.hidden = !choisis.size;
   }
 
+  // Sous le pseudo Discord, le personnage choisi par l'inscrit sur la page « Mes inscriptions ».
+  function nomEnJeu(perso, dejaLa) {
+    const ligne = element("span", { className: "en-jeu muted petit" });
+    if (perso) ligne.append(...images([perso.icone].filter((i) => i && !dejaLa.includes(i)), perso.classe || ""), `${perso.nom} – ${perso.royaume}`);
+    else ligne.textContent = "Personnage pas choisi";
+    return ligne;
+  }
+  const pourMacros = (siennes) => siennes.map((p) => ({ ...p, perso: personnages[p.cle] || null }));
+  $("macros-tous").addEventListener("click", () => ouvrirMacros("Macros d'invitation", pourMacros(places)));
+
   function etiquette(p) {
     // Pas un <button> : Firefox ne le laisse pas glisser.
     const b = element("div", { className: "place", tabIndex: 0, draggable: true, title: p.texte });
     b.setAttribute("role", "button");
     b.dataset.cle = p.cle;
     b.append(element("span", { className: "rang", textContent: p.numero }), element("span", { className: "personnage" }, p.role && `${p.role} `, ...images(p.icones, p.texte), p.nom));
+    b.querySelector(".personnage").append(nomEnJeu(personnages[p.cle], p.icones));
     if (p.suite) b.append(element("span", { className: "muted petit", textContent: p.suite }));
     b.addEventListener("click", () => choisir(p.cle));
     b.addEventListener("keydown", (e) => {
@@ -208,6 +222,12 @@ function installerGroupes(panneau, adresse) {
     zone.setAttribute("aria-labelledby", `groupe-${i}`);
     if (!siens.length) zone.append(element("p", { className: "muted petit", textContent: "Glisse des noms ici." }));
     if (siens.length < taille) zone.append(boutonPlacer("Placer ici", i));
+    if (siens.length) {
+      const macros = element("button", { className: "btn secondaire petit", type: "button", textContent: "Macros d'invitation" });
+      macros.setAttribute("aria-label", `Macros d'invitation du groupe ${i + 1}`);
+      macros.addEventListener("click", () => ouvrirMacros(`Macros du groupe ${i + 1}`, pourMacros(siens), chef));
+      zone.append(element("div", { className: "groupe-macros" }, macros));
+    }
     accepter(zone, i);
     return zone;
   }
@@ -226,6 +246,7 @@ function installerGroupes(panneau, adresse) {
     if (!restants.length) contenu.push(element("p", { className: "muted petit", textContent: places.length ? "Tout le monde est dans un groupe." : "Personne n'est inscrit pour le moment." }));
     if (pris.size) contenu.push(boutonPlacer("Remettre ici", null));
     $("a-placer").replaceChildren(...contenu);
+    $("macros-tous").disabled = !places.length;
     $("aucun-groupe").hidden = visibles.length > 0;
     $("groupes").replaceChildren(...visibles.map(carteGroupe));
     montrerChoix();
@@ -250,6 +271,10 @@ function installerGroupes(panneau, adresse) {
     montrer(e) {
       places = placesDe(e);
       if (!glisses.length) afficherGroupes(); // redessiner couperait le glisser-déposer
+    },
+    recevoirPersonnages(lus) {
+      personnages = lus || {};
+      if (!glisses.length) afficherGroupes();
     },
     recevoir: (lus) => { if (!envoi && !change && !glisses.length) recevoir(lus); },
     enAttente: () => envoi || change,
@@ -349,6 +374,7 @@ export function installerOrganisation(adresse) {
     async charger() {
       try {
         const lus = await api(adresse);
+        groupes.recevoirPersonnages(lus.personnages);
         groupes.recevoir(lus.groupes);
         notes.recevoir(lus.notes);
         feedback.recevoir(lus.feedback);
