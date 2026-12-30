@@ -29,7 +29,8 @@
           <h1 id="titre"></h1>
           <p id="quand" class="muted"></p>
         </div>
-        <div class="actions-evenement">
+        <label id="choix-modele" class="choix-modele petit" hidden>Partir d'un modèle <select></select></label>
+        <div id="actions" class="actions-evenement">
           <button id="publier" class="btn discord petit" type="button" hidden>Publier maintenant</button>
           <a id="voir" class="btn secondaire petit" target="_blank" rel="noopener">Voir dans Discord</a>
           <button id="envoyer-mp" class="btn secondaire petit" type="button">Envoyer un MP</button>
@@ -45,34 +46,42 @@
         <button role="tab" type="button" data-onglet="inscriptions">Inscriptions <span id="nombre-inscrits" class="compte"></span></button>
         <button role="tab" type="button" data-onglet="organisation">Organisation</button>
         <button role="tab" type="button" data-onglet="parametres">Paramètres</button>
+        <button role="tab" type="button" data-onglet="images">Images</button>
         <button role="tab" type="button" data-onglet="avance">Paramétrage avancé</button>
         <button role="tab" type="button" data-onglet="notes">Notes</button>
         <button role="tab" type="button" data-onglet="feedback">Feedback <span id="feedback-attendu" class="compte" hidden>À remplir</span></button>
       </div>
-      <section id="panneau-parametres" class="avec-images" hidden>
+      <section id="panneau-parametres" class="avec-apercu" hidden>
         <form id="formulaire" class="formulaire">
-          <label>Nombre maximum d'inscrits <input name="places" type="number" min="1" max="500" step="1" placeholder="Sans limite"></label>
           <label>Titre <input name="titre" maxlength="200" required></label>
           <p class="fuseau muted petit" hidden></p>
-          <label>Date et heure <input name="debut" type="datetime-local" required></label>
-          <label>Heure de fin <input name="fin" type="time" required></label>
+          <div>
+            <div class="ligne-horaire">
+              <label>Date <input name="jour" type="date" required></label>
+              <label>Début <input name="heure" type="time" required></label>
+              <label>Fin <input name="fin" type="time" required></label>
+            </div>
+            <p id="duree" class="muted petit" role="status"></p>
+          </div>
           <p id="aide-horaire" class="muted petit" hidden>Si tu changes la date ou une heure, les présents et la liste d'attente sont prévenus dans Discord.</p>
-          <label id="publication" hidden>Publier automatiquement le
-            <input name="publierLe" type="datetime-local" step="300">
-            <span class="muted petit">Laisse vide pour le publier toi-même.</span>
-          </label>
+          <label>Description <textarea name="description" class="description" rows="16" maxlength="2000" placeholder="Détails, point de rendez-vous…"></textarea></label>
+          <label>Nombre maximum d'inscrits <input name="places" type="number" min="1" max="500" step="1" placeholder="Sans limite"></label>
           <div id="organisateurs"></div>
-          <label>Description <textarea name="description" rows="5" maxlength="2000" placeholder="Détails, point de rendez-vous…"></textarea></label>
           <div>
             <label class="case"><input name="onglet" type="checkbox"> Afficher dans l'onglet « Évènements » de Discord</label>
             <p id="onglet-visible" class="muted petit" hidden>Il y est visible par tout le serveur. <a target="_blank" rel="noopener">Ouvrir dans Discord</a></p>
+            <p id="onglet-prive" class="muted petit" hidden>Le salon des évènements est privé : dans l'onglet, tout le serveur verra le titre, la date, la description et l'image.</p>
+            <p id="onglet-manque" class="info petit" hidden>
+              <span></span>
+              <a class="btn discord petit" target="_blank" rel="noopener">Donner la permission</a>
+            </p>
           </div>
           <p id="formulaire-erreur" class="erreur partage-etat" role="alert"></p>
           <div><button class="btn discord" type="submit">Enregistrer</button></div>
         </form>
-        <section aria-labelledby="titre-images">
-          <h2 id="titre-images">Images</h2>
-          <div id="images"></div>
+        <section class="apercu-cote" aria-labelledby="titre-apercu">
+          <h2 id="titre-apercu" class="petit">Aperçu dans Discord</h2>
+          <div id="apercu" class="apercu apercu-message"></div>
         </section>
         <p id="onglet-erreur" class="info petit" hidden>
           <span></span>
@@ -80,8 +89,19 @@
           <button id="onglet-reessayer" class="btn secondaire petit" type="button">Réessayer</button>
         </p>
       </section>
+      <section id="panneau-images" hidden>
+        <div id="images"></div>
+        <div id="images-plus-tard" class="info" hidden>
+          <span></span>
+          <button class="btn discord petit" type="submit" form="formulaire">Enregistrer</button>
+        </div>
+      </section>
       <section id="panneau-avance" hidden>
         <div class="formulaire">
+          <label id="publication" hidden>Publier automatiquement le
+            <input name="publierLe" type="datetime-local" step="300" form="formulaire">
+            <span class="muted petit">Laisse vide pour le publier toi-même, seul ou avec « Publier la semaine ».</span>
+          </label>
           <div id="avance"></div>
           <p id="avance-erreur" class="erreur partage-etat" role="alert"></p>
           <div><button class="btn discord" type="submit" form="formulaire">Enregistrer</button></div>

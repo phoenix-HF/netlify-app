@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { requireLogin } from "./_lib/admin.mjs";
 import { accesEvenements } from "./_lib/droits.mjs";
 import { estId, lireTextes } from "./_lib/evenements.mjs";
-import { effacerImages, recevoirImages, SANS_IMAGES } from "./_lib/images-evenement.mjs";
+import { changerImages, effacerImages, SANS_IMAGES } from "./_lib/images-evenement.mjs";
 import { envoiDuSite } from "./_lib/images.mjs";
 import { lireAvance } from "./_lib/questions.mjs";
 import { lireOrganisateurs } from "./_lib/organisateurs.mjs";
@@ -19,7 +19,7 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { "C
 // GET    /api/modeles/:serveur/:id         { modele }
 // PATCH  /api/modeles/:serveur/:id         les mêmes champs, tous
 // DELETE /api/modeles/:serveur/:id
-// PUT    /api/modeles/:serveur/:id/image   formulaire { image, couverture, carre, composition }, ou { carre } seul ; DELETE les retire
+// PUT    /api/modeles/:serveur/:id/image   formulaire { image, couverture, carre, composition } ; DELETE les retire. Comme pour un évènement, voir evenements.mjs
 const MAX_MODELES = 50;
 
 function lireModele(body) {
@@ -76,7 +76,7 @@ export default async (req, context) => {
 
   let { champs } = lu;
   if (pourImage) {
-    const recu = method === "PUT" ? await recevoirImages(req) : { champs: SANS_IMAGES };
+    const recu = await changerImages(req, ancien);
     if (recu.error) return json({ error: recu.error }, recu.status);
     champs = recu.champs;
   } else {

@@ -2,7 +2,7 @@
 import { $, afficher, api, erreur, gereEvenements, serveur, texteErreur, user } from "/common.js";
 import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { installerAvance } from "/parametrage-avance.js";
-import { adresseModeles, JOURS, momentHabituel, prochaineDate } from "/modeles-commun.js";
+import { adresseCreation, adresseModeles, JOURS, momentHabituel, prochaineDate } from "/modeles-commun.js";
 import { installerOnglets } from "/onglets.js";
 import { avec, installerImages } from "/panneau-images.js";
 
@@ -24,7 +24,7 @@ function montrer(m) {
   $("titre").textContent = m.titre;
   $("moment").textContent = momentHabituel(m);
   $("actions").hidden = false;
-  $("utiliser").href = `/evenements#utiliser-${m.id}`;
+  $("utiliser").href = adresseCreation({ modele: m.id });
   montrerImages(m);
   if (formulaireTouche) return;
   for (const champ of ["titre", "description", "places", "jour", "heure", "heureFin"]) formulaire[champ].value = m[champ] ?? "";
@@ -35,9 +35,9 @@ function montrer(m) {
 
 // Le jour et le titre écrits sur l'image sont un exemple, remplacé quand le modèle sert.
 const montrerImages = installerImages($("panneau-images"), {
-  aide: "Aucune image. Dans l'éditeur, le jour et le titre servent d'exemple : ils sont remplacés à chaque évènement créé avec ce modèle.",
+  aide: "Aucune image pour le moment. Dans l'éditeur, le jour et le titre servent d'exemple : ils sont remplacés à chaque évènement créé avec ce modèle.",
   sujet: () => ({ ...modele, debut: prochaineDate(modele) || Date.now() / 1000 }),
-  envoyer: (options, message) => envoyer("/image", options, message),
+  envoyer,
 });
 
 async function envoyer(chemin, options, message) {

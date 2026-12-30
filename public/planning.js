@@ -1,6 +1,7 @@
 // Image du planning de la semaine, dessinée dans la fenêtre « Publier la semaine » : une case par jour, remplie
 // avec les évènements puis modifiable. À 7 jours ou moins, la grande case porte un thème, sans jour.
 import { $, erreur } from "/common.js";
+import { compositionsDe } from "/compositions.js";
 import { chargerOutils, couperLignes, ouvrirChoix, policeCss } from "/editeur-image.js";
 import { murale } from "/fuseau.js";
 import { adresseImage, exporter } from "/images-commun.js";
@@ -163,7 +164,8 @@ const adresseDuLogo = () => plan.logo || (bibliotheque?.logo ? adresseImage("ico
 // L'image carrée. Un évènement d'avant elle prend le fond de son image, ou son image.
 const imageDe = ({ carre, image, composition }) => {
   if (carre) return new URL(carre).pathname;
-  if (composition?.fond?.image) return adresseImage("fonds", composition.fond.image);
+  const fond = compositionsDe(composition).image?.fond.image;
+  if (fond) return adresseImage("fonds", fond);
   return image ? new URL(image).pathname : null;
 };
 const duJour = (cle) => source.evenements.filter((e) => cleJour(murale(e.debut)) === cle);
