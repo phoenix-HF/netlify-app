@@ -35,6 +35,9 @@ const messages = {
   evenement_ordre: "Cet ordre n'est pas valable. Recharge la page.",
   image_invalide: "Ce fichier n'est pas une image que Discord sait afficher (JPEG, PNG, GIF ou WebP).",
   image_trop_lourde: "Cette image dépasse 4 Mo.",
+  image_introuvable: "Cette image n'est plus dans la bibliothèque.",
+  bibliotheque_pleine: "La bibliothèque est pleine (200 images). Supprimes-en avant d'en ajouter.",
+  bibliotheque_indisponible: "La bibliothèque d'images est indisponible pour le moment.",
   evenement_ferme: "Cet évènement est déjà commencé ou annulé.",
   evenement_introuvable: "Cet évènement n'existe pas.",
   evenement_supprime: "Le message a été supprimé dans Discord : l'évènement est annulé.",
@@ -94,9 +97,9 @@ export async function api(path, { method = "GET", body } = {}) {
   const res = await fetch(path, {
     method,
     credentials: "same-origin",
-    // Un fichier part tel quel, avec son propre type.
-    headers: body && !(body instanceof Blob) ? { "Content-Type": "application/json" } : {},
-    body: body && !(body instanceof Blob) ? JSON.stringify(body) : body,
+    // Un formulaire avec des fichiers part tel quel, avec son propre type.
+    headers: body && !(body instanceof FormData) ? { "Content-Type": "application/json" } : {},
+    body: body && !(body instanceof FormData) ? JSON.stringify(body) : body,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error || `http_${res.status}`), { status: res.status });

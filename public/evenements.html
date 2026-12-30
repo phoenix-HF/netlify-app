@@ -24,7 +24,10 @@
     <section id="vue" class="card" hidden>
       <div class="titre-section">
         <h1>Évènements</h1>
-        <button id="creer" class="btn discord petit" type="button" hidden>Créer un évènement</button>
+        <div class="actions-evenement">
+          <a class="btn secondaire petit" href="/bibliotheque">Bibliothèque d'images</a>
+          <button id="creer" class="btn discord petit" type="button" hidden>Créer un évènement</button>
+        </div>
       </div>
       <p id="etat-bot" class="info petit" hidden>
         <span></span>
@@ -54,7 +57,7 @@
       <label>Salon Discord <select name="salon"></select></label>
       <p id="formulaire-erreur" class="erreur partage-etat" role="alert"></p>
       <div><button class="btn discord" type="submit">Publier dans Discord</button></div>
-      <p class="muted petit">Tu pourras ajouter une image juste après.</p>
+      <p class="muted petit">Tu pourras créer son image juste après.</p>
     </form>
   </dialog>
 
