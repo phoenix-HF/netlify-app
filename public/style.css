@@ -259,7 +259,7 @@ a.hf-barre:hover { border-color: #5865f2; }
 #accueil .titre-section h2 { margin: 0; }
 .dialogue-derniers { box-sizing: border-box; width: min(44rem, calc(100% - 2rem)); }
 .derniers-choix { display: grid; gap: .5rem; margin: 1rem 0; padding: 0; border: 0; }
-#partages-joueurs, #droits-evenements, #salon-evenements, #salon-planning, #salon-anniversaires, #semaine-publiee { margin-top: 1rem; }
+#partages-joueurs, #droits-evenements, #salon-evenements, #salon-planning, #salon-anniversaires, #salon-santa, #semaine-publiee { margin-top: 1rem; }
 .derniers-apercu { display: block; width: min(100%, 27rem); margin: 0 auto; min-height: 4rem; box-sizing: border-box; padding: .5rem; border-radius: 8px; background: #313338; }
 @media (max-width: 800px) {
   .hf { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
@@ -641,3 +641,29 @@ li:has(> .couronne[aria-pressed="true"]) .place { border-color: #e0a72e; font-we
 .ligne-fin label { display: grid; gap: .3rem; font-size: .9rem; font-weight: 600; }
 .ligne-fin input { box-sizing: border-box; height: 2.4rem; padding: .4rem .5rem; border: 1px solid var(--bord); border-radius: 8px; background: var(--carte); color: inherit; font: inherit; font-weight: 400; }
 @media (max-width: 900px) { .suivi-sondage { grid-template-columns: minmax(0, 1fr); } }
+
+/* Secret Santa */
+
+.santa-regles { white-space: pre-line; overflow-wrap: anywhere; }
+.santa-regles:empty { display: none; }
+.santa-infos { display: flex; flex-wrap: wrap; gap: .75rem 2rem; margin: 1rem 0; }
+.santa-infos dt { color: #80848e; font-size: .85rem; }
+.santa-infos dd { margin: 0; font-weight: 600; }
+.santa-noms { list-style: none; display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0; padding: 0; }
+.santa-noms li { display: flex; align-items: center; gap: .4rem; min-height: 2rem; padding: .1rem .7rem; border-radius: 8px; background: #80848e26; overflow-wrap: anywhere; }
+.santa-noms button { border: 0; padding: .2rem .3rem; background: none; color: inherit; font: inherit; font-size: 1.1rem; line-height: 1; cursor: pointer; }
+.santa-offre { margin: 1rem 0; }
+#offre-nom { max-width: 40rem; box-sizing: border-box; padding: 1rem 1.25rem; border: 2px dashed #da373c; border-radius: 12px; }
+#offre-nom p { margin: 0; }
+#offre-nom .nom { margin: .2rem 0 .9rem; font-size: 1.6rem; font-weight: 700; overflow-wrap: anywhere; }
+#offre-nom h3 { margin: 0 0 .2rem; }
+#offre-nom .idees { white-space: pre-line; overflow-wrap: anywhere; }
+#participer { margin-top: 1rem; }
+#exclusions h3 { margin: 1rem 0 .2rem; font-size: 1rem; }
+.ligne-fin select { box-sizing: border-box; height: 2.4rem; max-width: 16rem; padding: .4rem .5rem; border: 1px solid var(--bord); border-radius: 8px; background: var(--carte); color: inherit; font: inherit; font-weight: 400; }
+.santa-actions { margin-top: 1rem; }
+#page .info, #tirage .info, #lire-tirage, #tirage-texte, #reglages .formulaire { margin-top: .75rem; }
+#page .titre-section { flex-wrap: wrap; }
+.santa-lignes { list-style: none; margin: .75rem 0 0; padding: 0; columns: 22rem; }
+.santa-lignes li { padding: .3rem 0; break-inside: avoid; overflow-wrap: anywhere; }
+#masques { margin-top: .75rem; }

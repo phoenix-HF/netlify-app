@@ -75,6 +75,16 @@
   status = 200
 
 [[redirects]]
+  from = "/secret-santa"
+  to = "/secret-santa.html"
+  status = 200
+
+[[redirects]]
+  from = "/secret-santa/:id"
+  to = "/secret-santa.html"
+  status = 200
+
+[[redirects]]
   from = "/bibliotheque"
   to = "/bibliotheque.html"
   status = 200

@@ -172,7 +172,8 @@ function editer(m, serveur, marquer) {
       creer("p", { className: "muted petit", textContent: "Une ligne dont une variable est vide n'est pas envoyée." }))] : []),
     creer("div", { className: "partage-actions" }, enregistrer, origine),
   ), creer("div", { className: "messages-apercu" }, creer("h4", { className: "petit", textContent: "Aperçu, avec des exemples" }), apercu,
-      ...(m.suite || m.bouton ? [creer("p", { className: "muted petit", textContent: `${m.bouton ? "Les mentions et le bouton sont ajoutés" : m.suite === "role" ? "La mention du rôle est ajoutée" : "Les mentions sont ajoutées"} par le bot.` })] : [])));
+      ...(m.ajout ? [creer("p", { className: "muted petit", textContent: "Le nom et le bouton sont ajoutés par le bot. Personne ne peut les changer ni les lire d'ici : le tirage reste secret." })]
+        : m.suite || m.bouton ? [creer("p", { className: "muted petit", textContent: `${m.bouton ? "Les mentions et le bouton sont ajoutés" : m.suite === "role" ? "La mention du rôle est ajoutée" : "Les mentions sont ajoutées"} par le bot.` })] : [])));
   remplir(m.actuel || m.origine);
   ouvert = { message: m, lire, depart: lire() };
   formulaire.hidden = false;
@@ -195,6 +196,7 @@ function dessiner(m, textes, image) {
     ...(image ? [creer("div", { className: "apercu-vide", textContent: "Image" })] : [])));
   } else {
     corps.push(texte(textes.texte));
+    if (m.ajout) corps.push(texte(`\u200b\n${m.ajout}`));
     if (m.suite) corps.push(creer("p", {}, ...SUITES[m.suite].flatMap((nom) => [creer("span", { className: "mention", textContent: nom }), " "])));
     if (m.bouton) corps.push(creer("div", { className: "apercu-boutons" }, creer("span", { className: "vert", textContent: m.bouton })));
     if (m.id === "partage_joueur") corps.push(creer("div", { className: "apercu-vide", textContent: "Image des hauts faits" }));

@@ -20,7 +20,12 @@
     "effacement": { "nom": "Date d'effacement", "exemple": "lundi 4 janvier 2027" },
     "hauts_faits": { "nom": "Un ou plusieurs hauts faits", "exemple": "ses derniers hauts faits" },
     "membre": { "nom": "Mention du membre", "exemple": "@Romain" },
-    "age": { "nom": "Âge, s'il a donné son année", "exemple": "30" }
+    "age": { "nom": "Âge, s'il a donné son année", "exemple": "30" },
+    "regles": { "nom": "Règles écrites à la création", "exemple": "Un cadeau en jeu ou fait main." },
+    "budget": { "nom": "Budget", "exemple": "5 000 po" },
+    "fin": { "nom": "Fin des inscriptions", "exemple": "mercredi 15 décembre 2027 à 20 h 00" },
+    "echange": { "nom": "Jour de l'échange", "exemple": "vendredi 24 décembre 2027" },
+    "participants": { "nom": "Nombre d'inscrits", "exemple": "12" }
   },
   "messages": [
     {
@@ -46,6 +51,24 @@
       "quand": "À 00 h 05 le jour de l'anniversaire d'un membre, dans le salon choisi dans l'onglet Canaux.",
       "variables": ["membre", "age"],
       "texte": "🎂 Joyeux anniversaire {membre} !\n🎉 {age} ans aujourd'hui, ça se fête."
+    },
+    {
+      "id": "secret_santa_annonce", "groupe": "salon", "nom": "Secret Santa : inscriptions", "bouton": "🎁 Participer",
+      "quand": "Quand un Secret Santa est créé. Le nombre d'inscrits se met à jour tout seul.",
+      "variables": ["titre", "regles", "budget", "fin", "echange", "participants"],
+      "texte": "🎅 **{titre}** : les inscriptions sont ouvertes !\n{regles}\n\n💰 Budget : {budget}\n📝 Inscriptions jusqu'au {fin}\n🎁 Échange des cadeaux : {echange}\n👥 Déjà inscrits : {participants}\n\n🤫 Le tirage restera secret, même pour les admins du serveur."
+    },
+    {
+      "id": "secret_santa_tirage", "groupe": "salon", "nom": "Secret Santa : tirage fait", "bouton": "🎁 Voir mon tirage",
+      "quand": "Remplace l'annonce une fois le tirage fait.",
+      "variables": ["titre", "regles", "budget", "fin", "echange", "participants"],
+      "texte": "🎅 Le tirage de **{titre}** est fait ! Chacun a reçu en privé le nom de la personne à gâter.\n{regles}\n\n💰 Budget : {budget}\n🎁 Échange des cadeaux : {echange}\n👥 Participants : {participants}"
+    },
+    {
+      "id": "secret_santa_annule", "groupe": "salon", "nom": "Secret Santa : annulé",
+      "quand": "Remplace l'annonce si le Secret Santa est annulé.",
+      "variables": ["titre"],
+      "texte": "🚫 **{titre}** est annulé."
     },
     {
       "id": "fil_role", "groupe": "fil", "nom": "Présentation du rôle", "suite": "role",
@@ -178,6 +201,18 @@
       "quand": "Ce qui entoure le message écrit à la main, depuis la page d'un évènement.",
       "variables": ["expediteur", "titre", "message", "date", "heure", "lien"], "requise": "message",
       "texte": "✉️ Message de **{expediteur}** au sujet de **{titre}** :\n{message}\n\n{date}\n{lien}"
+    },
+    {
+      "id": "mp_secret_santa", "groupe": "mp", "nom": "Secret Santa : ton tirage", "bouton": "🎅 Voir ses idées cadeaux", "ajout": "🎁 Tu offres un cadeau à **Alice** (@Alice).",
+      "quand": "À chaque participant, une fois le tirage fait.",
+      "variables": ["titre", "regles", "budget", "echange"],
+      "texte": "🎅 Le tirage de **{titre}** est fait !\n💰 Budget : {budget}\n🎁 Échange des cadeaux : {echange}\n🤫 Garde le secret !"
+    },
+    {
+      "id": "mp_secret_santa_change", "groupe": "mp", "nom": "Secret Santa : tirage changé", "bouton": "🎅 Voir ses idées cadeaux", "ajout": "🎁 Tu offres un cadeau à **Alice** (@Alice).",
+      "quand": "Quand quelqu'un quitte le Secret Santa après le tirage, à la personne qui devait lui offrir un cadeau.",
+      "variables": ["titre", "regles", "budget", "echange"],
+      "texte": "🎅 Changement pour **{titre}** : la personne que tu avais tirée ne participe plus. En voici une autre.\n💰 Budget : {budget}\n🎁 Échange des cadeaux : {echange}\n🤫 Garde le secret !"
     }
   ]
 }
