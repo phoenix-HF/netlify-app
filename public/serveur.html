@@ -45,6 +45,15 @@
         <ul id="liste" class="webhooks"></ul>
       </section>
 
+      <section id="salon-evenements" class="card" hidden>
+        <h2>Salon des évènements</h2>
+        <p class="muted petit">Tous les évènements de ce serveur sont publiés dans ce salon. Ceux qui sont déjà publiés restent où ils sont.</p>
+        <p id="salon-evenements-vide" class="muted" hidden>Le bot ne peut publier dans aucun salon. Vérifie qu'il est sur ce serveur et qu'il a « Voir le salon », « Envoyer des messages » et « Intégrer des liens », puis recharge la page.</p>
+        <div class="filtres">
+          <select id="choix-salon-evenements" aria-label="Salon des évènements"></select>
+        </div>
+      </section>
+
       <section id="droits-evenements" class="card" hidden>
         <h2>Qui gère les évènements</h2>
         <p class="muted petit">Les admins peuvent toujours. Coche les rôles Discord qui peuvent aussi créer et modifier les évènements, les modèles et la bibliothèque d'images. Ils n'ont pas accès au reste de cette page, ni aux évènements des salons qu'ils ne voient pas.</p>

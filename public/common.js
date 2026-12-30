@@ -38,7 +38,7 @@ const messages = {
   image_introuvable: "Cette image n'est plus dans la bibliothèque.",
   bibliotheque_pleine: "La bibliothèque est pleine (200 images). Supprimes-en avant d'en ajouter.",
   bibliotheque_indisponible: "La bibliothèque d'images est indisponible pour le moment.",
-  droits_reserves: "Seuls les admins du serveur peuvent choisir ces rôles.",
+  droits_reserves: "Seuls les admins du serveur peuvent changer ce réglage.",
   roles_indisponibles: "Discord ne répond pas, ou le bot n'est pas sur ce serveur. Réessaie dans un instant.",
   role_inconnu: "Un de ces rôles n'existe plus. Recharge la page.",
   organisateur_introuvable: "Un des organisateurs n'a pas été trouvé sur ce serveur Discord. Retire-le ou réessaie.",
