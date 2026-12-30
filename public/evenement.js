@@ -1,6 +1,7 @@
 // Page d'un évènement (/evenements/:message) : onglets Paramètres, Inscriptions et Images.
 import { $, afficher, api, erreur, estAdmin, serveur, texteErreur, user } from "/common.js";
 import { blocsReponses, BOT_ANCIEN, ferme, lienDiscord, lienOnglet, lienPermission, lireFormulaire, nomMembre, pourChamp, quand, repartir, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
+import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { compositionModele } from "/editeur-image.js";
 import { adresseModeles, copierImages } from "/modeles-commun.js";
 import { installerOnglets } from "/onglets.js";
@@ -8,6 +9,7 @@ import { avec, installerImages } from "/panneau-images.js";
 
 const adresse = `/api/evenements/${serveur?.id}/${location.pathname.split("/")[2]}`;
 const formulaire = $("formulaire");
+const organisateurs = installerOrganisateurs($("organisateurs"));
 let evenement;
 let presents = []; // l'ordre affiché, pas encore enregistré s'il diffère de celui de l'évènement
 let formulaireTouche = false;
@@ -107,6 +109,7 @@ function montrer(e, { garderOrdre = false } = {}) {
     formulaire.description.value = e.description;
     formulaire.places.value = e.places || "";
     formulaire.onglet.checked = !!e.onglet;
+    organisateurs.montrer(e.organisateurs, estFerme);
   }
   for (const champ of formulaire.elements) champ.disabled = estFerme;
   afficherInscrits();
@@ -140,7 +143,7 @@ formulaire.addEventListener("submit", (envoi) => {
   envoi.preventDefault();
   $("formulaire-erreur").textContent = "";
   avec(formulaire.querySelector("[type=submit]"), async () => {
-    const options = { method: "PATCH", body: lireFormulaire(formulaire), apres: () => { formulaireTouche = false; } };
+    const options = { method: "PATCH", body: { ...lireFormulaire(formulaire), organisateurs: organisateurs.ids() }, apres: () => { formulaireTouche = false; } };
     const code = await envoyer("", options, "Évènement modifié.");
     if (code) $("formulaire-erreur").textContent = texteErreur(code);
   });
@@ -165,7 +168,7 @@ $("en-modele").addEventListener("click", ({ currentTarget }) => avec(currentTarg
   const [date, heure] = pourChamp(debut).split("T");
   let modele;
   try {
-    const body = { titre, description, places, salon, onglet: !!onglet, jour: new Date(`${date}T12:00`).getDay(), heure };
+    const body = { titre, description, places, salon, onglet: !!onglet, organisateurs: evenement.organisateurs.map((o) => o.id), jour: new Date(`${date}T12:00`).getDay(), heure };
     ({ modele } = await api(adresseModeles, { method: "POST", body }));
     if (image) {
       const images = await copierImages({ ...evenement, composition: compositionModele(evenement) });

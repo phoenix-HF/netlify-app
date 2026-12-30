@@ -4,6 +4,7 @@ import { salonsDuBot } from "./_lib/discord.mjs";
 import { estId, lireTextes } from "./_lib/evenements.mjs";
 import { effacerImages, recevoirImages, SANS_IMAGES } from "./_lib/images-evenement.mjs";
 import { envoiDuSite } from "./_lib/images.mjs";
+import { lireOrganisateurs } from "./_lib/organisateurs.mjs";
 import { deleteModele, getModele, listModeles, saveModele } from "./_lib/modeles-store.mjs";
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -11,7 +12,8 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { "C
 // Modèles d'évènement d'un serveur Discord, pour ses admins. Rien n'est publié dans Discord :
 // le navigateur s'en sert pour remplir un nouvel évènement (voir evenements.mjs).
 // GET    /api/modeles/:serveur             { modeles }
-// POST   /api/modeles/:serveur             { titre, description, places, salon, onglet, jour, heure }
+// POST   /api/modeles/:serveur             { titre, description, places, salon, onglet, organisateurs, jour, heure }
+//   organisateurs : [id…] ; vide, ce sera celui qui utilise le modèle.
 //   jour : 0 (dimanche) à 6, ou null. heure : "21:00", ou null. salon : null si aucun n'est proposé.
 // GET    /api/modeles/:serveur/:id         { modele, salons }
 // PATCH  /api/modeles/:serveur/:id         les mêmes champs, tous
@@ -45,14 +47,17 @@ export default async (req, context) => {
   if (!["GET", "DELETE"].includes(method) && !(pourImage ? envoiDuSite(req) : type.includes("application/json"))) {
     return json({ error: "json_attendu" }, 415);
   }
-  const lu = ["POST", "PATCH"].includes(method) ? lireModele((await req.json().catch(() => null)) || {}) : {};
+  const corps = ["POST", "PATCH"].includes(method) ? (await req.json().catch(() => null)) || {} : null;
+  const lu = corps ? lireModele(corps) : {};
   if (lu.error) return json({ error: lu.error }, 400);
 
   if (!id) {
     const modeles = await listModeles(serveur);
     if (method === "GET") return json({ modeles });
     if (modeles.length >= MAX_MODELES) return json({ error: "modeles_pleins" }, 409);
-    const modele = { id: crypto.randomUUID(), ...lu.champs, ...SANS_IMAGES };
+    const equipe = await lireOrganisateurs(corps.organisateurs ?? [], serveur);
+    if (equipe.error) return json({ error: equipe.error }, 400);
+    const modele = { id: crypto.randomUUID(), ...lu.champs, ...equipe.champs, ...SANS_IMAGES };
     await saveModele(serveur, modele);
     return json({ modele }, 201);
   }
@@ -71,6 +76,10 @@ export default async (req, context) => {
     const recu = method === "PUT" ? await recevoirImages(req) : { champs: SANS_IMAGES };
     if (recu.error) return json({ error: recu.error }, recu.status);
     champs = recu.champs;
+  } else {
+    const equipe = await lireOrganisateurs(corps.organisateurs ?? [], serveur, ancien.organisateurs);
+    if (equipe.error) return json({ error: equipe.error }, 400);
+    champs = { ...champs, ...equipe.champs };
   }
   const modele = { ...ancien, ...champs };
   await saveModele(serveur, modele);

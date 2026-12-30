@@ -1,5 +1,6 @@
 // Page d'un modèle d'évènement (/evenements/modeles/:id, ou « nouveau ») : onglets Paramètres et Images.
 import { $, afficher, api, erreur, estAdmin, serveur, texteErreur, user } from "/common.js";
+import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { adresseModeles, JOURS, momentHabituel, prochaineDate } from "/modeles-commun.js";
 import { installerOnglets } from "/onglets.js";
 import { avec, installerImages } from "/panneau-images.js";
@@ -8,6 +9,8 @@ const id = location.pathname.split("/")[3];
 const nouveau = id === "nouveau";
 const adresse = `${adresseModeles}/${id}`;
 const formulaire = $("formulaire");
+const organisateurs = installerOrganisateurs($("organisateurs"));
+organisateurs.montrer([]);
 let modele;
 let formulaireTouche = false;
 
@@ -24,6 +27,7 @@ function montrer(m) {
   if (formulaireTouche) return;
   for (const champ of ["titre", "description", "places", "salon", "jour", "heure"]) formulaire[champ].value = m[champ] ?? "";
   formulaire.onglet.checked = m.onglet;
+  organisateurs.montrer(m.organisateurs || []); // absents des premiers modèles
 }
 
 // Le jour et le titre écrits sur l'image sont un exemple, remplacé quand le modèle sert.
@@ -54,6 +58,7 @@ formulaire.addEventListener("submit", (envoi) => {
     places: f.places.value ? Number(f.places.value) : null,
     salon: f.salon.value || null,
     onglet: f.onglet.checked,
+    organisateurs: organisateurs.ids(),
     jour: f.jour.value ? Number(f.jour.value) : null,
     heure: f.heure.value || null,
   };

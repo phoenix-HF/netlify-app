@@ -20,6 +20,7 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
   - `/api/taux/:serveur/:type` : combien de membres d'un serveur Discord possèdent chaque élément
   - `/api/hauts-faits/image` et `/api/hauts-faits/partage/:serveur` : image des derniers hauts faits d'un joueur, et son envoi dans le salon choisi par les admins
   - `/api/evenements/:serveur` : évènements d'un serveur, pour ses admins : créer, modifier, annuler, limiter et classer les inscrits, ajouter une image, montrer dans l'onglet « Évènements » de Discord
+  - `/api/membres/:serveur` : recherche de membres par pseudo, pour choisir les organisateurs
   - `/api/modeles/:serveur` : modèles d'évènement d'un serveur, pour ses admins
   - `/api/images-evenements/:nom` : image d'un évènement ou d'un modèle, publique pour que Discord puisse l'afficher
   - `/api/bibliotheque/:serveur` : images de fond, icônes et logo d'un serveur, pour ses admins
@@ -84,7 +85,9 @@ Un webhook Discord ne donne que l'ID de son salon. Pour afficher le nom (`#annon
 
 `/evenements` est réservée aux admins du serveur. Le site publie et modifie le message Discord avec le compte du bot, seulement dans les salons où il peut écrire. Les membres répondent dans Discord ; le bot du NAS enregistre les réponses et les renvoie au site. Le détail est dans [bot/README.md](bot/README.md).
 
-La page filtre les évènements à venir, les antérieurs (passés ou annulés) et les modèles, en liste, en cartes ou sur un calendrier. Le filtre est dans l'adresse (`#anterieurs`), l'affichage est retenu par le navigateur.
+La page filtre les évènements à venir, les antérieurs (passés ou annulés) et les modèles, en liste, en cartes ou sur un calendrier. Le filtre est dans l'adresse (`#anterieurs`), l'affichage est retenu par le navigateur. On peut chercher par nom et par organisateur, et par date dans la liste et les cartes. Cliquer sur un jour du calendrier crée un évènement ce jour-là, et « Dupliquer » en reprend un existant, une semaine plus tard ou à la prochaine date possible.
+
+Un évènement a jusqu'à 10 organisateurs, des membres du serveur Discord trouvés avec le compte du bot. Ils sont affichés sur le site seulement, et ne reçoivent aucun droit. Sans organisateur enregistré, c'est le créateur de l'évènement.
 
 Un modèle (`/evenements/modeles/<id>`, magasin `discord-evenements-modeles`) garde le titre, la description, le maximum, le salon, le jour et l'heure habituels et l'image d'un évènement qui revient. Il n'est jamais publié dans Discord. On le crée de zéro ou depuis la page d'un évènement. Quand il sert, le navigateur remplit le formulaire avec la prochaine date qui convient, puis redessine l'image avec le jour et le titre du nouvel évènement ; la `composition` retient pour cela les mots écrits (`jour`, `titre`). Une image envoyée toute faite est copiée telle quelle.
 
