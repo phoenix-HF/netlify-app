@@ -29,6 +29,7 @@ REPONSES = {
 # Les mêmes permissions sont demandées par netlify/functions/invite-bot.mjs.
 PERMISSIONS = discord.Permissions(
     view_channel=True, send_messages=True, embed_links=True, read_message_history=True,
+    create_events=True,  # utilisée par le site, pour l'onglet « Évènements » du serveur
 )
 NOMS_PERMISSIONS = {
     "view_channel": "Voir le salon", "send_messages": "Envoyer des messages",

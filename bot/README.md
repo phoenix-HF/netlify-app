@@ -12,6 +12,8 @@ Ces commandes sont réservées aux membres qui ont la permission Discord « Gér
 
 Les évènements se créent aussi sur la page **Évènements** du site. Les deux restent à jour l'un avec l'autre. Le nombre maximum d'inscrits, l'ordre des inscrits et l'image se règlent seulement sur le site. Au-delà du maximum, le bot met les personnes en liste d'attente.
 
+Le site montre aussi l'évènement dans l'onglet « Évènements » du serveur Discord. Un évènement créé avec `/evenement creer` y va d'office, sauf si son salon est privé. Le bot doit avoir la permission « Créer des évènements » : rouvre son lien d'invitation (étape 5) si tu l'as invité avant.
+
 ## Lien avec le site
 
 Le NAS n'est pas ouvert sur Internet : c'est toujours le bot qui appelle le site.

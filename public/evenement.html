@@ -63,7 +63,7 @@
               <figure id="bloc-couverture">
                 <figcaption>Évènement Discord</figcaption>
                 <img id="couverture" alt="Image au format des évènements Discord">
-                <p class="muted petit">Le site ne crée pas encore l'évènement dans l'onglet « Évènements » de Discord. En attendant, tu peux <a id="telecharger" download="couverture.jpg">télécharger cette image</a>.</p>
+                <p class="muted petit"><a id="telecharger" download="couverture.jpg">Télécharger cette image</a></p>
               </figure>
             </div>
             <p id="sans-image" class="muted petit">Aucune image. Elle s'affiche en grand sous l'évènement dans Discord.</p>
@@ -83,9 +83,18 @@
               <label>Titre <input name="titre" maxlength="200" required></label>
               <label>Date et heure <input name="debut" type="datetime-local" required></label>
               <label>Description <textarea name="description" rows="5" maxlength="2000" placeholder="Détails, point de rendez-vous…"></textarea></label>
+              <div>
+                <label class="case"><input name="onglet" type="checkbox"> Afficher dans l'onglet « Évènements » de Discord</label>
+                <p id="onglet-visible" class="muted petit" hidden>Il y est visible par tout le serveur. <a target="_blank" rel="noopener">Ouvrir dans Discord</a></p>
+              </div>
               <p id="formulaire-erreur" class="erreur partage-etat" role="alert"></p>
               <div><button class="btn discord" type="submit">Enregistrer</button></div>
             </form>
+            <p id="onglet-erreur" class="info petit" hidden>
+              <span></span>
+              <a id="onglet-permission" class="btn discord petit" target="_blank" rel="noopener">Donner la permission</a>
+              <button id="onglet-reessayer" class="btn secondaire petit" type="button">Réessayer</button>
+            </p>
           </section>
         </div>
       </div>

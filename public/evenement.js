@@ -1,6 +1,6 @@
 // Page d'un évènement (/evenements/:message) : maximum, ordre des inscrits, image et réglages.
 import { $, afficher, api, erreur, estAdmin, serveur, texteErreur, user } from "/common.js";
-import { blocsReponses, BOT_ANCIEN, ferme, lienDiscord, lireFormulaire, nomMembre, pourChamp, quand, repartir, titreComplet } from "/evenements-commun.js";
+import { blocsReponses, BOT_ANCIEN, ferme, lienDiscord, lienOnglet, lienPermission, lireFormulaire, nomMembre, pourChamp, quand, repartir, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
 import { couvertureDe, ouvrirEditeur } from "/editeur-image.js";
 import { exporter, lireFichier, reduire } from "/images-commun.js";
 
@@ -97,11 +97,21 @@ function montrer(e, { garderOrdre = false } = {}) {
   $("image-actions").hidden = estFerme;
   $("image-editer").textContent = e.composition ? "Modifier l'image" : "Créer l'image";
   $("image-retirer").hidden = !e.image;
+  const { id, erreur: refus } = e.discord;
+  $("onglet-visible").hidden = !id || !!refus || estFerme;
+  if (id) $("onglet-visible").firstElementChild.href = lienOnglet(e.serveur, id);
+  $("onglet-erreur").hidden = !refus || estFerme;
+  $("onglet-erreur").firstElementChild.textContent = refus === "permission"
+    ? `${SANS_PERMISSION} Donne-la, puis réessaie.`
+    : "L'onglet « Évènements » de Discord n'est pas à jour : Discord a refusé le changement.";
+  $("onglet-permission").hidden = refus !== "permission";
+  $("onglet-permission").href = lienPermission(e.serveur);
   if (!formulaireTouche) {
     formulaire.titre.value = e.titre;
     formulaire.debut.value = pourChamp(e.debut);
     formulaire.description.value = e.description;
     formulaire.places.value = e.places || "";
+    formulaire.onglet.checked = !!e.onglet;
   }
   for (const champ of formulaire.elements) champ.disabled = estFerme;
   afficherInscrits();
@@ -140,6 +150,11 @@ formulaire.addEventListener("submit", (envoi) => {
     if (code) $("formulaire-erreur").textContent = texteErreur(code);
   });
 });
+
+$("onglet-reessayer").addEventListener("click", ({ currentTarget }) => avec(currentTarget, async () => {
+  const code = await envoyer("", { method: "PATCH", body: { onglet: !!evenement.onglet } }, "Nouvel essai fait.");
+  if (code) erreur(code);
+}));
 
 $("annuler").addEventListener("click", ({ currentTarget }) => {
   if (!confirm(`Annuler « ${evenement.titre} » ? Les inscriptions seront fermées dans Discord.`)) return;

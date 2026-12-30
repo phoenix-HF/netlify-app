@@ -33,6 +33,11 @@ export const lireFormulaire = (f) => ({
   description: f.description.value,
   debut: Math.floor(new Date(f.debut.value) / 1000),
   places: f.places.value ? Number(f.places.value) : null,
+  onglet: f.onglet.checked,
 });
+
+export const lienOnglet = (serveur, id) => `https://discord.com/events/${serveur}/${id}`;
+export const lienPermission = (serveur) => `/api/admin/invite-bot?guild_id=${serveur}`;
+export const SANS_PERMISSION = "Le bot n'a pas la permission « Créer des évènements » sur ce serveur.";
 
 export const BOT_ANCIEN = "Le bot du NAS n'a pas encore la version qui gère le maximum, les numéros, l'ordre et l'image. Tes réglages sont gardés et s'appliqueront après sa mise à jour. Pour la faire tout de suite : Planificateur de tâches du NAS, « Mise à jour du bot », Exécuter.";

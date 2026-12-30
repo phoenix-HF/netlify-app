@@ -3,18 +3,19 @@ import { canManageGuild, requireLogin } from "./_lib/admin.mjs";
 import { botApi, salonsDuBot } from "./_lib/discord.mjs";
 import { classer, commence, estId, MAX, messageEvenement } from "./_lib/evenements.mjs";
 import {
-  deleteImage, getEvenement, getInscrits, getVersionBot, listEvenements, saveEvenement, saveImage, VIDE,
+  deleteImage, getEvenement, getInscrits, getOnglet, getVersionBot, listEvenements, saveEvenement, saveImage, VIDE,
 } from "./_lib/evenements-store.mjs";
+import { suivreOnglet, vueOnglet } from "./_lib/onglet-discord.mjs";
 import { envoiDuSite, lireFormulaire } from "./_lib/images.mjs";
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
 // Évènements d'un serveur Discord, pour ses admins. Le site publie et modifie le message avec le compte du bot ;
 // le bot du NAS le voit passer, prend l'évènement en charge et renvoie les inscrits (voir bot-evenements.mjs).
-// GET    /api/evenements/:serveur                  { bot, botAJour, salons, evenements }
-// POST   /api/evenements/:serveur                  { titre, description, debut, places, salon } publie
-// GET    /api/evenements/:serveur/:message         { evenement, botAJour }
-// PATCH  /api/evenements/:serveur/:message         { titre, description, debut, places } et/ou { ordre: [id…] }
+// GET    /api/evenements/:serveur                  { bot, botAJour, ongletPermis, salons, evenements }
+// POST   /api/evenements/:serveur                  { titre, description, debut, places, onglet, salon } publie
+// GET    /api/evenements/:serveur/:message         { evenement, botAJour } ; evenement.discord : { id, erreur } dans l'onglet « Évènements »
+// PATCH  /api/evenements/:serveur/:message         { titre, description, debut, places } et/ou { ordre: [id…] } et/ou { onglet: true | false }
 // DELETE /api/evenements/:serveur/:message         annule
 // PUT    /api/evenements/:serveur/:message/image   formulaire { image, couverture, composition } ; DELETE les retire
 //   image : celle du message dans le salon. couverture : la même au format des évènements Discord (5:2).
@@ -68,8 +69,8 @@ export default async (req, context) => {
   const complet = async (e) => ({ ...e, inscrits: classer(e, await getInscrits(serveur, e.message)) });
 
   if (req.method === "GET" && !message) {
-    const [{ bot, salons }, liste, version] = await Promise.all([salonsDuBot(serveur), listEvenements(serveur), getVersionBot()]);
-    return json({ bot, botAJour: version >= VERSION_BOT, salons, evenements: await Promise.all(liste.map(complet)) });
+    const [{ bot, salons, onglet = false }, liste, version] = await Promise.all([salonsDuBot(serveur), listEvenements(serveur), getVersionBot()]);
+    return json({ bot, botAJour: version >= VERSION_BOT, ongletPermis: onglet, salons, evenements: await Promise.all(liste.map(complet)) });
   }
 
   // Un autre site ne peut pas envoyer de JSON sans pré-vérification CORS ; envoiDuSite() s'occupe du formulaire.
@@ -87,7 +88,7 @@ export default async (req, context) => {
     // Vérifie aussi que le salon est bien sur ce serveur.
     if (!salons.some((s) => s.id === body.salon)) return json({ error: "evenement_salon" }, 400);
 
-    const evenement = { serveur, salon: body.salon, createur: user.id, ...champs, etat: "ouvert" };
+    const evenement = { serveur, salon: body.salon, createur: user.id, ...champs, onglet: body.onglet === true, etat: "ouvert" };
     const res = await botApi("POST", `/channels/${evenement.salon}/messages`, messageEvenement(evenement, VIDE));
     if (!res.ok) return erreurDiscord(res);
     evenement.message = (await res.json()).id;
@@ -97,13 +98,14 @@ export default async (req, context) => {
       await botApi("DELETE", `/channels/${evenement.salon}/messages/${evenement.message}`);
       throw err;
     }
-    return json({ evenement: { ...evenement, inscrits: VIDE } }, 201);
+    return json({ evenement: { ...evenement, inscrits: VIDE, discord: await suivreOnglet(evenement) } }, 201);
   }
 
   const ancien = estId(message) ? await getEvenement(serveur, message) : null;
   if (!ancien) return json({ error: "evenement_introuvable" }, 404);
   if (req.method === "GET" && !pourImage) {
-    return json({ evenement: await complet(ancien), botAJour: (await getVersionBot()) >= VERSION_BOT });
+    const [evenement, version, onglet] = await Promise.all([complet(ancien), getVersionBot(), getOnglet(serveur, message)]);
+    return json({ evenement: { ...evenement, discord: vueOnglet(onglet) }, botAJour: version >= VERSION_BOT });
   }
   if (!(pourImage ? ["PUT", "DELETE"] : ["PATCH", "DELETE"]).includes(req.method)) return json({ error: "methode" }, 405);
   if (ancien.etat !== "ouvert" || commence(ancien)) return json({ error: "evenement_ferme" }, 409);
@@ -127,6 +129,7 @@ export default async (req, context) => {
   } else {
     const lus = [
       ...(CHAMPS.some((c) => c in body) ? [lireChamps({ places: ancien.places, ...body })] : []),
+      ...("onglet" in body ? [{ champs: { onglet: body.onglet === true } }] : []),
       ...("ordre" in body ? [lireOrdre(body.ordre, ancien)] : []),
     ];
     const error = lus.length ? lus.find((l) => l.error)?.error : "evenement_vide";
@@ -141,7 +144,9 @@ export default async (req, context) => {
   const res = await botApi("PATCH", `/channels/${evenement.salon}/messages/${message}`, messageEvenement(evenement, inscrits));
   if (res.status === 404) {
     // Le message a été supprimé dans Discord.
-    await saveEvenement({ ...evenement, etat: "annule" });
+    evenement.etat = "annule";
+    await saveEvenement(evenement);
+    await suivreOnglet(evenement);
     if (req.method !== "DELETE" || pourImage) return json({ error: "evenement_supprime" }, 410);
   } else if (!res.ok) {
     await saveEvenement(ancien);
@@ -149,7 +154,7 @@ export default async (req, context) => {
     return erreurDiscord(res);
   }
   if (pourImage) await effacerImages(ancien);
-  return json({ evenement: { ...evenement, inscrits } });
+  return json({ evenement: { ...evenement, inscrits, discord: await suivreOnglet(evenement) } });
 };
 
 export const config = {

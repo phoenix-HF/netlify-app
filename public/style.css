@@ -295,6 +295,9 @@ a.hf-barre:hover { border-color: #5865f2; }
 .images-evenement figcaption, .editeur figcaption { margin-bottom: .3rem; font-size: .85rem; font-weight: 600; }
 .images-evenement img { display: block; max-width: 100%; max-height: 20rem; border-radius: 8px; }
 .images-evenement p { margin-top: .3rem; }
+#onglet-erreur { margin-top: 1rem; flex-wrap: wrap; justify-content: flex-start; }
+#onglet-erreur span { flex-basis: 100%; }
+#onglet-prive { margin: .3rem 0 .5rem; }
 #sans-image { margin: .5rem 0 .75rem; }
 .choisir-image:focus-within { outline: 2px solid #5865f2; outline-offset: 2px; }
 

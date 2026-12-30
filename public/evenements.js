@@ -1,10 +1,11 @@
 // Page « Évènements » : l'admin crée un évènement et ouvre sa page de gestion (evenement.js).
 import { $, api, erreur, estAdmin, serveur, texteErreur, user } from "/common.js";
-import { blocsReponses, BOT_ANCIEN, ferme, lienDiscord, lireFormulaire, pourChamp, quand, repartir, titreComplet } from "/evenements-commun.js";
+import { blocsReponses, BOT_ANCIEN, ferme, lienDiscord, lienPermission, lireFormulaire, pourChamp, quand, repartir, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
 
 const adresse = `/api/evenements/${serveur?.id}`;
 let evenements = [];
 let salons = [];
+let ongletPermis = false;
 
 function rendu(e) {
   const li = $("modele").content.firstElementChild.cloneNode(true);
@@ -40,12 +41,32 @@ function afficherListes() {
 const formulaire = $("formulaire");
 const bouton = formulaire.querySelector("[type=submit]");
 
+// L'onglet « Évènements » est visible de tout le serveur : coché d'office, sauf pour un salon privé.
+// Le dernier choix fait pour ce salon est repris.
+const cleOnglet = () => `onglet-evenements-${formulaire.salon.value}`;
+const salonPrive = () => !!salons.find((s) => s.id === formulaire.salon.value)?.prive;
+function aiderOnglet() {
+  const coche = formulaire.onglet.checked;
+  $("onglet-prive").hidden = !coche || !salonPrive();
+  $("onglet-permission").hidden = !coche || ongletPermis;
+  $("onglet-permission").firstElementChild.textContent = SANS_PERMISSION;
+  $("onglet-permission").lastElementChild.href = lienPermission(serveur.id);
+}
+function proposerOnglet() {
+  const dernier = localStorage.getItem(cleOnglet());
+  formulaire.onglet.checked = dernier ? dernier === "oui" : !salonPrive();
+  aiderOnglet();
+}
+formulaire.salon.addEventListener("change", proposerOnglet);
+formulaire.onglet.addEventListener("change", aiderOnglet);
+
 $("creer").addEventListener("click", () => {
   formulaire.reset();
   formulaire.debut.min = pourChamp(Date.now() / 1000);
   $("formulaire-erreur").textContent = "";
   const dernier = localStorage.getItem(`salon-evenements-${serveur.id}`);
   if (salons.some((s) => s.id === dernier)) formulaire.salon.value = dernier;
+  proposerOnglet();
   $("dialogue-evenement").showModal();
 });
 
@@ -57,6 +78,7 @@ formulaire.addEventListener("submit", async (envoi) => {
   try {
     const { evenement } = await api(adresse, { method: "POST", body });
     localStorage.setItem(`salon-evenements-${serveur.id}`, body.salon);
+    localStorage.setItem(cleOnglet(), body.onglet ? "oui" : "non");
     location.href = `/evenements/${evenement.message}?ok=evenement_publie`;
   } catch (err) {
     $("formulaire-erreur").textContent = texteErreur(err.message);
@@ -74,16 +96,17 @@ const AIDE_BOT = {
 
 async function charger() {
   const data = await api(adresse);
-  ({ evenements, salons } = data);
+  ({ evenements, salons, ongletPermis } = data);
   const probleme = data.bot === "ok" ? (salons.length ? null : "sans_salon") : data.bot;
   $("etat-bot").hidden = !probleme;
   $("etat-bot").firstElementChild.textContent = AIDE_BOT[probleme] || "";
   $("inviter-bot").hidden = probleme !== "absent";
-  $("inviter-bot").href = `/api/admin/invite-bot?guild_id=${serveur.id}`;
+  $("inviter-bot").href = lienPermission(serveur.id);
   $("creer").hidden = !!probleme;
   $("bot-ancien").hidden = !!probleme || data.botAJour || !evenements.some((e) => !ferme(e));
   $("bot-ancien").textContent = BOT_ANCIEN;
-  if (!$("dialogue-evenement").open) formulaire.salon.replaceChildren(...salons.map((s) => new Option(`#${s.nom}`, s.id)));
+  if ($("dialogue-evenement").open) aiderOnglet(); // la permission vient peut-être d'être donnée
+  else formulaire.salon.replaceChildren(...salons.map((s) => new Option(`#${s.nom}`, s.id)));
   afficherListes();
 }
 
