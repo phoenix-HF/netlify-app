@@ -10,6 +10,8 @@ export const heures = (e) => [e.debut, e.fin].filter(Boolean).map((s) => heureSe
 export const dateEtHeures = (e) => quand.format(e.debut * 1000) + (e.fin ? ` – ${heureSeule.format(e.fin * 1000)}` : "");
 export const estBrouillon = (e) => e.etat === "brouillon"; // pas encore publié dans Discord
 export const ferme = (e) => e.etat === "annule" || e.debut * 1000 <= Date.now();
+// Un brouillon n'a jamais eu lieu : il n'est pas antérieur, même si sa date est passée.
+export const anterieur = (e) => ferme(e) && !estBrouillon(e);
 export const titreComplet = (e) => ({ annule: "[Annulé] ", brouillon: "[Brouillon] " }[e.etat] || "") + e.titre;
 export const lienDiscord = (e) => `https://discord.com/channels/${e.serveur}/${e.salon}/${e.message}`;
 export const nomMembre = (m) => m.nom || "Membre";
@@ -18,7 +20,7 @@ export const organises = (e) => (e.organisateurs?.length ? `Organisé par ${e.or
 
 // Où en est la publication d'un brouillon.
 export function etatPublication(e) {
-  if (ferme(e)) return "Jamais publié, et sa date est passée.";
+  if (ferme(e)) return "Sa date est passée : change-la pour pouvoir le publier.";
   if (e.erreur) return `Discord a refusé la publication. ${texteErreur(e.erreur)}`;
   if (!e.publierLe) return "Pas de publication prévue.";
   return e.publierLe * 1000 > Date.now() ? `Publication prévue le ${jourHeure.format(e.publierLe * 1000)}.` : "Publication dans quelques minutes.";

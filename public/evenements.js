@@ -2,7 +2,7 @@
 // Créer, dupliquer ou utiliser un modèle ouvre la page d'un nouvel évènement (evenement.js).
 import { $, afficher, api, BOT_INDISPONIBLE, erreur, estAdmin, estProprietaire, gereEvenements, serveur, texteErreur, user } from "/common.js";
 import { recherche as compositionVoulue } from "/parametrage-avance.js";
-import { montrerReponses, BOT_ANCIEN, dateEtHeures, estBrouillon, etatPublication, ferme, groupes, heures, lienDiscord, lienPermission, nomMembre, organises, titreComplet } from "/evenements-commun.js";
+import { anterieur, montrerReponses, BOT_ANCIEN, dateEtHeures, estBrouillon, etatPublication, ferme, groupes, heures, lienDiscord, lienPermission, nomMembre, organises, titreComplet } from "/evenements-commun.js";
 import { formatDate, murale, pourChamp } from "/fuseau.js";
 import { actualiserPlanning, formulairePlanning, ouvrirPlanning } from "/planning.js";
 import { adresseCreation, adresseModeles, JOURS, momentHabituel } from "/modeles-commun.js";
@@ -74,8 +74,8 @@ function choisis() {
   if (filtre === "modeles") return modeles;
   // Un évènement annulé est avec les antérieurs, même si sa date n'est pas passée.
   return filtre === "a-venir"
-    ? evenements.filter((e) => !ferme(e)).sort((a, b) => a.debut - b.debut)
-    : evenements.filter(ferme).sort((a, b) => b.debut - a.debut);
+    ? evenements.filter((e) => !anterieur(e)).sort((a, b) => a.debut - b.debut)
+    : evenements.filter(anterieur).sort((a, b) => b.debut - a.debut);
 }
 
 function afficherPage() {
@@ -189,7 +189,7 @@ function carte(e) {
   q(".quand").textContent = dateEtHeures(e);
   if (estBrouillon(e)) remplacerReponses(etatPublication(e));
   else montrerReponses(q(".reponses"), groupes(e));
-  const fini = ferme(e) && !estBrouillon(e);
+  const fini = anterieur(e);
   q(".gerer").href = `/evenements/${e.message}${fini ? "#inscriptions" : ""}`;
   q(".gerer").textContent = fini ? "Voir les inscrits" : "Gérer";
   return li;
@@ -209,7 +209,9 @@ $("mois-actuel").addEventListener("click", () => { mois = debutMois(murale()); a
 
 function afficherCalendrier(elements) {
   // S'ouvre sur le mois du prochain évènement, ou du plus récent pour les antérieurs.
-  mois ??= debutMois(elements.length ? murale(elements[0].debut) : murale());
+  // Un brouillon à la date passée ne fait pas reculer le calendrier s'il y a un évènement à venir.
+  const premier = (filtre === "a-venir" && elements.find((e) => !ferme(e))) || elements[0];
+  mois ??= debutMois(premier ? murale(premier.debut) : murale());
   const texte = nomMois.format(mois);
   $("mois").textContent = texte[0].toUpperCase() + texte.slice(1);
   const parJour = Map.groupBy([...elements].sort((a, b) => a.debut - b.debut), (e) => murale(e.debut).toDateString());
