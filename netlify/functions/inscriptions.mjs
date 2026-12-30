@@ -1,18 +1,19 @@
 import { requireLogin } from "./_lib/admin.mjs";
+import { getArchives } from "./_lib/archives-store.mjs";
 import { isConfigured } from "./_lib/battlenet.mjs";
 import { getAccount } from "./_lib/battlenet-store.mjs";
 import { classer, ecrireMoment, estId, finDe } from "./_lib/evenements.mjs";
 import { getEvenement, getInscrits, listEvenements } from "./_lib/evenements-store.mjs";
 import { getFuseau } from "./_lib/fuseaux.mjs";
 import { clePersonnage, listChoix, lirePersonnage, montrerChoix, saveChoix } from "./_lib/personnages-store.mjs";
-import { decrire } from "./_lib/questions.mjs";
+import { classeParNom, decrire } from "./_lib/questions.mjs";
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
 // Les inscriptions de l'utilisateur connecté, tous serveurs confondus. On ne voit que les évènements auxquels on a répondu « Présent » :
 // les autres peuvent être dans un salon privé. On s'inscrit toujours dans Discord ; ici, on dit avec quel personnage on vient.
 // GET /api/inscriptions   { battlenet: { possible, relie }, personnages, evenements: [{ serveur, message, salon, titre, quand, statut, places }] }
-//   personnages : ceux du compte Battle.net, [{ cle, nom, royaume, classe, niveau }]
+//   personnages : ceux du compte Battle.net qui ne sont pas archivés, [{ cle, nom, royaume, classe, icone, niveau }]
 //   places : une par personnage inscrit, { rang, reponse, idClasse, choix } ; reponse : ce qu'il a répondu aux questions du bot
 // GET /api/inscriptions?passees   { evenements } finis ou annulés, le plus récent d'abord ; annule : true s'il l'a été
 // PUT /api/inscriptions/:serveur/:message   { rang, personnage: { cle } | { nom, royaume } | null } ; renvoie { choix }
@@ -29,7 +30,7 @@ async function lireInscription(e, membre) {
 }
 
 async function lister(user, passees) {
-  const [account, evenements] = await Promise.all([getAccount(user.id), listEvenements()]);
+  const [account, evenements, archives] = await Promise.all([getAccount(user.id), listEvenements(), getArchives(user.id)]);
   const siens = await Promise.all(evenements.filter((e) => ouvert(e) !== passees).map(async (e) => {
     const inscription = await lireInscription(e, user.id);
     // Sans rôle choisi, il n'a jamais été inscrit.
@@ -46,7 +47,8 @@ async function lister(user, passees) {
   if (passees) return { evenements: siens.filter(Boolean).sort((a, b) => b.debut - a.debut) };
   return {
     battlenet: { possible: isConfigured(), relie: !!account },
-    personnages: (account?.characters || []).map((c) => ({ cle: clePersonnage(c), nom: c.name, royaume: c.realm, classe: c.class, niveau: c.level })),
+    personnages: (account?.characters || []).filter((c) => !archives.includes(clePersonnage(c)))
+      .map((c) => ({ cle: clePersonnage(c), nom: c.name, royaume: c.realm, classe: c.class, icone: classeParNom(c.class)?.icone || null, niveau: c.level })),
     evenements: siens.filter(Boolean).sort((a, b) => a.debut - b.debut),
   };
 }

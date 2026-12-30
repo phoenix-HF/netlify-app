@@ -1,4 +1,5 @@
 import { requireLogin } from "./_lib/admin.mjs";
+import { effacerArchives } from "./_lib/archives-store.mjs";
 import { isConfigured } from "./_lib/battlenet.mjs";
 import { getCorrections } from "./_lib/corrections-store.mjs";
 import { getAccount, removeAccount } from "./_lib/battlenet-store.mjs";
@@ -46,7 +47,7 @@ export default async (req, context) => {
   }
   if (req.method === "GET") return json({ configured: isConfigured(), account: await summary(await getAccount(user.id)) });
   if (req.method === "DELETE") {
-    await removeAccount(user.id);
+    await Promise.all([removeAccount(user.id), effacerArchives(user.id)]);
     return json({ ok: true });
   }
   return json({ error: "methode" }, 405);

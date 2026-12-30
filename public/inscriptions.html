@@ -32,6 +32,7 @@
       <p id="indisponible" class="muted" hidden></p>
       <p id="aucune" class="muted" hidden>Tu n'es inscrit à aucun évènement à venir. Pour t'inscrire, réponds « Présent » sous un évènement dans Discord : il apparaîtra ici.</p>
       <p id="aucune-passee" class="muted" hidden>Tu n'as pas encore d'inscription passée.</p>
+      <p id="aide-archives" class="muted petit" hidden>Tu ne joues plus un personnage ? Archive-le dans <a href="/personnages">Personnages</a> : il ne sera plus proposé ici.</p>
       <ul id="liste" class="inscriptions"></ul>
     </section>
   </main>
@@ -55,7 +56,11 @@
   </template>
   <template id="modele-place">
     <div class="formulaire place-perso">
-      <label><span class="etiquette"></span> <select></select></label>
+      <div class="liste-recherche">
+        <label class="etiquette"></label>
+        <input type="text" autocomplete="off" spellcheck="false" placeholder="Tape les premières lettres">
+        <ul hidden></ul>
+      </div>
       <form class="perso-libre" hidden>
         <label>Nom <input name="nom" required minlength="2" maxlength="12" autocomplete="off" spellcheck="false"></label>
         <label>Royaume <input name="royaume" required minlength="2" maxlength="40" placeholder="Kirin Tor" autocomplete="off" spellcheck="false"></label>
