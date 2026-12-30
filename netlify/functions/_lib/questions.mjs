@@ -90,12 +90,14 @@ function decrire(p, sauf) {
 }
 
 // Un inscrit sur les cartes. textes, pour Discord, du plus complet au plus court : les icônes de ses réponses devant son nom,
-// la première seulement, le nom seul. persos, pour le site : [{ role (emoji), icones, texte }], un par personnage. nombre : « ×2 », ou "".
+// la première seulement, le nom seul. persos, pour le site : [{ rang, role (emoji), icones, texte }], un par personnage. nombre : « ×2 », ou "".
+// rangs : la position de chacun de ces personnages dans les réponses de l'inscrit ; un personnage sans texte n'est que là.
 function ligne({ id, nom, persos }, emojis, sauf) {
   const mention = `<@${id}>`;
   const nombre = persos.length > 1 ? `×${persos.length}` : "";
   const avecNombre = [mention, nombre].filter(Boolean).join(" ");
   const pourSite = persos.map((p) => ({
+    rang: p.rang,
     role: (sauf !== "role" && ROLES.get(p.role)?.emoji) || "",
     icones: [iconeDe(p), sauf !== "faction" && FACTIONS.get(p.faction)?.icone].filter(Boolean),
     texte: decrire(p, sauf),
@@ -103,7 +105,7 @@ function ligne({ id, nom, persos }, emojis, sauf) {
   const versions = Object.keys(emojis).length
     ? [2, 1].map((combien) => [...pourSite.map((p) => p.role + p.icones.map((i) => emoji(i, emojis)).slice(0, combien).join(" ")), avecNombre])
     : [[pourSite.some((p) => p.texte) ? `${mention} ${pourSite.map((p) => p.texte || "?").join(" + ")}` : avecNombre], [...pourSite.map((p) => p.role), avecNombre]];
-  return { id, nom, nombre, persos: pourSite.filter((p) => p.texte), textes: [...versions.map((v) => v.filter(Boolean).join(" ")), mention] };
+  return { id, nom, nombre, rangs: persos.map((p) => p.rang), persos: pourSite.filter((p) => p.texte), textes: [...versions.map((v) => v.filter(Boolean).join(" ")), mention] };
 }
 
 // Ce que montrent les cartes d'un évènement : { compte, present, colonnes, sansReponse, attente }. compte : « 12/15 », en personnages.
@@ -111,7 +113,7 @@ function ligne({ id, nom, persos }, emojis, sauf) {
 // sansReponse : ceux qui ont une place sans avoir dit leur colonne. Pour le rôle, seuls les organisateurs peuvent y être.
 // Une colonne ou un groupe : { nom, compte, lignes }, voir ligne(). icone : celle d'une faction, pour le site.
 export function tableau({ places, questions, quotas }, { present, attente }, emojis = {}) {
-  const lignesDe = (membres, place) => membres.map((m) => ({ id: m.id, nom: m.nom, persos: m.personnages.filter((p) => p.place === place) }));
+  const lignesDe = (membres, place) => membres.map((m) => ({ id: m.id, nom: m.nom, persos: m.personnages.map((p, rang) => ({ ...p, rang })).filter((p) => p.place === place) }));
   const compter = (n, maximum) => ((maximum ?? null) === null ? `${n}` : `${n}/${maximum}`);
   const total = (membres) => membres.reduce((n, m) => n + m.persos.length, 0);
   const assis = lignesDe(present, true);

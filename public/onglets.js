@@ -4,7 +4,7 @@ export function installerOnglets(barre) {
   const onglets = [...barre.querySelectorAll("[role=tab]")];
   const nomDe = (o) => o.dataset.onglet;
   const ouvrir = (nom, { adresse = true } = {}) => {
-    const choisi = onglets.find((o) => nomDe(o) === nom && !o.disabled) || onglets[0];
+    const choisi = onglets.find((o) => nomDe(o) === nom && !o.disabled) || onglets.find((o) => !o.disabled);
     for (const o of onglets) {
       o.setAttribute("aria-selected", o === choisi);
       o.tabIndex = o === choisi ? 0 : -1;

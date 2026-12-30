@@ -354,7 +354,7 @@ formulaire.addEventListener("submit", async (envoi) => {
     const { evenement } = await api(adresse, { method: "POST", body });
     if (!modele) localStorage.setItem(cleOnglet(), body.onglet ? "oui" : "non");
     const refus = modele?.image ? await ajouterImage(modele, evenement) : null;
-    location.href = `/evenements/${evenement.message}?${refus ? `erreur=${refus}` : "ok=brouillon_cree"}#images`;
+    location.href = `/evenements/${evenement.message}?${refus ? `erreur=${refus}` : "ok=brouillon_cree"}#parametres`;
   } catch (err) {
     $("formulaire-erreur").textContent = texteErreur(err.message);
     bouton.disabled = false;

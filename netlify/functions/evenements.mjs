@@ -9,6 +9,7 @@ import {
 import { effacerImages, recevoirImages, SANS_IMAGES } from "./_lib/images-evenement.mjs";
 import { avecOrganisateurs, lireOrganisateurs } from "./_lib/organisateurs.mjs";
 import { lireAvance, SANS_AVANCE } from "./_lib/questions.mjs";
+import { effacerOrganisation } from "./_lib/organisation-store.mjs";
 import { suivreOnglet, vueOnglet } from "./_lib/onglet-discord.mjs";
 import { codeDiscord, enPublication, publier } from "./_lib/publication.mjs";
 import { getSalon, retenirSalon } from "./_lib/salon-evenements.mjs";
@@ -87,7 +88,7 @@ async function gererBrouillon(req, { brouillon, etag }, { body, pourImage, pourP
   if (enPublication(brouillon)) return json({ error: "publication_en_cours" }, 409);
   if (req.method === "DELETE" && !pourImage) {
     if (!(await deleteBrouillon(brouillon, etag))) return json({ error: "evenement_change" }, 409);
-    await effacerImages(brouillon);
+    await Promise.all([effacerImages(brouillon), effacerOrganisation(brouillon)]);
     return json({ ok: true });
   }
 
