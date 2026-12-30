@@ -1,6 +1,6 @@
 // Page « Gérer le serveur » : réglages du serveur courant (choisi dans le menu du profil), rangés par onglets.
 // L'admin peut tout changer ; le membre voit seulement les salons connectés, sans onglets.
-import { $, afficher, api, erreur, estAdmin, estProprietaire, iconeServeur, serveur, user } from "/common.js";
+import { $, afficher, api, erreur, estAdmin, estProprietaire, serveur, user } from "/common.js";
 import { montrerMessages } from "/messages.js";
 import { installerOnglets } from "/onglets.js";
 
@@ -196,11 +196,7 @@ async function montrerSemaine(g) {
 
 async function ouvrirServeur(g) {
   const admin = estAdmin(g);
-  $("nom-serveur").textContent = g.name;
-  $("icone-serveur").src = iconeServeur(g);
-  $("icone-serveur").hidden = !g.icon;
-  $("role").textContent = admin ? "Admin" : "Membre";
-  $("role").className = "badge " + (admin ? "badge-admin" : "");
+  $("titre-page").textContent = `${admin ? "Gérer" : "Voir"} le serveur ${g.name}`;
   $("connecter").hidden = $("aide-admin").hidden = !admin;
   $("connecter").href = `/api/admin/connect-webhook?guild_id=${g.id}`;
   $("liste").replaceChildren();

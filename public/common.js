@@ -161,11 +161,12 @@ $("navbar").innerHTML = `
     <a href="/hauts-faits">Hauts faits</a>
   </nav>
   <span class="espace"></span>
+  <span id="nav-serveur" class="nav-serveur" hidden><img alt="" width="24" height="24"><span></span></span>
   <a id="bnet-relier" class="bouton-nav" href="/api/battlenet/connect" aria-label="Se connecter à Battle.net" hidden>
-    <svg width="24" height="24" aria-hidden="true"><use href="#icone-bnet"/></svg> Se connecter
+    <svg width="24" height="24" aria-hidden="true"><use href="#icone-bnet"/></svg> <span class="nom-nav">Se connecter</span>
   </a>
   <button id="bnet-delier" class="bouton-nav" type="button" aria-label="Se déconnecter de Battle.net" hidden>
-    <svg width="24" height="24" aria-hidden="true"><use href="#icone-bnet"/></svg> Se déconnecter
+    <svg width="24" height="24" aria-hidden="true"><use href="#icone-bnet"/></svg> <span class="nom-nav">Se déconnecter</span>
   </button>
   <div id="profil" class="profil">
     <button id="profil-bouton" class="bouton-nav" type="button" aria-label="Mon profil" aria-expanded="false" aria-controls="profil-menu">
@@ -253,6 +254,12 @@ if (user && !user.guilds) {
 
   if (serveur) {
     localStorage.setItem("serveur", serveur.id);
+    const [icone, nom] = $("nav-serveur").children;
+    icone.hidden = !serveur.icon;
+    if (serveur.icon) icone.src = iconeServeur(serveur, 64);
+    nom.textContent = serveur.name;
+    $("nav-serveur").title = `Serveur : ${serveur.name}`;
+    $("nav-serveur").hidden = false;
     gereEvenements.then((oui) => { $("nav-evenements").hidden = !oui; });
     $("lien-serveur").textContent = estAdmin(serveur) ? "Gérer le serveur" : "Voir le serveur";
     $("lien-serveur").hidden = location.pathname === "/serveur.html";
