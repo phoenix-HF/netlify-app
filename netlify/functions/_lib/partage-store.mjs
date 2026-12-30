@@ -6,6 +6,7 @@ const store = () => getStore({ name: "discord-partage", consistency: "strong" })
 const cle = (guildId, type) => (type === "achievements" ? `${guildId}-hauts-faits` : guildId);
 
 export const getModele = (guildId, type) => store().get(cle(guildId, type), { type: "json" });
+export const deleteModele = (guildId, type) => store().delete(cle(guildId, type));
 export const saveModele = (guildId, type, modele) => store().setJSON(cle(guildId, type), modele);
 
 // Partages des joueurs : le salon choisi par les admins de chaque serveur, et l'heure du dernier partage de chaque joueur.

@@ -20,6 +20,7 @@ sys.path.insert(0, str(RACINE / "bot"))
 import bot as module  # noqa: E402
 import suivi  # noqa: E402
 from base import ABSENT, ATTENTE, PRESENT, Base  # noqa: E402
+from textes import ORIGINE, rediger, remplacer  # noqa: E402
 from dates import dans_combien, ecrire_moment, lire_fin, lire_moment, zone  # noqa: E402
 
 FUSEAU = ZoneInfo("Europe/Brussels")
@@ -851,3 +852,83 @@ def test_message_identique_au_site(etat, nombre, places):
         cles = ("custom_id", "label", "style")
         assert [[b[c] for c in cles] for b in site["components"][0]["components"]] == \
             [[b[c] for c in cles] for b in asyncio.run(vue())[0]["components"]]
+
+
+# ---- Textes choisis sur le site ----
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node absent")
+def test_textes_identiques_au_site():
+    valeurs = {"titre": "Raid $& {date}", "date": "lundi", "attente": "", "rang": 0, "message": "a\n\n\nb"}
+    cas = [*ORIGINE.values(), "{TITRE} {inconnue}", "{attente}", "a\n{attente}\n\n\n{message}\n ", "{ titre } {{titre}}"]
+    code = """
+      const { remplacer } = await import(process.argv[1]);
+      const { cas, valeurs } = JSON.parse(process.argv[2]);
+      console.log(JSON.stringify(cas.map((c) => remplacer(c, valeurs))));"""
+    sortie = subprocess.run(["node", "--input-type=module", "-e", code, str(RACINE / "public/textes-commun.js"),
+                             json.dumps({"cas": cas, "valeurs": valeurs})], capture_output=True, text=True, check=True).stdout
+    assert json.loads(sortie) == [remplacer(c, valeurs) for c in cas]
+
+
+def test_messages_json_coherent():
+    fiche = json.loads((RACINE / "bot/messages.json").read_text("utf-8"))
+    for m in fiche["messages"]:
+        assert set(re.findall(r"\{(\w+)\}", m["texte"])) <= set(m["variables"]) <= set(fiche["variables"]), m["id"]
+
+
+def test_texte_vide_ou_trop_long():
+    assert rediger("mp_inscrit", {"mp_inscrit": "{page}"}, {"page": "", "titre": "Raid"}).startswith("✅ Tu es inscrit")
+    assert len(rediger("mp_inscrit", {"mp_inscrit": "{titre}" * 100}, {"titre": "x" * 200})) == 2000
+
+
+def test_textes_du_serveur_dans_les_messages(client):
+    client.site.definition = {**definition(debut=int(time.time()) + 86400), "textes": {
+        "mp_inscrit": "Salut, {titre} t'attend !", "fil_annulation": "Tant pis pour {titre}."}}
+    client.base.importer(client.site.definition)
+    numero = client.base.par_message(50)["id"]
+    client.base.noter(numero, accueil=1, role_presente=1)
+
+    async def scenario():
+        clic = SimpleNamespace(user=SimpleNamespace(id=1), followup=AsyncMock())
+        client.base.repondre(numero, 1, PRESENT)
+        client.suivi.confirmer(clic, numero, None)
+        await finir(client)
+        await client.rafraichir(numero)
+        client.site.definition = {**client.site.definition, "etat": "annule"}
+        await client.synchroniser(numero)
+        await client.rafraichir(numero)
+        await finir(client)
+    asyncio.run(scenario())
+    assert client.mp[0] == (1, "Salut, Raid du site t'attend !")
+    assert client.mp[1][1].startswith("🚫 **Raid du site** est annulé")  # celui-là n'a pas été changé
+    assert dans_le_fil(client) == ["Tant pis pour Raid du site.\n<@1>"]
+
+
+def test_ligne_d_aide_changee_refait_tous_les_evenements(client):
+    client.site.definition = definition(debut=int(time.time()) + 86400)
+    client.base.importer(client.site.definition)
+    autre = client.base.creer(1, 2, 3, "Autre", "", int(time.time()) + 86400)
+    client.base.lier_message(autre, 51)
+    numero = client.base.par_message(50)["id"]
+    refaits = []
+    vrai = client.rafraichir
+
+    async def rafraichir(evenement_id):
+        refaits.append(evenement_id)
+        await vrai(evenement_id)
+    client.rafraichir = rafraichir
+    client.site.definition = {**client.site.definition, "textes": {"evenement_aide": "Clique !"}}
+
+    async def scenario():
+        assert await client.synchroniser(numero)
+        await finir(client)
+    asyncio.run(scenario())
+    assert autre in refaits
+    assert client.embed(client.base.evenement(autre)).footer.text == "Clique !"
+
+
+def test_mentions_a_part_si_le_texte_est_long(client):
+    numero = evenement(client)
+    texte = "x" * 1995
+    asyncio.run(client.suivi.ecrire_dans_le_fil(client.base.evenement(numero), texte, ["<@1> <@2>"], "bouton"))
+    assert dans_le_fil(client) == [texte, "<@1> <@2>"]
+    assert client.fil.send.await_args_list[0].kwargs["view"] == "bouton"

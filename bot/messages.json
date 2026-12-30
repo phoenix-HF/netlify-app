@@ -1,0 +1,136 @@
+{
+  "variables": {
+    "titre": { "nom": "Titre", "exemple": "Raid du mercredi" },
+    "date": { "nom": "Date et heures", "exemple": "mercredi 6 janvier 2027, de 21 h 00 à 23 h 00" },
+    "heure": { "nom": "Heure de début", "exemple": "21 h 00" },
+    "lien": { "nom": "Lien de l'évènement", "exemple": "https://discord.com/channels/123/456/789" },
+    "ancienne_date": { "nom": "Ancienne date", "exemple": "mardi 5 janvier 2027, de 21 h 00 à 23 h 00" },
+    "delai": { "nom": "Temps restant", "exemple": "dans une heure" },
+    "places": { "nom": "Places libérées", "exemple": "Une place se libère" },
+    "page": { "nom": "Page de l'évènement sur le site", "exemple": "https://phoenix-managment-app.netlify.app/evenements/789" },
+    "rang": { "nom": "Place dans la liste d'attente", "exemple": "2" },
+    "reponse": { "nom": "Réponse retirée", "exemple": "Présent" },
+    "situation": { "nom": "Toujours inscrit ou en attente", "exemple": "Tu restes inscrit" },
+    "attente": { "nom": "Phrase pour la liste d'attente", "exemple": "Tu es en liste d'attente." },
+    "expediteur": { "nom": "Nom de l'expéditeur", "exemple": "Romain" },
+    "message": { "nom": "Message écrit", "exemple": "Pensez à prendre vos potions !" },
+    "pseudo": { "nom": "Pseudo du joueur", "exemple": "Romain" },
+    "hauts_faits": { "nom": "Un ou plusieurs hauts faits", "exemple": "ses derniers hauts faits" }
+  },
+  "messages": [
+    {
+      "id": "evenement_aide", "groupe": "salon", "nom": "Ligne d'aide sous un évènement",
+      "quand": "En bas de chaque évènement ouvert. La mise en forme de Discord n'y marche pas.",
+      "variables": [],
+      "texte": "Choisis deux fois la même réponse pour la retirer."
+    },
+    {
+      "id": "partage_joueur", "groupe": "salon", "nom": "Hauts faits partagés par un joueur",
+      "quand": "Au-dessus de l'image, quand un membre partage ses hauts faits.",
+      "variables": ["pseudo", "hauts_faits"],
+      "texte": "🏆 **{pseudo}** partage {hauts_faits} !"
+    },
+    {
+      "id": "fil_role", "groupe": "fil", "nom": "Présentation du rôle", "suite": "role",
+      "quand": "À la publication, quand le bot a créé le fil et le rôle.",
+      "variables": ["titre", "date", "heure", "lien"],
+      "texte": "Ce rôle est dédié à l'évènement :"
+    },
+    {
+      "id": "fil_place", "groupe": "fil", "nom": "Place libérée", "suite": "membres", "bouton": "✅ Prendre la place",
+      "quand": "Quand une place se libère et qu'il y a une liste d'attente.",
+      "variables": ["places", "titre", "date", "heure", "lien"],
+      "texte": "🎟️ {places} pour **{titre}** ! Les premiers qui cliquent sont inscrits, les autres restent en liste d'attente."
+    },
+    {
+      "id": "fil_rappel", "groupe": "fil", "nom": "Rappel", "suite": "role",
+      "quand": "Une heure avant le début.",
+      "variables": ["titre", "delai", "date", "heure", "lien"],
+      "texte": "⏰ **{titre}** commence {delai}, à {heure}."
+    },
+    {
+      "id": "fil_annulation", "groupe": "fil", "nom": "Évènement annulé", "suite": "membres",
+      "quand": "Quand un évènement publié est annulé.",
+      "variables": ["titre", "ancienne_date", "lien"],
+      "texte": "🚫 **{titre}** est annulé. C'était prévu {ancienne_date}."
+    },
+    {
+      "id": "fil_horaire", "groupe": "fil", "nom": "Changement d'horaire", "suite": "membres",
+      "quand": "Quand la date ou une heure change.",
+      "variables": ["titre", "ancienne_date", "date", "heure", "lien"],
+      "texte": "📅 **{titre}** change d'horaire.\nAvant : {ancienne_date}\nMaintenant : {date}\nVos réponses sont gardées. Si vous ne pouvez plus venir, répondez « Absent » sous l'évènement."
+    },
+    {
+      "id": "mp_organisateur", "groupe": "mp", "nom": "Organisateur inscrit d'office",
+      "quand": "À la publication, à chaque organisateur.",
+      "variables": ["titre", "date", "heure", "lien", "page"],
+      "texte": "📋 Tu organises **{titre}**. Je t'ai inscrit d'office. Si tu ne viens pas, réponds « Absent » sous l'évènement.\n{date}\n{lien}\nPour écrire aux inscrits : {page}"
+    },
+    {
+      "id": "mp_organisateur_attente", "groupe": "mp", "nom": "Organisateur en liste d'attente",
+      "quand": "À la publication, si l'évènement est déjà complet.",
+      "variables": ["titre", "date", "heure", "lien", "page"],
+      "texte": "📋 Tu organises **{titre}**. C'est complet : tu es en liste d'attente.\n{date}\n{lien}\nPour écrire aux inscrits : {page}"
+    },
+    {
+      "id": "mp_inscrit", "groupe": "mp", "nom": "Inscription",
+      "quand": "Quand un membre répond « Présent ».",
+      "variables": ["titre", "date", "heure", "lien"],
+      "texte": "✅ Tu es inscrit à **{titre}**.\n{date}\n{lien}"
+    },
+    {
+      "id": "mp_attente", "groupe": "mp", "nom": "Liste d'attente",
+      "quand": "Quand un membre répond « Présent » et que c'est complet.",
+      "variables": ["titre", "rang", "date", "heure", "lien"],
+      "texte": "⏳ **{titre}** est complet : tu es en liste d'attente, à la place {rang}. Si une place se libère, je te mentionne dans le fil de l'évènement.\n{date}\n{lien}"
+    },
+    {
+      "id": "mp_desinscrit", "groupe": "mp", "nom": "Désinscription",
+      "quand": "Quand un membre inscrit ou en attente répond « Absent ».",
+      "variables": ["titre", "date", "heure", "lien"],
+      "texte": "❌ Tu es désinscrit de **{titre}**. Ta réponse est maintenant « Absent ».\n{date}\n{lien}"
+    },
+    {
+      "id": "mp_absent", "groupe": "mp", "nom": "Absence",
+      "quand": "Quand un membre qui n'était pas inscrit répond « Absent ».",
+      "variables": ["titre", "date", "heure", "lien"],
+      "texte": "❌ Ta réponse à **{titre}** est enregistrée : « Absent ».\n{date}\n{lien}"
+    },
+    {
+      "id": "mp_retiree", "groupe": "mp", "nom": "Réponse retirée",
+      "quand": "Quand un membre choisit deux fois la même réponse.",
+      "variables": ["titre", "reponse", "date", "heure", "lien"],
+      "texte": "Ta réponse « {reponse} » à **{titre}** est retirée.\n{date}\n{lien}"
+    },
+    {
+      "id": "mp_rappel", "groupe": "mp", "nom": "Rappel automatique",
+      "quand": "Une heure avant le début, aux présents.",
+      "variables": ["titre", "delai", "date", "heure", "lien"],
+      "texte": "⏰ **{titre}** commence {delai}.\n{date}\n{lien}"
+    },
+    {
+      "id": "mp_annulation", "groupe": "mp", "nom": "Évènement annulé",
+      "quand": "Aux présents et à la liste d'attente.",
+      "variables": ["titre", "ancienne_date", "lien"],
+      "texte": "🚫 **{titre}** est annulé. C'était prévu {ancienne_date}."
+    },
+    {
+      "id": "mp_horaire", "groupe": "mp", "nom": "Changement d'horaire",
+      "quand": "Aux présents et à la liste d'attente.",
+      "variables": ["titre", "ancienne_date", "date", "heure", "situation", "lien"],
+      "texte": "📅 **{titre}** change d'horaire.\nAvant : {ancienne_date}\nMaintenant : {date}\n{situation}. Si tu ne peux plus venir, réponds « Absent ».\n{lien}"
+    },
+    {
+      "id": "mp_envoi_rappel", "groupe": "mp", "nom": "« Envoyer un MP » : rappel",
+      "quand": "Envoyé à la main, depuis la page d'un évènement.",
+      "variables": ["titre", "attente", "date", "heure", "lien"],
+      "texte": "⏰ Rappel : **{titre}** approche.\n{attente}\n{date}\n{lien}"
+    },
+    {
+      "id": "mp_envoi_perso", "groupe": "mp", "nom": "« Envoyer un MP » : message personnalisé",
+      "quand": "Ce qui entoure le message écrit à la main, depuis la page d'un évènement.",
+      "variables": ["expediteur", "titre", "message", "date", "heure", "lien"], "requise": "message",
+      "texte": "✉️ Message de **{expediteur}** au sujet de **{titre}** :\n{message}\n\n{date}\n{lien}"
+    }
+  ]
+}

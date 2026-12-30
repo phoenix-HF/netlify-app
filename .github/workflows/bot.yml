@@ -9,6 +9,8 @@ on:
       - bot/**
       - netlify/functions/invite-bot.mjs
       - netlify/functions/_lib/evenements.mjs
+      - netlify/functions/_lib/textes.mjs
+      - public/textes-commun.js
       - .github/workflows/bot.yml
   push:
     branches: [main]

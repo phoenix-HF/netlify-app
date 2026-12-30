@@ -1,6 +1,7 @@
 // Page « Gérer le serveur » : réglages du serveur courant (choisi dans le menu du profil), rangés par onglets.
 // L'admin peut tout changer ; le membre voit seulement les salons connectés, sans onglets.
 import { $, afficher, api, erreur, estAdmin, estProprietaire, iconeServeur, serveur, user } from "/common.js";
+import { montrerMessages } from "/messages.js";
 import { installerOnglets } from "/onglets.js";
 
 // Un salon connecté. L'admin peut le renommer, y poster et le supprimer ; le membre le voit seulement.
@@ -210,7 +211,7 @@ async function ouvrirServeur(g) {
   $("onglets").hidden = !admin;
   if (admin) installerOnglets($("onglets"));
   else $("panneau-canaux").hidden = false;
-  if (admin) for (const bloc of [montrerSalonEvenements, montrerFuseau, montrerRoles, montrerSemaine]) bloc(g).catch((err) => erreur(err.message));
+  if (admin) for (const bloc of [montrerSalonEvenements, montrerFuseau, montrerRoles, montrerSemaine, montrerMessages]) bloc(g).catch((err) => erreur(err.message));
   try {
     const { webhooks, role, bot } = await api(`/api/webhooks?serveur=${g.id}`);
     $("liste").replaceChildren(...webhooks.map((w) => rendu(w, role === "admin")));

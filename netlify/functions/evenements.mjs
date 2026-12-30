@@ -6,7 +6,6 @@ import { classer, commence, estId, lireTextes, messageEvenement } from "./_lib/e
 import {
   getEvenement, getInscrits, getOnglet, getVersionBot, listEvenements, saveEvenement, VIDE,
 } from "./_lib/evenements-store.mjs";
-import { getFuseau } from "./_lib/fuseaux.mjs";
 import { effacerImages, recevoirImages, SANS_IMAGES } from "./_lib/images-evenement.mjs";
 import { avecOrganisateurs, lireOrganisateurs } from "./_lib/organisateurs.mjs";
 import { suivreOnglet, vueOnglet } from "./_lib/onglet-discord.mjs";
@@ -14,6 +13,7 @@ import { codeDiscord, enPublication, publier } from "./_lib/publication.mjs";
 import { getSalon, retenirSalon } from "./_lib/salon-evenements.mjs";
 import { getSemaine } from "./_lib/semaine-store.mjs";
 import { envoiDuSite } from "./_lib/images.mjs";
+import { reglagesMessages } from "./_lib/textes-store.mjs";
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -193,10 +193,10 @@ export default async (req, context) => {
   }
 
   const evenement = { ...ancien, ...champs };
-  const [{ inscrits }, fuseau] = await Promise.all([complet(evenement), getFuseau(serveur)]);
+  const [{ inscrits }, reglages] = await Promise.all([complet(evenement), reglagesMessages(serveur)]);
   // Enregistré avant de toucher au message : c'est sa modification qui prévient le bot.
   await saveEvenement(evenement);
-  const res = await botApi("PATCH", `/channels/${evenement.salon}/messages/${message}`, messageEvenement({ ...evenement, fuseau }, inscrits));
+  const res = await botApi("PATCH", `/channels/${evenement.salon}/messages/${message}`, messageEvenement({ ...evenement, ...reglages }, inscrits));
   if (res.status === 404) {
     // Le message a été supprimé dans Discord.
     evenement.etat = "annule";

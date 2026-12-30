@@ -1,10 +1,11 @@
 import { guildRole, requireLogin } from "./_lib/admin.mjs";
 import { salonsDuBot } from "./_lib/discord.mjs";
 import { accesEvenements } from "./_lib/droits.mjs";
-import { classer, commence, ecrireMoment, estId, finDe } from "./_lib/evenements.mjs";
+import { classer, commence, ecrireHeure, ecrireMoment, estId, finDe } from "./_lib/evenements.mjs";
 import { getEvenement, getInscrits, listEvenements } from "./_lib/evenements-store.mjs";
-import { getFuseau } from "./_lib/fuseaux.mjs";
 import { enClair, envoyerMp } from "./_lib/mp.mjs";
+import { rediger } from "./_lib/textes.mjs";
+import { reglagesMessages } from "./_lib/textes-store.mjs";
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
@@ -16,6 +17,7 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { "C
 //   Le navigateur envoie les destinataires par petits groupes : Netlify limite la durée d'un appel, et l'avancement se voit.
 const PAR_APPEL = 5;
 const TEXTE_MAX = 1400; // le message entier doit tenir en 2000 caractères
+const MESSAGE_MAX = 2000;
 const PAUSE_MS = 400;
 
 const organise = (user, e) => (e.organisateurs ? e.organisateurs.some((o) => o.id === user.id) : e.createur === user.id);
@@ -28,12 +30,14 @@ async function peutEcrire(user, e) {
   return (await salonsDuBot(e.serveur, user.id)).salons.some((s) => s.id === e.salon);
 }
 
-const presenter = (e) => `${ecrireMoment(e)}\nhttps://discord.com/channels/${e.serveur}/${e.salon}/${e.message}`;
-
-function rediger({ type, texte }, aEcrire, user, enAttente) {
-  const titre = `**${enClair(e.titre)}**`;
-  if (type === "perso") return `✉️ Message de **${enClair(user.name)}** au sujet de ${titre} :\n${texte}\n\n${presenter(e)}`;
-  return `⏰ Rappel : ${titre} approche.${enAttente ? " Tu es en liste d'attente." : ""}\n${presenter(e)}`;
+// Le modèle du serveur, rempli pour un destinataire. Même « heure » que ecrire_heure() dans bot/dates.py.
+function composer({ type, texte }, e, user, enAttente) {
+  const quand = {
+    titre: enClair(e.titre), date: ecrireMoment(e), heure: ecrireHeure(e.debut, e.fuseau),
+    lien: `https://discord.com/channels/${e.serveur}/${e.salon}/${e.message}`,
+  };
+  if (type === "perso") return rediger("mp_envoi_perso", e.textes, { ...quand, expediteur: enClair(user.name), message: texte });
+  return rediger("mp_envoi_rappel", e.textes, { ...quand, attente: enAttente ? "Tu es en liste d'attente." : "" });
 }
 
 export default async (req, context) => {
@@ -68,7 +72,9 @@ export default async (req, context) => {
   if (type === "rappel" && (e.etat !== "ouvert" || commence(e))) return json({ error: "evenement_ferme" }, 409);
 
   const echecs = [];
-  const aEcrire = { ...e, fuseau: await getFuseau(serveur) };
+  const aEcrire = { ...e, ...(await reglagesMessages(serveur)) };
+  // Vérifié avant le premier envoi : tous les messages d'un appel ont presque la même longueur.
+  if (composer({ type, texte }, aEcrire, user, true).length > MESSAGE_MAX) return json({ error: "mp_trop_long" }, 400);
   let ralentir = false;
   for (const [i, id] of [...new Set(ids)].entries()) {
     const enAttente = inscrits.attente.some((m) => m.id === id);
@@ -76,7 +82,7 @@ export default async (req, context) => {
     if (!enAttente && !inscrits.present.some((m) => m.id === id)) { echecs.push({ id, raison: "parti" }); continue; }
     if (ralentir) { echecs.push({ id, raison: "attente" }); continue; }
     if (i) await new Promise((suite) => setTimeout(suite, PAUSE_MS));
-    const raison = await envoyerMp(id, rediger({ type, texte }, aEcrire, user, enAttente));
+    const raison = await envoyerMp(id, composer({ type, texte }, aEcrire, user, enAttente));
     if (raison) echecs.push({ id, raison });
     ralentir = raison === "attente";
   }

@@ -1,7 +1,7 @@
 import { canManageGuild, requireLogin } from "./_lib/admin.mjs";
 import { TYPES } from "./_lib/corrections-store.mjs";
 import { executeWebhook } from "./_lib/discord.mjs";
-import { getModele, saveModele } from "./_lib/partage-store.mjs";
+import { deleteModele, getModele, saveModele } from "./_lib/partage-store.mjs";
 import { getWebhook } from "./_lib/webhooks-store.mjs";
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -10,6 +10,7 @@ const json = (data, status = 200) => Response.json(data, { status, headers: { "C
 // Avec ?type=achievements, GET et PUT concernent le message de base des hauts faits, séparé de celui des autres éléments.
 // GET  /api/partage/:serveur   { modele } : message de base du serveur, null s'il n'a jamais été changé
 // PUT  /api/partage/:serveur   { texte, titre, message, image } enregistre le message de base, avec ses {variables}
+// DELETE /api/partage/:serveur revient au message d'origine
 // POST /api/partage/:serveur   { webhook, type, id, texte, titre, message, image } envoie le message, variables déjà remplacées
 //      image : nom de l'image dans /data/images, vide pour ne pas en mettre
 const DOSSIERS = { mounts: "montures", toys: "jouets", pets: "mascottes", decor: "housing" };
@@ -25,6 +26,10 @@ export default async (req, context) => {
 
   const typeModele = new URL(req.url).searchParams.get("type");
   if (req.method === "GET") return json({ modele: await getModele(serveur, typeModele) });
+  if (req.method === "DELETE") {
+    await deleteModele(serveur, typeModele);
+    return json({ ok: true });
+  }
   if (req.method !== "PUT" && req.method !== "POST") return json({ error: "methode" }, 405);
   // Un autre site ne peut pas envoyer de JSON sans pré-vérification CORS.
   if (!(req.headers.get("content-type") || "").includes("application/json")) return json({ error: "json_attendu" }, 415);

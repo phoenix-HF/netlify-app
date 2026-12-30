@@ -16,6 +16,7 @@ from base import ABSENT, ATTENTE, PRESENT, Base
 from dates import FUSEAU, lire_fin, lire_moment, zone
 from site_web import Site
 from suivi import Suivi, moment
+from textes import rediger
 
 log = logging.getLogger("bot")
 ADRESSE_SITE = "https://phoenix-managment-app.netlify.app"
@@ -56,8 +57,8 @@ def liste_membres(ids, limite=1000, numeros=False):
     return texte.rstrip()
 
 
-def fabriquer_embed(evenement, inscrits):
-    """Même message que messageEvenement() dans netlify/functions/_lib/evenements.mjs."""
+def fabriquer_embed(evenement, inscrits, textes=None):
+    """textes : ceux du serveur. Même message que messageEvenement() dans netlify/functions/_lib/evenements.mjs."""
     etat = evenement["etat"]
     prefixe = {"annule": "[Annulé] ", "commence": ""}.get(etat, "")
     couleur = discord.Color.from_str("#f0803c") if etat == "ouvert" else discord.Color.dark_grey()
@@ -75,7 +76,7 @@ def fabriquer_embed(evenement, inscrits):
     if evenement["image"]:
         embed.set_image(url=evenement["image"])
     embed.set_footer(text={
-        "ouvert": "Choisis deux fois la même réponse pour la retirer.",
+        "ouvert": rediger("evenement_aide", textes or {}, {}),
         "commence": "Les inscriptions sont fermées.",
         "annule": "Cet évènement est annulé.",
     }[etat])
@@ -191,6 +192,9 @@ class Bot(discord.Client):
         salon = self.get_channel(evenement["salon_id"])
         return salon.get_partial_message(evenement["message_id"]) if salon else None
 
+    def embed(self, evenement):
+        return fabriquer_embed(evenement, self.base.inscrits(evenement["id"]), self.base.textes(evenement["serveur_id"]))
+
     async def rafraichir(self, evenement_id):
         """Met à jour le message, puis le site. Des réponses simultanées ne donnent qu'une modification, la plus récente."""
         self.a_rafraichir.add(evenement_id)
@@ -203,7 +207,7 @@ class Bot(discord.Client):
                 evenement = self.base.evenement(evenement_id)
                 message = self.message(evenement)
                 if message:
-                    embed = fabriquer_embed(evenement, self.base.inscrits(evenement_id))
+                    embed = self.embed(evenement)
                     self.vus[evenement_id].append(signature(embed))
                     try:
                         await message.edit(embed=embed, view=Inscription() if evenement["etat"] == "ouvert" else None)
@@ -230,7 +234,15 @@ class Bot(discord.Client):
             a_envoyer = evenement["a_envoyer"] or self.base.evenement(evenement_id)["a_envoyer"]
             self.base.marquer(evenement_id, a_envoyer, 1)
             return False
+        serveur_id = evenement["serveur_id"]
+        aide = rediger("evenement_aide", self.base.textes(serveur_id), {})
         change = self.base.importer(definition)
+        if rediger("evenement_aide", self.base.textes(serveur_id), {}) != aide:
+            # Ce texte est sous tous les évènements du serveur.
+            change = True
+            for autre in self.base.ouverts(serveur_id):
+                if autre["id"] != evenement_id:
+                    self.suivi.lancer(self.rafraichir(autre["id"]))
         fuseau = self.base.evenement(evenement_id)["fuseau"]
         if fuseau != evenement["fuseau"]:
             # Réglage changé sur le site : les heures des autres évènements du serveur sont à récrire aussi.
@@ -264,7 +276,7 @@ class Bot(discord.Client):
         if not evenement or not payload.message.embeds:
             return
         vue = signature(payload.message.embeds[0])
-        attendue = signature(fabriquer_embed(evenement, self.base.inscrits(evenement["id"])))
+        attendue = signature(self.embed(evenement))
         if vue == attendue:
             return
         # Un contenu déjà vu est une ancienne modification du bot, ou un retour en arrière fait sur le site.
@@ -372,13 +384,14 @@ class Evenement(app_commands.Group):
         base.noter(numero, fuseau=fuseau)
         try:
             message = await salon.send(
-                embed=fabriquer_embed(base.evenement(numero), base.inscrits(numero)), view=Inscription()
+                embed=self.bot.embed(base.evenement(numero)), view=Inscription()
             )
         except discord.HTTPException:
             base.supprimer(numero)
             raise
         base.lier_message(numero, message.id)
-        await self.bot.synchroniser(numero)
+        if await self.bot.synchroniser(numero):
+            await self.bot.rafraichir(numero)
         await self.bot.suivi.accompagner(numero)
         await dire(interaction, f"C'est publié : {message.jump_url}")
 

@@ -109,15 +109,19 @@ Les évènements sont dans Netlify Blobs (magasins `discord-evenements`, `discor
 
 **Envoyer un MP**, sur la page d'un évènement publié, écrit aux participants, à la liste d'attente ou aux deux, avec le compte du bot : un rappel, ou un message personnalisé signé du nom de l'expéditeur (`netlify/functions/messages.mjs`). Le navigateur envoie par groupes de 5 et montre qui n'a pas pu être joint : la page doit rester ouverte jusqu'à la fin.
 
+### Messages du bot
+
+Dans **Gérer le serveur > Messages**, les admins changent le texte de chaque message envoyé dans les salons, dans le fil d'un évènement ou en privé, avec des variables (`{titre}`, `{date}`…), un aperçu et un retour au modèle d'origine. Les textes d'origine et leurs variables sont dans `bot/messages.json`, lu par le site et par le bot : pour ajouter un message, on commence là. Le magasin `discord-textes` ne garde que les textes changés, par serveur ; le bot les reçoit avec chaque évènement et en garde une copie. Une ligne dont une variable est vide n'est pas envoyée (`public/textes-commun.js`, même règle dans `bot/textes.py`). Les mentions, les boutons et les courtes réponses visibles d'une seule personne ne se changent pas.
+
 ### Partager un élément
 
-Sur la fiche d'une monture, d'une mascotte, d'un jouet ou d'une décoration, les admins du serveur ont un bouton **Partager sur Discord**. La fenêtre propose le message de base du serveur, avec des variables (`{nom}`, `{source}`, `{taux}`, `{possesseurs}`, `{joueurs}`…) et un aperçu. Les changements ne valent que pour ce partage, sauf avec **Enregistrer comme message de base**. Une ligne dont une variable est vide n'est pas envoyée.
+Sur la fiche d'une monture, d'une mascotte, d'un jouet ou d'une décoration, les admins du serveur ont un bouton **Partager sur Discord**. La fenêtre propose le message de base du serveur, avec des variables (`{nom}`, `{source}`, `{taux}`, `{possesseurs}`, `{joueurs}`…) et un aperçu. Les changements ne valent que pour ce partage, sauf avec **Enregistrer comme message de base**. Ce message se change aussi dans **Gérer le serveur > Messages**. Une ligne dont une variable est vide n'est pas envoyée.
 
 Sur la page des hauts faits, chaque ligne a le même bouton pour les admins, avec un message de base à part et ses variables (`{description}`, `{categorie}`, `{points}`, `{recompense}`…).
 
 ### Partages des joueurs
 
-Tous les membres du serveur peuvent partager leurs 5 derniers hauts faits depuis le résumé de `/hauts-faits`. Le site fabrique une image (`netlify/functions/_lib/image-hauts-faits.mjs`, avec `sharp`) et la poste dans le salon que les admins choisissent dans **Gérer le serveur > Canaux**. Sans salon choisi, le joueur peut seulement télécharger l'image. Le texte du message est imposé, et il faut attendre deux minutes entre deux partages.
+Tous les membres du serveur peuvent partager leurs 5 derniers hauts faits depuis le résumé de `/hauts-faits`. Le site fabrique une image (`netlify/functions/_lib/image-hauts-faits.mjs`, avec `sharp`) et la poste dans le salon que les admins choisissent dans **Gérer le serveur > Canaux**. Sans salon choisi, le joueur peut seulement télécharger l'image. Le joueur ne choisit pas le texte du message, réglé par les admins dans **Gérer le serveur > Messages**, et il faut attendre deux minutes entre deux partages.
 
 Aucune nouvelle redirection à ajouter dans le portail Discord : on réutilise `/api/auth/callback`.
 
