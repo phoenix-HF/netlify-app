@@ -4,10 +4,12 @@ import { blocsReponses, BOT_ANCIEN, dateEtHeures, estBrouillon, etatPublication,
 import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { compositionModele } from "/editeur-image.js";
 import { adresseModeles, copierImages } from "/modeles-commun.js";
+import { ouvrirMp } from "/envoi-mp.js";
 import { installerOnglets } from "/onglets.js";
 import { avec, installerImages } from "/panneau-images.js";
 
 const adresse = `/api/evenements/${serveur?.id}/${location.pathname.split("/")[2]}`;
+const adresseMp = adresse.replace("/evenements/", "/messages/");
 const formulaire = $("formulaire");
 const organisateurs = installerOrganisateurs($("organisateurs"));
 let evenement;
@@ -100,7 +102,7 @@ function montrer(e, { garderOrdre = false } = {}) {
   document.title = `${e.titre} · Dashboard`;
   $("titre").textContent = titreComplet(e);
   $("quand").textContent = dateEtHeures(e);
-  $("voir").hidden = brouillon;
+  $("voir").hidden = $("envoyer-mp").hidden = brouillon;
   $("voir").href = lienDiscord(e);
   $("publier").hidden = !brouillon || ferme(e);
   $("brouillon").hidden = !brouillon;
@@ -239,6 +241,26 @@ $("en-modele").addEventListener("click", ({ currentTarget }) => avec(currentTarg
   }
 }));
 
+// Les inscrits ont pu changer depuis l'ouverture de la page.
+$("envoyer-mp").addEventListener("click", ({ currentTarget }) => avec(currentTarget, async () => {
+  try { ouvrirMp((await api(adresseMp)).evenement); } catch (err) { erreur(err.message); }
+}));
+
+// Un organisateur qui ne gère pas les évènements voit seulement le titre, la date, les inscrits et le bouton des messages privés.
+async function chargerPourOrganisateur() {
+  ({ evenement } = await api(adresseMp));
+  document.title = `${evenement.titre} · Dashboard`;
+  $("titre").textContent = titreComplet(evenement);
+  $("quand").textContent = dateEtHeures(evenement);
+  $("voir").href = lienDiscord(evenement);
+  const { presents: inscrits, attente, compte } = repartir(evenement);
+  $("resume-inscrits").replaceChildren(...blocsReponses([["Présent", compte, inscrits],
+    ...(attente.length ? [["Liste d'attente", attente.length, attente]] : []), ["Absent", evenement.inscrits.absent.length, evenement.inscrits.absent]]));
+  if ($("vue").hidden) {
+    for (const element of [$("en-modele"), $("annuler"), $("publier"), ...document.querySelectorAll(".onglets, [id^=panneau-]")]) element.remove();
+  }
+}
+
 async function charger() {
   const data = await api(adresse);
   if (data.publie) {
@@ -252,16 +274,22 @@ async function charger() {
 
 // De retour sur l'onglet, les inscriptions ont pu changer.
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && !$("vue").hidden) charger().catch(() => {});
+  if (!document.hidden && !$("vue").hidden) (gere ? charger : chargerPourOrganisateur)().catch(() => {});
 });
 
 function refuser(texte) {
   $("absent-texte").textContent = texte;
   $("absent").hidden = false;
 }
+const gere = await gereEvenements;
 if (!user) location.href = "/";
 else {
-  if (!(await gereEvenements)) refuser(texteErreur("evenements_reserves"));
+  if (!gere) {
+    try {
+      await chargerPourOrganisateur();
+      $("vue").hidden = false;
+    } catch (err) { refuser(texteErreur(err.status === 404 || !serveur ? "evenements_reserves" : "evenements_indisponibles")); }
+  }
   else {
     try {
       await charger();

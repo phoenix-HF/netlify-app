@@ -82,4 +82,4 @@ export const lienOnglet = (serveur, id) => `https://discord.com/events/${serveur
 export const lienPermission = (serveur) => `/api/admin/invite-bot?guild_id=${serveur}`;
 export const SANS_PERMISSION = "Le bot n'a pas la permission « Créer des évènements » sur ce serveur.";
 
-export const BOT_ANCIEN = "Le bot du NAS n'a pas encore la version qui gère l'heure de fin, la nouvelle liste d'attente, les fils, les rôles, les rappels et les messages privés. Tout s'appliquera après sa mise à jour. Pour la faire tout de suite : Planificateur de tâches du NAS, « Mise à jour du bot », Exécuter.";
+export const BOT_ANCIEN = "Le bot du NAS n'a pas encore la version qui inscrit les organisateurs, crée le fil et le rôle, et envoie les rappels. Tout s'appliquera après sa mise à jour. Pour la faire tout de suite : Planificateur de tâches du NAS, « Mise à jour du bot », Exécuter.";

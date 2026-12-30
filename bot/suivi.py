@@ -80,12 +80,41 @@ class Suivi:
             serveur = self.bot.get_guild(evenement["serveur_id"])
             if not serveur or serveur.unavailable or not evenement["message_id"]:
                 return
-            for etape in (self.suivre_fil, self.suivre_role):
+            nouveaux = await self.inscrire_organisateurs(evenement, serveur)
+            for etape in (self.suivre_fil, self.suivre_role, self.presenter_role):
                 try:
                     await etape(evenement, serveur)
                 except discord.HTTPException:
                     log.exception("Fil ou rôle de l'évènement %s : Discord a refusé, nouvel essai plus tard", evenement_id)
                     self.pauses[evenement_id] = time.time() + PAUSE_APRES_REFUS
+        if nouveaux:
+            await self.bot.rafraichir(evenement_id)
+
+    async def inscrire_organisateurs(self, evenement, serveur):
+        """Une seule fois, à la publication. Renvoie True si le message est à refaire."""
+        numero, inscrits = evenement["id"], False
+        if evenement["accueil"] or not self.bot.accepte(evenement):
+            return False
+        self.base.noter(numero, accueil=1)
+        for membre_id, nom in self.base.organisateurs(evenement):
+            try:
+                nom = (await serveur.fetch_member(membre_id)).display_name
+            except discord.NotFound:
+                continue  # il a quitté le serveur
+            except discord.HTTPException:
+                log.warning("Nom de l'organisateur %s non lu", membre_id)
+            if self.base.statut(numero, membre_id):
+                continue  # il a déjà répondu lui-même
+            self.base.repondre(numero, membre_id, PRESENT, nom, garder=True)
+            inscrits = True
+            suite = ("C'est complet : tu es en liste d'attente." if self.base.statut(numero, membre_id) == ATTENTE
+                     else "Je t'ai inscrit d'office. Si tu ne viens pas, réponds « Absent » sous l'évènement.")
+            page = f"{self.bot.site.adresse}/evenements/{evenement['message_id']}?serveur={evenement['serveur_id']}"
+            texte = f"📋 Tu organises {titre_de(evenement)}. {suite}\n{presenter(evenement)}"
+            if self.bot.site.adresse:
+                texte += f"\nPour écrire aux inscrits : {page}"
+            self.lancer(self.mp(membre_id, texte))
+        return inscrits
 
     def nom(self, evenement):
         """« 05/01 Titre », pour le fil et pour le rôle. Discord accepte 100 caractères."""
@@ -161,6 +190,14 @@ class Suivi:
             except discord.NotFound:
                 pass  # le membre est parti, ou le rôle a été supprimé à la main
             self.base.noter_role(numero, membre_id, donner)
+
+    async def presenter_role(self, evenement, serveur):
+        evenement = self.base.evenement(evenement["id"])  # le fil et le rôle viennent peut-être d'être créés
+        if evenement["role_presente"] or evenement["etat"] != "ouvert" or not evenement["fil"] or not evenement["role_id"]:
+            return
+        self.base.noter(evenement["id"], role_presente=1)
+        # Silencieux : la mention fait entrer les porteurs du rôle dans le fil sans les faire sonner.
+        await self.ecrire_dans_le_fil(evenement, "Ce rôle est dédié à l'évènement :", [f"<@&{evenement['role_id']}>"], silencieux=True)
 
     # ---- Messages privés ----
 
@@ -269,11 +306,11 @@ class Suivi:
             evenement, f"⏰ {titre_de(evenement)} commence <t:{evenement['debut']}:R>, à <t:{evenement['debut']}:t>.",
             [role.mention] if complet else citer(presents))
 
-    async def ecrire_dans_le_fil(self, evenement, texte, mentions, vue=None):
+    async def ecrire_dans_le_fil(self, evenement, texte, mentions, vue=None, silencieux=False):
         fil = self.bot.get_partial_messageable(evenement["message_id"], guild_id=evenement["serveur_id"])
         try:
             for i, mention in enumerate(mentions):
-                await fil.send(f"{texte}\n{mention}" if i == 0 else mention, **({"view": vue} if vue and i == 0 else {}),
+                await fil.send(f"{texte}\n{mention}" if i == 0 else mention, **({"view": vue} if vue and i == 0 else {}), silent=silencieux,
                                allowed_mentions=discord.AllowedMentions(everyone=False, users=True, roles=True))
         except discord.HTTPException:
             log.exception("Message non envoyé dans le fil de l'évènement %s", evenement["id"])

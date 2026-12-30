@@ -1,4 +1,5 @@
 """Stockage des évènements et des inscriptions, dans un fichier SQLite."""
+import json
 import sqlite3
 import time
 
@@ -29,7 +30,10 @@ CREATE TABLE IF NOT EXISTS evenements (
   role_id INTEGER,
   rappel INTEGER,
   annoncees INTEGER NOT NULL DEFAULT 0,
-  annule_le INTEGER
+  annule_le INTEGER,
+  organisateurs TEXT,
+  accueil INTEGER NOT NULL DEFAULT 0,
+  role_presente INTEGER NOT NULL DEFAULT 0
 );
 -- Une seule ligne par personne et par évènement.
 CREATE TABLE IF NOT EXISTS inscriptions (
@@ -56,6 +60,8 @@ CREATE TABLE IF NOT EXISTS roles_donnes (
 # fin : vide pour les évènements d'avant l'heure de fin. fil : nom du fil une fois créé, son ID est celui du message.
 # rappel : début pour lequel le rappel est déjà parti ; si la date change, un nouveau rappel part.
 # annoncees : places libres déjà annoncées à la liste d'attente.
+# organisateurs : [[id, nom]…] venus du site, vide si seul le créateur est connu.
+# accueil : 1 quand les organisateurs ont été inscrits d'office. role_presente : 1 quand le fil a présenté le rôle.
 # attente : 1 pour un « présent » en liste d'attente.
 AJOUTS = {
     "evenements": {
@@ -63,7 +69,8 @@ AJOUTS = {
         "places": "INTEGER", "image": "TEXT", "ordre": "INTEGER NOT NULL DEFAULT 0",
         "fin": "INTEGER", "fil": "TEXT", "role_id": "INTEGER", "rappel": "INTEGER",
         "annoncees": "INTEGER NOT NULL DEFAULT 0",
-        "annule_le": "INTEGER",
+        "annule_le": "INTEGER", "organisateurs": "TEXT", "accueil": "INTEGER NOT NULL DEFAULT 0",
+        "role_presente": "INTEGER NOT NULL DEFAULT 0",
     },
     "inscriptions": {"nom": "TEXT NOT NULL DEFAULT ''", "rang": "INTEGER", "attente": "INTEGER NOT NULL DEFAULT 0"},
 }
@@ -91,6 +98,8 @@ class Base:
                     self.db.execute(f"ALTER TABLE {table} ADD COLUMN {nom} {definition}")
                     if nom == "attente":
                         self.reprendre_attente()
+                    if nom in ("accueil", "role_presente"):  # fil ou rôle créé par la version 3 : trop tard
+                        self.db.execute(f"UPDATE evenements SET {nom} = 1 WHERE fil IS NOT NULL OR role_id IS NOT NULL")
         self.db.execute("UPDATE inscriptions SET rang = rowid WHERE rang IS NULL")
 
     def reprendre_attente(self):
@@ -158,6 +167,8 @@ class Base:
         change = (evenement["places"], evenement["image"]) != (places, image)
         if change:
             self.db.execute("UPDATE evenements SET places = ?, image = ? WHERE id = ?", (places, image, evenement["id"]))
+        if d.get("organisateurs") is not None:
+            self.noter(evenement["id"], organisateurs=json.dumps([(int(o["id"]), o["nom"]) for o in d["organisateurs"]]))
         ordre = d.get("ordre")
         if ordre and ordre["numero"] > evenement["ordre"]:
             self.classer(evenement["id"], [int(i) for i in ordre["ids"]])
@@ -228,6 +239,12 @@ class Base:
                 return statut
         return None
 
+    def organisateurs(self, evenement):
+        """[(id, nom), …]. Un évènement créé dans Discord n'en a pas d'autre que son créateur."""
+        if evenement["organisateurs"] is None:
+            return [(evenement["createur_id"], "")]
+        return [tuple(o) for o in json.loads(evenement["organisateurs"])]
+
     def a_suivre(self):
         """Évènements dont le fil et le rôle sont à créer, à tenir à jour ou à nettoyer."""
         return [ligne["id"] for ligne in self.db.execute(
@@ -240,7 +257,7 @@ class Base:
             " AND rappel IS NOT debut", (maintenant, maintenant + AVANCE_RAPPEL))]
 
     def noter(self, evenement_id, **valeurs):
-        """Retient ce que le bot a fait pour un évènement : fil, role_id, rappel, annoncees, annule_le."""
+        """Retient ce que le bot a fait pour un évènement : fil, rôle, rappel, etc."""
         for colonne, valeur in valeurs.items():
             self.db.execute(f"UPDATE evenements SET {colonne} = ? WHERE id = ?", (valeur, evenement_id))
 
