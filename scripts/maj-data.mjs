@@ -17,7 +17,10 @@ const IMAGES = `${DOSSIER}/images`;
 const IMAGE = { width: 480, height: 360 };
 const FOND_IMAGE = "#1a1a1a"; // celui des rendus de Blizzard
 const PARALLELE = 16;
-const DUREE_MIN_MS = 250; // 16 appels toutes les 250 ms au plus : sous la limite Blizzard de 100 par seconde
+// Blizzard accepte 100 appels par seconde et 36 000 par heure, puis répond 429. Une lecture complète en demande environ 27 000.
+const ECART_MS = 15; // entre deux appels : 67 par seconde au plus
+const ATTENTE_LIMITE_MS = Number(process.env.ATTENTE_LIMITE_MS) || 60000; // pause de tous les appels après un 429
+const FIN_ATTENTES = Date.now() + 30 * 60000; // au-delà, on abandonne : la tâche GitHub est coupée à 45 minutes
 const ESSAIS = 4;
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -31,22 +34,48 @@ if (!isConfigured()) {
 const token = await appToken();
 if (!token) throw new Error("Battle.net refuse les identifiants.");
 
-// Lit une adresse, avec plusieurs essais. null si elle n'existe pas (404), erreur si Blizzard ne répond pas.
-async function lire(chemin, langue) {
-  for (let essai = 1; ; essai++) {
-    const res = await staticGet(token, chemin, langue);
-    if (res.ok) return res.data;
-    if (res.status === 404) return null;
-    if (essai === ESSAIS) throw new Error(`${chemin} : ${res.error}`);
-    await pause(1000 * essai);
+// Attend son tour : les appels partent un par un, espacés de ECART_MS, et aucun ne part pendant une pause.
+let prochain = 0;
+async function monTour() {
+  for (;;) {
+    const depart = Math.max(Date.now(), prochain);
+    prochain = depart + ECART_MS;
+    await pause(depart - Date.now());
+    if (Date.now() >= finPause) return;
+    prochain = Math.max(prochain, finPause);
   }
 }
 
-// Applique fn à chaque élément, plusieurs à la fois, sans dépasser la limite d'appels.
+// Limite d'appels atteinte : tout s'arrête un moment, puis reprend là où on en était.
+let finPause = 0;
+function limiteAtteinte(chemin) {
+  if (Date.now() < finPause) return; // réponse d'un appel parti avant la pause
+  if (Date.now() > FIN_ATTENTES) throw new Error(`${chemin} : limite d'appels de Blizzard toujours atteinte, à relancer dans une heure.`);
+  finPause = Date.now() + ATTENTE_LIMITE_MS;
+  console.log(`Limite d'appels de Blizzard atteinte, pause de ${ATTENTE_LIMITE_MS / 1000} s.`);
+}
+
+// Lit une adresse, avec plusieurs essais. null si elle n'existe pas (404), erreur si Blizzard ne répond pas.
+async function lire(chemin, langue) {
+  for (let essai = 1; ;) {
+    await monTour();
+    const res = await staticGet(token, chemin, langue);
+    if (res.ok) return res.data;
+    if (res.status === 404) return null;
+    if (res.status === 429) {
+      limiteAtteinte(chemin);
+      continue;
+    }
+    if (essai === ESSAIS) throw new Error(`${chemin} : ${res.error}`);
+    await pause(1000 * essai++);
+  }
+}
+
+// Applique fn à chaque élément, plusieurs à la fois.
 async function pourChacun(elements, fn) {
   const file = [...elements];
   await Promise.all(Array.from({ length: PARALLELE }, async () => {
-    while (file.length) await Promise.all([fn(file.shift()), pause(DUREE_MIN_MS)]);
+    while (file.length) await fn(file.shift());
   }));
 }
 
