@@ -1,5 +1,5 @@
 // Bibliothèque d'images d'un serveur (/bibliotheque) : fonds et icônes des images d'évènements.
-import { $, afficher, erreur, estAdmin, serveur, user } from "/common.js";
+import { $, afficher, erreur, gereEvenements, serveur, user } from "/common.js";
 import { adresseImage, ajouter, choisirLogo, lireBibliotheque, renommer, supprimer } from "/images-commun.js";
 import { installerOnglets } from "/onglets.js";
 
@@ -85,7 +85,7 @@ for (const champ of document.querySelectorAll(".genre input[type=file]")) {
 
 if (!user) location.href = "/";
 else {
-  if (!serveur || !estAdmin(serveur)) $("reserve").hidden = false;
+  if (!(await gereEvenements)) $("reserve").hidden = false;
   else {
     try {
       bibliotheque = await lireBibliotheque();

@@ -20,6 +20,7 @@ Aucune dépendance, aucune base de données : la session est un cookie signé (H
   - `/api/taux/:serveur/:type` : combien de membres d'un serveur Discord possèdent chaque élément
   - `/api/hauts-faits/image` et `/api/hauts-faits/partage/:serveur` : image des derniers hauts faits d'un joueur, et son envoi dans le salon choisi par les admins
   - `/api/evenements/:serveur` : évènements d'un serveur, pour ses admins : créer, modifier, annuler, limiter et classer les inscrits, ajouter une image, montrer dans l'onglet « Évènements » de Discord
+  - `/api/droits/:serveur` : qui peut gérer les évènements d'un serveur, et choix des rôles par ses admins
   - `/api/membres/:serveur` : recherche de membres par pseudo, pour choisir les organisateurs
   - `/api/modeles/:serveur` : modèles d'évènement d'un serveur, pour ses admins
   - `/api/images-evenements/:nom` : image d'un évènement ou d'un modèle, publique pour que Discord puisse l'afficher
@@ -73,7 +74,7 @@ Redéploie après les avoir ajoutées.
 Après la connexion, on arrive sur l'accueil. La navbar affiche le serveur courant. Le menu du profil contient **Gérer le serveur** (`/serveur.html`, salons connectés) et **Changer de serveur**. Les serveurs proposés sont :
 
 - les serveurs que l'utilisateur **gère** (propriétaire, Administrateur ou « Gérer les webhooks ») : rôle **admin**, il peut éditer ;
-- les serveurs où l'appli est **active** (au moins un salon connecté) et dont il est membre : rôle **membre**, lecture seule.
+- les serveurs où l'appli est **active** (au moins un salon connecté, ou des rôles choisis pour les évènements) et dont il est membre : rôle **membre**, lecture seule.
 
 La liste est lue chez Discord à la connexion et gardée dans la session (25 serveurs max). « Actualiser mes serveurs » la relit. Les droits sont revérifiés chez Discord à chaque connexion de salon.
 
@@ -83,7 +84,7 @@ Un webhook Discord ne donne que l'ID de son salon. Pour afficher le nom (`#annon
 
 ### Évènements
 
-`/evenements` est réservée aux admins du serveur. Le site publie et modifie le message Discord avec le compte du bot, seulement dans les salons où il peut écrire. Les membres répondent dans Discord ; le bot du NAS enregistre les réponses et les renvoie au site. Le détail est dans [bot/README.md](bot/README.md).
+`/evenements` est réservée aux admins du serveur et aux membres qui ont un des rôles Discord cochés dans **Gérer le serveur > Qui gère les évènements** (`netlify/functions/_lib/droits.mjs`, magasin `discord-droits`). Ces rôles donnent accès aux évènements, aux modèles et à la bibliothèque, rien d'autre, et seulement aux évènements des salons que le membre voit dans Discord. Le rôle est relu chez Discord au plus une fois par minute (magasin `discord-droits-membres`, vidé chaque jour). Un membre dont le serveur n'est pas encore dans la liste doit cliquer sur « Actualiser mes serveurs ». Les commandes `/evenement` du bot suivent, elles, les permissions de Discord. Le site publie et modifie le message Discord avec le compte du bot, seulement dans les salons où il peut écrire. Les membres répondent dans Discord ; le bot du NAS enregistre les réponses et les renvoie au site. Le détail est dans [bot/README.md](bot/README.md).
 
 La page filtre les évènements à venir, les antérieurs (passés ou annulés) et les modèles, en liste, en cartes ou sur un calendrier. Le filtre est dans l'adresse (`#anterieurs`), l'affichage est retenu par le navigateur. On peut chercher par nom et par organisateur, et par date dans la liste et les cartes. Cliquer sur un jour du calendrier crée un évènement ce jour-là, et « Dupliquer » en reprend un existant, une semaine plus tard ou à la prochaine date possible.
 

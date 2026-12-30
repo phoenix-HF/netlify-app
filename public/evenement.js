@@ -1,5 +1,5 @@
 // Page d'un évènement (/evenements/:message) : onglets Paramètres, Inscriptions et Images.
-import { $, afficher, api, erreur, estAdmin, serveur, texteErreur, user } from "/common.js";
+import { $, afficher, api, erreur, estAdmin, gereEvenements, serveur, texteErreur, user } from "/common.js";
 import { blocsReponses, BOT_ANCIEN, ferme, lienDiscord, lienOnglet, lienPermission, lireFormulaire, nomMembre, pourChamp, quand, repartir, SANS_PERMISSION, titreComplet } from "/evenements-commun.js";
 import { installerOrganisateurs } from "/choix-organisateurs.js";
 import { compositionModele } from "/editeur-image.js";
@@ -101,7 +101,7 @@ function montrer(e, { garderOrdre = false } = {}) {
   $("onglet-erreur").firstElementChild.textContent = refus === "permission"
     ? `${SANS_PERMISSION} Donne-la, puis réessaie.`
     : "L'onglet « Évènements » de Discord n'est pas à jour : Discord a refusé le changement.";
-  $("onglet-permission").hidden = refus !== "permission";
+  $("onglet-permission").hidden = refus !== "permission" || !estAdmin(serveur);
   $("onglet-permission").href = lienPermission(e.serveur);
   if (!formulaireTouche) {
     formulaire.titre.value = e.titre;
@@ -200,7 +200,7 @@ function refuser(texte) {
 }
 if (!user) location.href = "/";
 else {
-  if (!serveur || !estAdmin(serveur)) refuser(texteErreur("evenements_reserves"));
+  if (!(await gereEvenements)) refuser(texteErreur("evenements_reserves"));
   else {
     try {
       await charger();

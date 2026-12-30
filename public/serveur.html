@@ -45,6 +45,16 @@
         <ul id="liste" class="webhooks"></ul>
       </section>
 
+      <section id="droits-evenements" class="card" hidden>
+        <h2>Qui gère les évènements</h2>
+        <p class="muted petit">Les admins peuvent toujours. Coche les rôles Discord qui peuvent aussi créer et modifier les évènements, les modèles et la bibliothèque d'images. Ils n'ont pas accès au reste de cette page, ni aux évènements des salons qu'ils ne voient pas.</p>
+        <p id="roles-vide" class="muted" hidden></p>
+        <form id="roles-formulaire">
+          <div id="roles" class="roles"></div>
+          <button class="btn discord petit" type="submit">Enregistrer</button>
+        </form>
+      </section>
+
       <section id="partages-joueurs" class="card" hidden>
         <h2>Partages des joueurs</h2>
         <p class="muted petit">Les membres du serveur peuvent partager l'image de leurs derniers hauts faits dans le salon choisi ici. Ils ne peuvent pas écrire de texte.</p>

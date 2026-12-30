@@ -1,4 +1,5 @@
-import { canManageGuild, requireLogin } from "./_lib/admin.mjs";
+import { requireLogin } from "./_lib/admin.mjs";
+import { accesEvenements } from "./_lib/droits.mjs";
 import { botApi, salonsDuBot } from "./_lib/discord.mjs";
 import { classer, commence, estId, lireTextes, messageEvenement } from "./_lib/evenements.mjs";
 import {
@@ -51,13 +52,17 @@ export default async (req, context) => {
   const { user, response } = requireLogin(req);
   if (response) return response;
   const { serveur, message } = context.params;
-  if (!estId(serveur) || !canManageGuild(user, serveur)) return json({ error: "evenements_reserves" }, 403);
+  const acces = estId(serveur) && (await accesEvenements(user, serveur));
+  if (!acces) return json({ error: "evenements_reserves" }, 403);
+  // Un rôle ne donne pas accès aux salons privés que ce membre ne voit pas dans Discord, ni à leurs évènements.
+  const lireSalons = () => salonsDuBot(serveur, acces === "admin" ? null : user.id);
   const pourImage = !!message && new URL(req.url).pathname.endsWith("/image");
   const complet = async (e) => ({ ...e, inscrits: classer(e, await getInscrits(serveur, e.message)) });
 
   if (req.method === "GET" && !message) {
-    const [{ bot, salons, onglet = false }, liste, version] = await Promise.all([salonsDuBot(serveur), listEvenements(serveur), getVersionBot()]);
-    return json({ bot, botAJour: version >= VERSION_BOT, ongletPermis: onglet, salons, evenements: await avecOrganisateurs(await Promise.all(liste.map(complet)), serveur) });
+    const [{ bot, salons, onglet = false }, liste, version] = await Promise.all([lireSalons(), listEvenements(serveur), getVersionBot()]);
+    const visibles = acces === "admin" ? liste : liste.filter((e) => salons.some((s) => s.id === e.salon));
+    return json({ bot, botAJour: version >= VERSION_BOT, ongletPermis: onglet, salons, evenements: await avecOrganisateurs(await Promise.all(visibles.map(complet)), serveur) });
   }
 
   // Un autre site ne peut pas envoyer de JSON sans pré-vérification CORS ; envoiDuSite() s'occupe du formulaire.
@@ -70,7 +75,7 @@ export default async (req, context) => {
   if (req.method === "POST" && !message) {
     const { champs, error } = lireChamps(body);
     if (error) return json({ error }, 400);
-    const { bot, salons } = await salonsDuBot(serveur);
+    const { bot, salons } = await lireSalons();
     if (bot !== "ok") return json({ error: `bot_${bot}` }, 502);
     // Vérifie aussi que le salon est bien sur ce serveur.
     if (!salons.some((s) => s.id === body.salon)) return json({ error: "evenement_salon" }, 400);
@@ -92,7 +97,7 @@ export default async (req, context) => {
   }
 
   const ancien = estId(message) ? await getEvenement(serveur, message) : null;
-  if (!ancien) return json({ error: "evenement_introuvable" }, 404);
+  if (!ancien || (acces !== "admin" && !(await lireSalons()).salons.some((s) => s.id === ancien.salon))) return json({ error: "evenement_introuvable" }, 404);
   if (req.method === "GET" && !pourImage) {
     const [[evenement], version, onglet] = await Promise.all([complet(ancien).then((e) => avecOrganisateurs([e], serveur)), getVersionBot(), getOnglet(serveur, message)]);
     return json({ evenement: { ...evenement, discord: vueOnglet(onglet) }, botAJour: version >= VERSION_BOT });

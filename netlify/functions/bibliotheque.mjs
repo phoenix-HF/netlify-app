@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
-import { canManageGuild, requireLogin } from "./_lib/admin.mjs";
+import { requireLogin } from "./_lib/admin.mjs";
+import { accesEvenements } from "./_lib/droits.mjs";
 import {
   compterImages, deleteImage, getImage, getLogo, listImages, renommerImage, saveImage, saveLogo,
 } from "./_lib/bibliotheque-store.mjs";
@@ -29,7 +30,7 @@ export default async (req, context) => {
   const { user, response } = requireLogin(req);
   if (response) return response;
   const { serveur, genre, id } = context.params;
-  if (!estId(serveur) || !canManageGuild(user, serveur)) return json({ error: "evenements_reserves" }, 403);
+  if (!estId(serveur) || !(await accesEvenements(user, serveur))) return json({ error: "evenements_reserves" }, 403);
   const { method } = req;
   const icone = user.guilds.find((g) => g.id === serveur)?.icon;
 

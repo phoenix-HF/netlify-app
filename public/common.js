@@ -24,7 +24,7 @@ const messages = {
   reserve_proprietaire: "Seul le propriétaire du site peut modifier cette fiche.",
   detail_trop_long: "Le détail dépasse 2000 caractères.",
   categorie_invalide: "Ce moyen d'obtention n'est pas valable. Choisis-en un autre ou change son nom.",
-  evenements_reserves: "Seuls les admins du serveur peuvent gérer les évènements.",
+  evenements_reserves: "Seuls les admins du serveur et les rôles qu'ils ont choisis peuvent gérer les évènements.",
   evenements_indisponibles: "Les évènements sont indisponibles pour le moment.",
   evenement_sans_titre: "Donne un titre à l'évènement.",
   evenement_trop_long: "Le titre ou la description est trop long.",
@@ -38,6 +38,9 @@ const messages = {
   image_introuvable: "Cette image n'est plus dans la bibliothèque.",
   bibliotheque_pleine: "La bibliothèque est pleine (200 images). Supprimes-en avant d'en ajouter.",
   bibliotheque_indisponible: "La bibliothèque d'images est indisponible pour le moment.",
+  droits_reserves: "Seuls les admins du serveur peuvent choisir ces rôles.",
+  roles_indisponibles: "Discord ne répond pas, ou le bot n'est pas sur ce serveur. Réessaie dans un instant.",
+  role_inconnu: "Un de ces rôles n'existe plus. Recharge la page.",
   organisateur_introuvable: "Un des organisateurs n'a pas été trouvé sur ce serveur Discord. Retire-le ou réessaie.",
   organisateurs_trop: "Il ne peut pas y avoir plus de 10 organisateurs.",
   membres_indisponibles: "Discord ne répond pas : la recherche de membres est impossible pour le moment.",
@@ -209,6 +212,10 @@ export const guilds = user?.guilds || [];
 export const serveur = [serveurDemande, localStorage.getItem("serveur")]
   .map((id) => guilds.find((g) => g.id === id)).find(Boolean) || guilds[0] || null;
 
+// Peut-il gérer les évènements du serveur courant ? Un admin toujours, un membre s'il a un des rôles choisis par les admins.
+export const gereEvenements = !user || !serveur ? Promise.resolve(false) : estAdmin(serveur) ? Promise.resolve(true)
+  : api(`/api/droits/${serveur.id}`).then((d) => d.evenements, () => false);
+
 if (user && !user.guilds) {
   // Session d'avant la liste des serveurs : on relance la connexion pour la charger.
   location.href = "/api/auth/login";
@@ -221,7 +228,7 @@ if (user && !user.guilds) {
 
   if (serveur) {
     localStorage.setItem("serveur", serveur.id);
-    $("nav-evenements").hidden = !estAdmin(serveur);
+    gereEvenements.then((oui) => { $("nav-evenements").hidden = !oui; });
     $("lien-serveur").textContent = estAdmin(serveur) ? "Gérer le serveur" : "Voir le serveur";
     $("lien-serveur").hidden = location.pathname === "/serveur.html";
   }

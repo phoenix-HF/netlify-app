@@ -1,7 +1,11 @@
 import { cookie, getCookie, getUser, isSecure, redirectUri, sessionCookie } from "./_lib/session.mjs";
 import { canManage, channelName, exchangeCode, sessionGuilds, userGet } from "./_lib/discord.mjs";
+import { serveursAvecRoles } from "./_lib/droits.mjs";
 import { saveGuilds } from "./_lib/membres-store.mjs";
 import { activeGuildIds, saveWebhook } from "./_lib/webhooks-store.mjs";
+
+// Serveurs montrés à leurs simples membres : un salon y est connecté, ou des rôles y gèrent les évènements.
+const serveursActifs = async () => new Set([...await activeGuildIds(), ...await serveursAvecRoles()]);
 
 const clearState = (req) => cookie("oauth_state", "", { maxAge: 0, secure: isSecure(req) });
 
@@ -38,7 +42,7 @@ export default async (req) => {
     const user = { id: me.id, username: me.username, name: me.global_name || me.username, avatar: me.avatar };
     // Serveurs utiles (gérés ou avec l'appli active), gardés dans la session pour la navbar.
     const guilds = await userGet(access_token, "/users/@me/guilds");
-    user.guilds = guilds ? sessionGuilds(guilds, await activeGuildIds().catch(() => new Set())) : [];
+    user.guilds = guilds ? sessionGuilds(guilds, await serveursActifs().catch(() => new Set())) : [];
     if (guilds) await saveGuilds(me.id, guilds); // tous ses serveurs, pour les taux d'obtention
     return redirect(req, "/", sessionCookie(req, user));
   }
@@ -69,7 +73,7 @@ export default async (req) => {
   // On en profite pour rafraîchir la liste des serveurs.
   await saveGuilds(me.id, guilds);
   const { exp, ...user } = sessionUser;
-  user.guilds = sessionGuilds(guilds, await activeGuildIds().catch(() => new Set([guild.id])));
+  user.guilds = sessionGuilds(guilds, await serveursActifs().catch(() => new Set([guild.id])));
   return redirect(req, `/serveur.html?serveur=${guild.id}&ok=webhook_ajoute`, sessionCookie(req, user));
 };
 
