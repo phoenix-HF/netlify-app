@@ -26,7 +26,7 @@ export default async (req) => {
   const state = url.searchParams.get("state");
   const savedState = getCookie(req, "oauth_state");
   const isWebhook = !!savedState && savedState.startsWith("wh_");
-  const fail = (reason, detail) => redirect(req, errorUrl(isWebhook ? "/serveur.html" : "/", reason, detail));
+  const fail = (reason, detail) => redirect(req, errorUrl(isWebhook ? "/serveur.html" : "/", reason, detail) + (isWebhook ? "#canaux" : ""));
 
   if (url.searchParams.get("error")) return fail("connexion_annulee", url.searchParams.get("error"));
   if (!process.env.DISCORD_CLIENT_ID || !process.env.DISCORD_CLIENT_SECRET) return fail("config", "variables_manquantes");
@@ -75,7 +75,7 @@ export default async (req) => {
   await saveGuilds(me.id, guilds);
   const { exp, ...user } = sessionUser;
   user.guilds = sessionGuilds(guilds, await serveursActifs().catch(() => new Set([guild.id])));
-  return redirect(req, `/serveur.html?serveur=${guild.id}&ok=webhook_ajoute`, sessionCookie(req, user));
+  return redirect(req, `/serveur.html?serveur=${guild.id}&ok=webhook_ajoute#canaux`, sessionCookie(req, user));
 };
 
 export const config = { path: "/api/auth/callback" };

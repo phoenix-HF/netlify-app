@@ -31,65 +31,75 @@
         </div>
       </div>
 
-      <section class="card">
-        <div class="titre-section">
-          <h2>Salons connectés</h2>
-          <a id="connecter" class="btn discord petit" hidden>Connecter un salon</a>
-        </div>
-        <p id="aide-admin" class="muted petit" hidden>Le site peut poster dans ces salons. Le salon se choisit dans la fenêtre Discord.</p>
-        <p id="bot-absent" class="info petit" hidden>
-          <span id="bot-absent-texte"></span>
-          <a id="inviter-bot" class="btn discord petit" target="_blank" rel="noopener">Inviter le bot</a>
-        </p>
-        <p id="vide" class="muted" hidden>Aucun salon connecté pour l'instant.</p>
-        <ul id="liste" class="webhooks"></ul>
-      </section>
+      <p id="bot-absent" class="info petit encart-bot" hidden>
+        <span id="bot-absent-texte"></span>
+        <a id="inviter-bot" class="btn discord petit" target="_blank" rel="noopener">Inviter le bot</a>
+      </p>
 
-      <section id="salon-evenements" class="card" hidden>
-        <h2>Salon des évènements</h2>
-        <p class="muted petit">Tous les évènements de ce serveur sont publiés dans ce salon. Ceux qui sont déjà publiés restent où ils sont.</p>
-        <p id="salon-evenements-vide" class="muted" hidden>Le bot ne peut publier dans aucun salon. Vérifie qu'il est sur ce serveur et qu'il a « Voir le salon », « Envoyer des messages » et « Intégrer des liens », puis recharge la page.</p>
-        <div class="filtres">
-          <select id="choix-salon-evenements" aria-label="Salon des évènements"></select>
-        </div>
-      </section>
+      <div id="onglets" class="onglets" role="tablist" aria-label="Paramètres du serveur" hidden>
+        <button role="tab" type="button" data-onglet="general">Général</button>
+        <button role="tab" type="button" data-onglet="canaux">Canaux</button>
+        <button role="tab" type="button" data-onglet="roles">Rôles</button>
+      </div>
+      <div id="panneau-general" hidden>
+        <section id="fuseau" class="card" hidden>
+          <h2>Fuseau horaire</h2>
+          <p class="muted petit">Les heures des évènements sont tapées et affichées dans ce fuseau, sur le site et dans les messages Discord. En changer ne déplace pas les évènements déjà créés : seule l'heure affichée change.</p>
+          <div class="filtres">
+            <select id="choix-fuseau" aria-label="Fuseau horaire"></select>
+          </div>
+        </section>
 
-      <section id="fuseau" class="card" hidden>
-        <h2>Fuseau horaire</h2>
-        <p class="muted petit">Les heures des évènements sont tapées et affichées dans ce fuseau, sur le site et dans les messages Discord. En changer ne déplace pas les évènements déjà créés : seule l'heure affichée change.</p>
-        <div class="filtres">
-          <select id="choix-fuseau" aria-label="Fuseau horaire"></select>
-        </div>
-      </section>
+        <section id="semaine-publiee" class="card" hidden>
+          <h2>Semaine à publier</h2>
+          <p class="muted petit">Les jours pris par le bouton « Publier la semaine » de la page Évènements.</p>
+          <form id="semaine-formulaire" class="semaine-jours">
+            <label>Du <select name="premier"></select></label>
+            <label>au <select name="dernier"></select></label>
+            <button class="btn discord petit" type="submit">Enregistrer</button>
+          </form>
+          <p id="semaine-aide" class="muted petit"></p>
+        </section>
+      </div>
+      <div id="panneau-canaux" hidden>
+        <section class="card">
+          <div class="titre-section">
+            <h2>Salons connectés</h2>
+            <a id="connecter" class="btn discord petit" hidden>Connecter un salon</a>
+          </div>
+          <p id="aide-admin" class="muted petit" hidden>Le site peut poster dans ces salons. Le salon se choisit dans la fenêtre Discord.</p>
+          <p id="vide" class="muted" hidden>Aucun salon connecté pour l'instant.</p>
+          <ul id="liste" class="webhooks"></ul>
+        </section>
 
-      <section id="droits-evenements" class="card" hidden>
-        <h2>Qui gère les évènements</h2>
-        <p class="muted petit">Les admins peuvent toujours. Coche les rôles Discord qui peuvent aussi créer et modifier les évènements, les modèles et la bibliothèque d'images. Ils n'ont pas accès au reste de cette page, ni aux évènements des salons qu'ils ne voient pas.</p>
-        <p id="roles-vide" class="muted" hidden></p>
-        <form id="roles-formulaire">
-          <div id="roles" class="roles"></div>
-          <button class="btn discord petit" type="submit">Enregistrer</button>
-        </form>
-      </section>
+        <section id="salon-evenements" class="card" hidden>
+          <h2>Salon des évènements</h2>
+          <p class="muted petit">Tous les évènements de ce serveur sont publiés dans ce salon. Ceux qui sont déjà publiés restent où ils sont.</p>
+          <p id="salon-evenements-vide" class="muted" hidden>Le bot ne peut publier dans aucun salon. Vérifie qu'il est sur ce serveur et qu'il a « Voir le salon », « Envoyer des messages » et « Intégrer des liens », puis recharge la page.</p>
+          <div class="filtres">
+            <select id="choix-salon-evenements" aria-label="Salon des évènements"></select>
+          </div>
+        </section>
 
-      <section id="semaine-publiee" class="card" hidden>
-        <h2>Semaine à publier</h2>
-        <p class="muted petit">Les jours pris par le bouton « Publier la semaine » de la page Évènements.</p>
-        <form id="semaine-formulaire" class="semaine-jours">
-          <label>Du <select name="premier"></select></label>
-          <label>au <select name="dernier"></select></label>
-          <button class="btn discord petit" type="submit">Enregistrer</button>
-        </form>
-        <p id="semaine-aide" class="muted petit"></p>
-      </section>
-
-      <section id="partages-joueurs" class="card" hidden>
-        <h2>Partages des joueurs</h2>
-        <p class="muted petit">Les membres du serveur peuvent partager l'image de leurs derniers hauts faits dans le salon choisi ici. Ils ne peuvent pas écrire de texte.</p>
-        <div class="filtres">
-          <select id="salon-joueurs" aria-label="Salon des partages des joueurs"></select>
-        </div>
-      </section>
+        <section id="partages-joueurs" class="card" hidden>
+          <h2>Partages des joueurs</h2>
+          <p class="muted petit">Les membres du serveur peuvent partager l'image de leurs derniers hauts faits dans le salon choisi ici. Ils ne peuvent pas écrire de texte.</p>
+          <div class="filtres">
+            <select id="salon-joueurs" aria-label="Salon des partages des joueurs"></select>
+          </div>
+        </section>
+      </div>
+      <div id="panneau-roles" hidden>
+        <section id="droits-evenements" class="card" hidden>
+          <h2>Qui gère les évènements</h2>
+          <p class="muted petit">Les admins peuvent toujours. Coche les rôles Discord qui peuvent aussi créer et modifier les évènements, les modèles et la bibliothèque d'images. Ils n'ont pas accès au reste de cette page, ni aux évènements des salons qu'ils ne voient pas.</p>
+          <p id="roles-vide" class="muted" hidden></p>
+          <form id="roles-formulaire">
+            <div id="roles" class="roles"></div>
+            <button class="btn discord petit" type="submit">Enregistrer</button>
+          </form>
+        </section>
+      </div>
     </section>
   </main>
 

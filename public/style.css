@@ -351,6 +351,7 @@ button.organisateur:hover { background: #5865f233; }
 .onglets [aria-selected="true"] { border-color: #5865f2; font-weight: 600; }
 .onglets .compte:not(:empty) { margin-left: .25rem; padding: .1rem .5rem; border-radius: 999px; background: #80848e33; font-size: .8rem; }
 @media (max-width: 560px) { .onglets { gap: 0; } .onglets button { padding: .6rem .45rem; font-size: .9rem; } }
+.encart-bot { margin-top: 1rem; }
 #panneau-inscriptions { max-width: 52rem; }
 #vue h1 { overflow-wrap: anywhere; }
 .actions-evenement { display: flex; flex-wrap: wrap; gap: .5rem; }

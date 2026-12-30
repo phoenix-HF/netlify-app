@@ -312,7 +312,7 @@ $("partager-derniers").addEventListener("click", async () => {
         : "Tu n'as pas de serveur Discord relié au site. Tu peux télécharger l'image et la poster toi-même.";
     if (serveur && !salonPartage && estAdmin(serveur)) {
       const lien = creer("a", "", "Choisir un salon");
-      lien.href = "/serveur.html";
+      lien.href = "/serveur.html#canaux";
       $("derniers-salon").append(lien);
     }
     $("derniers-choix").replaceChildren($("derniers-choix").firstElementChild, ...derniers.map((item) => {

@@ -46,7 +46,7 @@ document.body.insertAdjacentHTML("beforeend", `
       <h2 id="partage-titre-fenetre">Partager sur Discord</h2>
       <button id="partage-fermer" class="fermer" type="button" aria-label="Fermer">×</button>
     </div>
-    <p id="partage-sans-salon" class="info petit" hidden>Aucun salon n'est connecté sur ce serveur. <a class="btn discord petit" href="/serveur.html">Connecter un salon</a></p>
+    <p id="partage-sans-salon" class="info petit" hidden>Aucun salon n'est connecté sur ce serveur. <a class="btn discord petit" href="/serveur.html#canaux">Connecter un salon</a></p>
     <div class="partage">
       <form id="partage-formulaire" class="formulaire">
         <label id="partage-ligne-salon">Salon <select id="partage-salon"></select></label>

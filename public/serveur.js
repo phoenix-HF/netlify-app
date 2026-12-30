@@ -1,6 +1,7 @@
-// Page « Gérer le serveur » : salons connectés du serveur courant (choisi dans le menu du profil).
-// L'admin peut connecter, renommer, poster et supprimer ; le membre consulte.
+// Page « Gérer le serveur » : réglages du serveur courant (choisi dans le menu du profil), rangés par onglets.
+// L'admin peut tout changer ; le membre voit seulement les salons connectés, sans onglets.
 import { $, afficher, api, erreur, estAdmin, estProprietaire, iconeServeur, serveur, user } from "/common.js";
+import { installerOnglets } from "/onglets.js";
 
 // Un salon connecté. L'admin peut le renommer, y poster et le supprimer ; le membre le voit seulement.
 const ALERTE_SALON = {
@@ -206,6 +207,9 @@ async function ouvrirServeur(g) {
   $("bot-absent").hidden = $("partages-joueurs").hidden = $("droits-evenements").hidden = $("salon-evenements").hidden = $("semaine-publiee").hidden = $("fuseau").hidden = true;
   $("inviter-bot").href = `/api/admin/invite-bot?guild_id=${g.id}`;
   $("vue-serveur").hidden = false;
+  $("onglets").hidden = !admin;
+  if (admin) installerOnglets($("onglets"));
+  else $("panneau-canaux").hidden = false;
   if (admin) for (const bloc of [montrerSalonEvenements, montrerFuseau, montrerRoles, montrerSemaine]) bloc(g).catch((err) => erreur(err.message));
   try {
     const { webhooks, role, bot } = await api(`/api/webhooks?serveur=${g.id}`);
