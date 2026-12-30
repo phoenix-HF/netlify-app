@@ -1,5 +1,5 @@
 import { canManageGuild, guildRole, requireLogin } from "./_lib/admin.mjs";
-import { channelName, deleteWebhook, executeWebhook } from "./_lib/discord.mjs";
+import { botSurServeur, channelName, deleteWebhook, executeWebhook } from "./_lib/discord.mjs";
 import { getWebhook, listWebhooks, publicWebhook, removeWebhook, saveWebhook } from "./_lib/webhooks-store.mjs";
 
 const json = (data, status = 200) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -21,17 +21,26 @@ export default async (req, context) => {
     if (!role) return json({ error: "serveur_inconnu" }, 404);
     const webhooks = (await listWebhooks()).filter((w) => w.guildId === guildId);
 
-    // Noms des salons lus par le bot ; on garde le dernier nom connu si le bot ne répond pas.
+    // Noms des salons lus par le bot. Un refus (403) veut dire soit que le bot n'est pas sur le serveur,
+    // soit qu'il est dessus mais ne voit pas ce salon (salon privé) : on demande à Discord s'il est sur
+    // le serveur pour faire la différence. Le dernier nom connu est gardé si le nom ne peut pas être lu.
     const results = await Promise.all(webhooks.map((w) => channelName(w.channelId)));
+    let bot = ["non_configure", "jeton"].find((s) => results.some((r) => r.status === s)) || "ok";
+    if (bot === "ok" && results.some((r) => r.status === "invisible")) {
+      const present = await botSurServeur(guildId);
+      if (present === false) bot = "absent";
+      else if (present === null) bot = "erreur";
+    }
     await Promise.all(webhooks.map((w, i) => {
       const { name } = results[i];
       if (!name || name === w.channelName) return null;
       w.channelName = name;
       return saveWebhook(w);
     }));
-    const statuses = results.map((r) => r.status || "ok");
-    const bot = statuses.includes("non_configure") ? "non_configure" : statuses.includes("absent") ? "absent" : "ok";
-    return json({ role, bot, webhooks: webhooks.map(publicWebhook) });
+    // acces, quand le bot est sur le serveur : "invisible" (il ne voit pas ce salon) ou "supprime"
+    // (le salon n'existe plus sur Discord, le webhook ne marche plus).
+    const acces = (r) => (bot === "ok" && ["invisible", "supprime"].includes(r.status) ? r.status : null);
+    return json({ role, bot, webhooks: webhooks.map((w, i) => ({ ...publicWebhook(w), acces: acces(results[i]) })) });
   }
 
   // Les écritures exigent du JSON : un autre site ne peut pas l'envoyer sans pré-vérification CORS.

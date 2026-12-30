@@ -3,6 +3,19 @@
 import { $, afficher, api, erreur, estAdmin, iconeServeur, serveur, user } from "/common.js";
 
 // Un salon connecté. L'admin peut le renommer, y poster et le supprimer ; le membre le voit seulement.
+const ALERTE_SALON = {
+  invisible: "Le bot ne voit pas ce salon, donc le site ne peut pas lire son nom. Dans Discord : Modifier le salon > Permissions, ajoute le bot (ou son rôle) et coche « Voir le salon ». Tu peux aussi lui donner un nom ici avec « Renommer ».",
+  supprime: "Ce salon n'existe plus sur Discord : le site ne peut plus y poster. Supprime-le ici.",
+};
+
+// Encart au-dessus des salons, selon l'état du bot sur le serveur.
+const AIDE_BOT_SALONS = {
+  absent: "Le bot de l'appli n'est pas sur ce serveur, donc le site ne peut pas lire le nom des salons. Invite-le, puis recharge la page.",
+  jeton: "Discord refuse le jeton du bot enregistré sur Netlify (DISCORD_BOT_TOKEN). Mets le même jeton que dans config.env sur le NAS, puis redéploie le site.",
+  non_configure: "DISCORD_BOT_TOKEN manque sur Netlify : le site ne peut pas lire le nom des salons. Ajoute-le, puis redéploie le site.",
+  erreur: "Discord ne répond pas, le nom des salons n'a pas pu être mis à jour. Recharge la page dans un instant.",
+};
+
 function rendu(w, admin) {
   const li = $("modele").content.firstElementChild.cloneNode(true);
   const salon = w.channelName ? `#${w.channelName}` : `Salon ${w.channelId}`;
@@ -10,6 +23,10 @@ function rendu(w, admin) {
   li.querySelector(".nom").textContent = nom();
   li.querySelector(".details").textContent =
     `Salon : ${salon} · Connecté par ${w.createdBy?.name || "?"} le ${new Date(w.createdAt).toLocaleDateString("fr-BE")}`;
+  // Le bot est sur le serveur, mais ne peut pas lire ce salon : on dit pourquoi, et quoi faire.
+  const alerte = li.querySelector(".alerte-salon");
+  alerte.textContent = ALERTE_SALON[w.acces] || "";
+  alerte.hidden = !w.acces || !admin;
   if (!admin) {
     li.querySelectorAll(".admin-seul").forEach((el) => el.remove());
     return li;
@@ -174,8 +191,11 @@ async function ouvrirServeur(g) {
     $("liste").replaceChildren(...webhooks.map((w) => rendu(w, role === "admin")));
     $("vide").hidden = webhooks.length > 0;
     if (role === "admin" && webhooks.length) await montrerPartagesJoueurs(g, webhooks);
-    // Bot configuré mais pas sur ce serveur (ou sans accès à un salon) : l'admin peut l'inviter.
-    $("bot-absent").hidden = !(role === "admin" && bot === "absent");
+    // Problème du bot sur tout le serveur (absent, jeton…) : encart pour l'admin, avec le bouton
+    // d'invitation seulement si le bot n'est pas sur le serveur.
+    $("bot-absent-texte").textContent = AIDE_BOT_SALONS[bot] || "";
+    $("bot-absent").hidden = !(role === "admin" && AIDE_BOT_SALONS[bot]);
+    $("inviter-bot").hidden = bot !== "absent";
   } catch (err) { erreur(err.message); }
 }
 
